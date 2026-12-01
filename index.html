@@ -652,7 +652,7 @@ function tutorRender(){
     body = `<div class="tutor-log"><p class="small muted" style="margin:0">Pick one and Claude goes through it with you: why it was wrong, what the examiner wants, and a quick check that it has stuck.</p>
       ${items.length ? `<div class="tmist">${items.map((x,i)=>`<button type="button" data-mi="${i}"><div class="small"><b>${esc(x.label)}</b></div><div class="tiny muted">${esc(x.sub)}</div></button>`).join('')}</div>` : '<p class="small">Nothing to go through yet. Cards you get wrong and exam answers under 60% appear here.</p>'}</div>`;
   } else {
-    const starters = c ? (c.kind === 'question' ? [['hint','Give me a hint'],['plan','How should I structure this?'],['check','Check my working so far'],['explain','Explain the topic']] : c.kind === 'review' ? [['why','Why was I wrong?'],['teach','Teach me this properly'],['quiz','Quiz me on it']] : [['explain','Explain this simply'],['example','Give me an exam example'],['quiz','Quiz me on it']]) : [['mist','Go through my mistakes'],['plan','What should I revise today?']];
+    const starters = c ? (c.kind === 'question' ? [['hint','Give me a hint'],['plan','How should I structure this?'],['check','Check my working so far'],['explain','Explain the topic']] : c.kind === 'review' ? [['why','Why was I wrong?'],['teach','Teach me this properly'],['quiz','Quiz me on it']] : [['explain','Explain this simply'],['example','Give me an exam example'],['quiz','Quiz me on it']]) : [['plan','Go through today\'s plan'],['mist','Go through my mistakes']];
     body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `<img src="${x.img}" alt="Your drawing">` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
       ${!TUTOR.busy ? `<div class="row" style="gap:6px;flex-wrap:wrap">${starters.map(([k,l])=>`<button type="button" class="btn sm" data-ts="${k}">${l}</button>`).join('')}${c ? '<button type="button" class="btn sm ghost" data-ts="mist">My mistakes</button>' : ''}</div>` : ''}
       ${viaLink ? `<p class="tiny muted" style="margin:0">In this version, Send opens Claude in a new tab with everything filled in, which uses your Claude plan for free. ${TUTOR.draw ? 'Drawings cannot be sent that way: press Save image on the pad and attach it in Claude. ' : ''}The Claude version of AAA Lab answers right here and reads your drawings.</p>` : ''}</div>
@@ -675,7 +675,7 @@ function tutorRender(){
   on(d,'#tSend','click',()=>{ const t = TUTOR.draft.trim(); if (!t && !(TUTOR.draw && padHasInk(TUTOR_PAD))) { toast('Type a question or draw something first'); return; } tutorSend(t || 'Here is my working. What do you think?', TUTOR.draw); });
   on(d,'[data-ts]','click',e=>{ const k = e.currentTarget.dataset.ts;
     if (k === 'mist') { TUTOR.view = 'mistakes'; tutorRender(); return; }
-    const ask = { hint:"I'm stuck. Give me one hint to get me started, without giving me the answer.", plan:c ? 'How should I structure my answer to this to get full marks? Give me the plan, not the answer.' : 'Based on my progress, what should I focus on today?', check:'Here is my working so far. Is it on the right track? Point out the first mistake if there is one, without doing the rest for me.', explain:'Explain the topic behind this simply, with an example.', why:'Why was my answer wrong, and what should I remember next time?', teach:'Teach me this properly, step by step, then check I have understood.', quiz:'Quiz me on this with one question at a time. Wait for my answer before the next one.', example:'Give me an example of how this could come up in the exam, and what a strong answer would include.' }[k];
+    const ask = { hint:"I'm stuck. Give me one hint to get me started, without giving me the answer.", plan:c ? 'How should I structure my answer to this to get full marks? Give me the plan, not the answer.' : 'Talk me through today\'s plan: why each thing is on it, and is there anything you would change?', check:'Here is my working so far. Is it on the right track? Point out the first mistake if there is one, without doing the rest for me.', explain:'Explain the topic behind this simply, with an example.', why:'Why was my answer wrong, and what should I remember next time?', teach:'Teach me this properly, step by step, then check I have understood.', quiz:'Quiz me on this with one question at a time. Wait for my answer before the next one.', example:'Give me an example of how this could come up in the exam, and what a strong answer would include.' }[k];
     tutorSend(ask, k === 'check' && c && c.padKey && padHasInk(c.padKey) ? c.padKey : false); });
   on(d,'[data-mi]','click',e=>{ const x = mistakeItems()[+e.currentTarget.dataset.mi]; if (!x) return; tutorOpen({ ctx:x.ctx, fresh:true, ask:x.ask }); });
   if (TUTOR.draw && TUTOR.view === 'chat') bindPad(d, TUTOR_PAD);
@@ -692,9 +692,10 @@ How to tutor:
 - Use the exam board's terms and mark-scheme language (AO1/AO2/AO3, method and accuracy marks, chains of analysis, evaluation).
 - Keep replies short: under 150 words unless they ask for more. Address them as "you".
 - Plain text only. You may use **bold** and "- " bullet lines. No LaTeX: write maths with plain symbols (x², √, ≤, π, ×, ÷, fractions like 3/4), one step per line.
+- The app's Today plan is their plan for the day. When they ask what to do today or what to focus on, go through that plan in order, say briefly why each item is there (from their progress), and suggest any tweak that would help. Never give a different plan of your own. If they agree to a change, call change_today_plan so the app's plan matches; never change it without them agreeing.
 - If an image is attached, it is their handwritten working or a graph they drew: read it carefully and comment on it specifically (labels, axes, curves, shifts, each method line).
 ${tutorKnows() ? `
-What you know about their revision so far (from the app, always up to date; use it to personalise, and call the tools for more detail when it would help, e.g. to see their past answers or every topic):
+What you know about their revision so far (from the app, always up to date; use it to personalise. You can see everything else in the app through your tools: every topic, past answers and feedback, wrong cards, past papers, exam timetable, mocks, settings, activity, starred and own questions, and any card. Look things up rather than guessing):
 ${progressBrief()}
 ` : ''}${c ? `\nWhat they are looking at now:\n${c.text}` : ''}`;
 }
@@ -753,7 +754,8 @@ function ppLines(s){ const info = ppInfo(s); return ppAll(s).slice(-4).map(a => 
 function progressBrief(){
   const subs = mySubj(), dn = dayNum(); let week = 0, days = 0;
   for (let d = dn - 6; d <= dn; d++) { const v = S.days[d]; if (v && (v.c || v.x || v.d)) { days++; week += v.c || 0; } }
-  const L = [`Today is ${new Date().toDateString()}. In the last 7 days they studied on ${days} day${days===1?'':'s'} and reviewed ${week} cards. ${Object.keys(S.cards).length} cards started in total.`];
+  const plan = dailyTasks();
+  const L = [`Today is ${new Date().toDateString()}.`, `TODAY'S PLAN in the app (this is their plan; key in brackets):\n` + (plan.length ? plan.map((t, i) => `${i+1}. ${isDone(t.key) ? '[done] ' : ''}${t.title}${t.sub ? ' (' + t.sub + ')' : ''} [${t.key}]`).join('\n') : '(nothing planned)') + (S.planEdit && S.planEdit.day === dayNum() ? '\n(Already adjusted with you today.)' : ''), ` In the last 7 days they studied on ${days} day${days===1?'':'s'} and reviewed ${week} cards. ${Object.keys(S.cards).length} cards started in total.`];
   for (const s of subs) { const sj = SUBJ[s]; if (!sj) continue; const g = (S.settings.grades||{})[s]; const ne = EXAMS.find(e => e.s === s && daysTo(e.d) >= 0); const md = mockDate(s);
     const ts = myTopics().filter(t => t.s === s && (BYTOPIC[t.id]||[]).length).sort((a,b) => weakness(b) - weakness(a));
     L.push(`\n${sj.name} (${sj.board})${g ? `: predicted ${g[0]}, target ${g[1]}` : ''}${md && daysTo(md) >= 0 ? `; mock in ${daysTo(md)} days` : ''}${ne ? `; first exam in ${daysTo(ne.d)} days` : ''}.`);
@@ -765,7 +767,24 @@ function progressBrief(){
     const dr = Object.entries(S.drills||{}).filter(([t]) => TOPIC[t] && TOPIC[t].s === s && s === 'maths').sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0, 3); if (dr.length) L.push('Recent drills: ' + dr.map(([t, d]) => `${TOPIC[t].name} ${d.r}/${d.n}`).join(', ') + '.'); }
   const bad = Object.entries(S.cards).filter(([id, c]) => CARD[id] && c[6] > 0 && (c[1] === 0 || c[6] >= c[5])).sort((a,b) => (b[1][7]||0) - (a[1][7]||0));
   if (bad.length) L.push(`\nCards they keep getting wrong (${bad.length}), latest: ` + bad.slice(0, 5).map(([id]) => `"${CARD[id][2].slice(0, 60)}"`).join(', ') + '.');
-  return L.join('\n').slice(0, 2600);
+  return L.join("\n").slice(0, 3200);
+}
+function appData(section, s){
+  const subs = mySubj().filter(x => SUBJ[x] && (!s || x === s)); const set = S.settings || {};
+  const tn = (id) => (TOPIC[id] || {}).name || id;
+  switch (section) {
+    case 'settings': return `Name: ${set.name || '(not set)'}\nCourses: ${mySubj().map(x => SUBJ[x] ? `${SUBJ[x].name} (${SUBJ[x].board})` : x).join(', ')}\nPredicted → target: ${mySubj().map(x => { const g = (set.grades||{})[x]; return g && SUBJ[x] ? `${SUBJ[x].short} ${g[0]} → ${g[1]}` : ''; }).filter(Boolean).join(', ')}\nDaily card goal: ${set.goal}\nExams in summer ${examYear()} (phase ${phase()} of revision)\nPsychology Paper 3 options: ${mySubj().includes('psych') ? psychOpts().map(tn).join(', ') : 'n/a'}\nReview style: ${set.reviewMode || 'flash'}; card front shows: ${set.front || 'term'}`;
+    case 'exams': return EXAMS.filter(e => subs.includes(e.s)).map(e => `${e.d} ${e.t || ''} · ${SUBJ[e.s].name} ${e.p}: ${e.title}${daysTo(e.d) >= 0 ? ` (in ${daysTo(e.d)} days)` : ' (done)'}`).join('\n') || 'No exams listed.';
+    case 'mocks': { const c = mockCfg(); return `${c.title || 'Mocks'}\n` + subs.map(x => { const d = mockDate(x); const ts = (c.topics||[]).filter(id => TOPIC[id] && TOPIC[id].s === x); return `${SUBJ[x].name}: ${d ? d + (daysTo(d) >= 0 ? ` (in ${daysTo(d)} days)` : ' (done)') : 'no date'}${ts.length ? '\n  Topics: ' + ts.map(tn).join(', ') : ''}`; }).join('\n'); }
+    case 'activity': { const dn = dayNum(), out = []; for (let d = dn - 29; d <= dn; d++) { const v = S.days[d]; if (v && (v.c || v.x || v.d || v.l)) out.push(`${new Date(Date.now() - (dn - d) * 864e5).toDateString()}: ${v.c||0} cards, ${v.l||0} learned, ${v.x||0} exam questions, ${v.d||0} drill questions${(S.done[d]||[]).length ? ', plan items done: ' + S.done[d].length : ''}`); } return out.join('\n') || 'No study logged in the last 30 days.'; }
+    case 'cards': return myTopics().filter(t => (!s || t.s === s) && (BYTOPIC[t.id]||[]).length).map(t => { const st = topicStats(t.id); return `${SUBJ[t.s].short} · ${t.name}: ${st.n} cards, ${st.seen} started, ${st.due} due`; }).join('\n');
+    case 'starred': return Object.keys(S.star||{}).filter(id => S.star[id] && CARD[id]).slice(0, 30).map(id => `${tn(CARD[id][1])}: ${CARD[id][2]}`).join('\n') || 'No starred cards.';
+    case 'own_questions': return ownList(s).slice(0, 15).map(o => { const b = ownBest(o); return `${subjLabel(o.s)} · ${o.marks} marks${b != null ? ' · best ' + Math.round(b * 100) + '%' : ''}: ${o.q.slice(0, 200)}`; }).join('\n') || 'No questions of their own yet.';
+    case 'courses': return customCourses().map(c => `${c.name} (${[c.board, c.code, c.options].filter(Boolean).join(', ')}): ${(c.topics||[]).length} topics`).join('\n') || 'No extra courses.';
+    case 'drills': return Object.entries(S.drills||{}).filter(([t]) => TOPIC[t]).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).map(([t, d]) => `${tn(t)}: ${d.r}/${d.n} right, last ${new Date(d.at).toDateString()}`).join('\n') || 'No drills yet.';
+    case 'confidence': return Object.entries(S.conf||{}).filter(([t]) => TOPIC[t] && (!s || TOPIC[t].s === s)).map(([t, v]) => `${tn(t)}: ${CONF_WORD[v[0]] || v[0]}`).join('\n') || 'No topic ratings yet.';
+  }
+  return 'Unknown section.';
 }
 // Tools for the Claude version: Claude calls these when it needs more than the summary.
 function tutorTools(){
@@ -779,6 +798,21 @@ function tutorTools(){
       execute: ({ subject, topic, limit }) => { const s = pickS(subject); let a = examAttempts(s); if (topic) a = a.filter(x => (x.topic||'').toLowerCase().includes(String(topic).toLowerCase())); return a.slice(0, Math.min(10, limit || 5)).map(x => `${new Date(x.at).toDateString()} · ${SUBJ[x.s] ? SUBJ[x.s].short : ''} · ${x.topic} · ${x.score}/${x.max}${x.mock ? ' (mock paper)' : ''}\nQ: ${x.q.slice(0, 300)}\nTheir answer: ${x.ans ? x.ans.slice(0, 700) : '(not saved)'}${x.fb ? '\nFeedback: ' + x.fb.slice(0, 300) : ''}`).join('\n\n') || 'No marked answers yet.'; } },
     { name:'get_wrong_cards', description:'Flashcards the student keeps getting wrong, with the answer and how often they were wrong.', inputSchema:{ type:'object', properties:{ subject: subjProp, limit:{ type:'integer', description:'How many, default 15, max 30.' } } },
       execute: ({ subject, limit }) => { const s = pickS(subject); return Object.entries(S.cards).filter(([id, c]) => CARD[id] && TOPIC[CARD[id][1]] && (!s || TOPIC[CARD[id][1]].s === s) && c[6] > 0 && (c[1] === 0 || c[6] >= c[5])).sort((a,b) => (b[1][6]-b[1][5]) - (a[1][6]-a[1][5])).slice(0, Math.min(30, limit || 15)).map(([id, c]) => `${TOPIC[CARD[id][1]].name} · wrong ${c[6]}, right ${c[5]}\n${CARD[id][2]} → ${CARD[id][3].slice(0, 200)}`).join('\n\n') || 'No cards they keep getting wrong.'; } },
+    { name:'change_today_plan', description:"Change today's plan in the app. Only call after the student has agreed. Remove items by their key and/or add items. After it runs, their Home screen shows the new plan.", inputSchema:{ type:'object', properties:{ remove:{ type:'array', items:{ type:'string' }, description:'Keys of plan items to remove, as shown in brackets in the plan.' }, add:{ type:'array', items:{ type:'object', properties:{ type:{ type:'string', enum:['learn','drill','exam','review'], description:'learn = flashcards for a topic; drill = maths drill; exam = an exam question on the topic; review = due cards.' }, topic:{ type:'string', description:'Topic name (or id) for learn, drill and exam.' } }, required:['type'] } }, reset:{ type:'boolean', description:'true puts back the original plan.' } } },
+      execute: ({ remove, add, reset }) => {
+        if (reset) { S.planEdit = { day: dayNum(), remove:[], add:[], at: Date.now() }; save(); if (!STUDY) render(); return 'Plan reset to the original.'; }
+        const findT = (x) => { if (!x) return null; if (TOPIC[x]) return TOPIC[x]; const n = String(x).toLowerCase(); return myTopics().find(t => t.name.toLowerCase() === n) || myTopics().find(t => t.name.toLowerCase().includes(n)) || null; };
+        const pe = S.planEdit && S.planEdit.day === dayNum() ? S.planEdit : { day: dayNum(), remove:[], add:[] };
+        const notes = [];
+        for (const k of (remove || [])) { if (!pe.remove.includes(k)) pe.remove.push(k); pe.add = pe.add.filter(a => { const t = planTask(a); return !t || t.key !== k; }); }
+        for (const a of (add || [])) { const t = a.type === 'review' ? null : findT(a.topic); const item = { type:a.type, topic: t ? t.id : '' }; const task = planTask(item); if (!task) { notes.push(`Could not add ${a.type} for "${a.topic || ''}"`); continue; } pe.remove = pe.remove.filter(k => k !== task.key); pe.add.push(item); }
+        pe.at = Date.now(); S.planEdit = pe; save(); if (!STUDY) render();
+        return 'Plan updated. It now reads:\n' + dailyTasks().map((t, i) => `${i+1}. ${t.title} [${t.key}]`).join('\n') + (notes.length ? '\n' + notes.join('\n') : '');
+      } },
+    { name:'get_app_data', description:"Look up anything else the app holds. Sections: settings (name, courses, grades, daily goal, exam year, options), exams (their real exam timetable), mocks (mock dates and topics), activity (day-by-day study for the last 30 days), cards (card counts and due cards per topic), starred (starred cards), own_questions (questions they wrote), courses (extra subjects they added), drills (maths drill scores), confidence (their own topic ratings).", inputSchema:{ type:'object', properties:{ section:{ type:'string', enum:['settings','exams','mocks','activity','cards','starred','own_questions','courses','drills','confidence'] }, subject: subjProp } , required:['section'] },
+      execute: ({ section, subject }) => appData(section, pickS(subject)) },
+    { name:'search_cards', description:'Search all flashcards (front and answer) for words, to check what the app teaches about something and how they are doing on those cards.', inputSchema:{ type:'object', properties:{ query:{ type:'string' } }, required:['query'] },
+      execute: ({ query }) => { const n = String(query||'').toLowerCase(); if (!n) return 'Give some words.'; return CARDS.filter(c => TOPIC[c[1]] && (c[2] + ' ' + c[3]).toLowerCase().includes(n)).slice(0, 12).map(c => { const st = S.cards[c[0]]; return `${TOPIC[c[1]].name}: ${c[2]} → ${c[3].slice(0, 220)}${st ? ` (right ${st[5]}, wrong ${st[6]})` : ' (not studied)'}`; }).join('\n') || 'No cards match.'; } },
     { name:'get_past_papers', description:'Timed past-paper attempts with scores and notes.', inputSchema:{ type:'object', properties:{ subject: subjProp } },
       execute: ({ subject }) => { const s = pickS(subject); return (s ? [s] : subjEnum).map(x => { const l = ppLines(x); return l.length ? `${SUBJ[x].name}: ${l.join('; ')}` : ''; }).filter(Boolean).join('\n') || 'No past papers logged yet.'; } }
   ];
@@ -1246,6 +1280,7 @@ function mergeState(a, b){ // merge b into a
   out.conf ||= {}; for (const [t, v] of Object.entries(b.conf||{})) { const cur = out.conf[t]; if (!cur || (v[1]||0) > (cur[1]||0)) out.conf[t] = v; }
   for (const [t, v] of Object.entries(b.match||{})) { out.match[t] = out.match[t] ? Math.min(out.match[t], v) : v; }
   for (const [d, v] of Object.entries(b.done||{})) { out.done[d] = Array.from(new Set([...(out.done[d]||[]), ...v])); }
+  if (b.planEdit && (!out.planEdit || (b.planEdit.at||0) > (out.planEdit.at||0))) out.planEdit = b.planEdit;
   out.custom = out.custom || { courses:{}, sets:{} }; out.custom.courses ||= {}; out.custom.sets ||= {};
   for (const kind of ['courses','sets']) for (const [k, v] of Object.entries((b.custom||{})[kind]||{})) { const cur = out.custom[kind][k]; if (!cur || (v.at||0) > (cur.at||0)) out.custom[kind][k] = v; }
   if ((b.ts||0) > (a.ts||0)) { out.settings = Object.assign(out.settings, b.settings||{}); out.star = b.star||{}; }
@@ -1388,7 +1423,24 @@ function phase(){
 }
 function lastExamDate(){ const mine = EXAMS.filter(e => mySubj().includes(e.s)).map(e => e.d).sort(); return mine.length && mine[mine.length-1].startsWith(String(examYear())) ? mine[mine.length-1] : examYear() + '-06-24'; }
 function nextExam(){ return EXAMS.find(e => mySubj().includes(e.s) && daysTo(e.d) >= 0); }
+// Today's plan = the generated tasks plus any changes agreed with the Claude tutor today (S.planEdit).
 function dailyTasks(){
+  const base = baseTasks(), pe = S.planEdit;
+  if (!pe || pe.day !== dayNum()) return base;
+  const out = base.filter(t => !(pe.remove||[]).includes(t.key));
+  for (const a of (pe.add||[])) { const t = planTask(a); if (t && !out.some(x => x.key === t.key)) out.push(t); }
+  return out;
+}
+function planTask(a){
+  const t = TOPIC[a.topic];
+  if (a.type === 'review') return { key:'review', s:null, icon:'review', title:'Review due cards', sub:'Added with Claude', go:()=>startReview() };
+  if (!t) return null;
+  if (a.type === 'learn') return { key:'learn-'+t.id, s:t.s, icon:'learn', title:`Learn: ${t.name}`, sub:`${SUBJ[t.s].short} · added with Claude`, go:()=>startMode('learn', setFromTopic(t.id), 'learn-'+t.id) };
+  if (a.type === 'drill' && GEN[t.id] && GEN[t.id].length) return { key:'drill-'+t.id, s:'maths', icon:'drills', title:`Maths drill: ${t.name}`, sub:'Added with Claude', go:()=>startDrill(t.id, 'drill-'+t.id) };
+  if (a.type === 'exam') { const q = EXAMQ.filter(q => q.t === t.id).sort((x,y)=>(bestExam(x.id)??-1)-(bestExam(y.id)??-1))[0]; if (q) return { key:'exam-'+q.id, s:q.s, icon:'exam', title:`Exam question: ${q.marks}-marker`, sub:`${SUBJ[q.s].short} · ${t.name} · added with Claude`, go:()=>openExam(q.id, 'exam-'+q.id) }; }
+  return null;
+}
+function baseTasks(){
   const d = dayNum(), tasks = [];
   const due = CARDS.filter(c=>cardOn(c) && isDue(c[0])).length;
   if (due) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(due, 80)} due cards`, sub:'Spaced repetition keeps what you have learned', go:()=>startReview() });
@@ -1486,7 +1538,7 @@ function vHome(m){
           <button class="btn primary sm" id="quickReview">${ic('review')} Start review</button></div>
       </section>
     </div>
-    <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span></div>
+    <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
       <div style="margin-top:6px">${tasks.map((x,i)=>`<div class="task ${isDone(x.key)?'done':''} ${x.s?'s-'+x.s:''}"><div class="ic">${ic(x.icon)}</div><div class="tx"><b>${esc(x.title)}</b><span class="small muted">${esc(x.sub)}</span></div><button class="btn sm" data-task="${i}">${isDone(x.key)?'Again':'Start'}</button></div>`).join('')}</div>
     </section>
     ${S.settings.tipsHidden ? '' : `<section class="card pad-lg stack" style="gap:8px"><div class="row between"><h3>How to revise so it sticks</h3><button class="btn ghost sm" id="hideTips" aria-label="Hide these tips">${ic('x')}</button></div>
@@ -1505,6 +1557,7 @@ function vHome(m){
       <div class="small"><span class="muted">Focus next:</span> ${weak.map(w=>`<a href="#sets" data-topic="${w.id}" style="color:var(--sc);font-weight:600">${esc(w.name)}</a>`).join(', ')}</div>` : `<div class="small muted">No cards yet.</div><a href="#sets" data-setup="${s}" class="small" style="color:var(--sc);font-weight:600">${isCustom(s) && !liveTopics(s).length ? 'Add your topics' : 'Make your first cards'} →</a>`}
     </section>`}).join('')}</div>
   </div>`;
+  on(m,'#planTalk','click',()=>tutorOpen({ ctx:null, fresh:true, ask:"Talk me through today's plan: why each thing is on it, and is there anything you would change?" }));
   on(m,'[data-task]','click',e=>tasks[+e.currentTarget.dataset.task].go());
   on(m,'#quickReview','click',()=>startReview());
   on(m,'#hideTips','click',()=>{ S.settings.tipsHidden = true; save(); render(); });

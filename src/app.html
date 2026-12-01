@@ -728,6 +728,7 @@ function mergeState(a, b){ // merge b into a
   out.conf ||= {}; for (const [t, v] of Object.entries(b.conf||{})) { const cur = out.conf[t]; if (!cur || (v[1]||0) > (cur[1]||0)) out.conf[t] = v; }
   for (const [t, v] of Object.entries(b.match||{})) { out.match[t] = out.match[t] ? Math.min(out.match[t], v) : v; }
   for (const [d, v] of Object.entries(b.done||{})) { out.done[d] = Array.from(new Set([...(out.done[d]||[]), ...v])); }
+  if (b.planEdit && (!out.planEdit || (b.planEdit.at||0) > (out.planEdit.at||0))) out.planEdit = b.planEdit;
   out.custom = out.custom || { courses:{}, sets:{} }; out.custom.courses ||= {}; out.custom.sets ||= {};
   for (const kind of ['courses','sets']) for (const [k, v] of Object.entries((b.custom||{})[kind]||{})) { const cur = out.custom[kind][k]; if (!cur || (v.at||0) > (cur.at||0)) out.custom[kind][k] = v; }
   if ((b.ts||0) > (a.ts||0)) { out.settings = Object.assign(out.settings, b.settings||{}); out.star = b.star||{}; }
@@ -870,7 +871,24 @@ function phase(){
 }
 function lastExamDate(){ const mine = EXAMS.filter(e => mySubj().includes(e.s)).map(e => e.d).sort(); return mine.length && mine[mine.length-1].startsWith(String(examYear())) ? mine[mine.length-1] : examYear() + '-06-24'; }
 function nextExam(){ return EXAMS.find(e => mySubj().includes(e.s) && daysTo(e.d) >= 0); }
+// Today's plan = the generated tasks plus any changes agreed with the Claude tutor today (S.planEdit).
 function dailyTasks(){
+  const base = baseTasks(), pe = S.planEdit;
+  if (!pe || pe.day !== dayNum()) return base;
+  const out = base.filter(t => !(pe.remove||[]).includes(t.key));
+  for (const a of (pe.add||[])) { const t = planTask(a); if (t && !out.some(x => x.key === t.key)) out.push(t); }
+  return out;
+}
+function planTask(a){
+  const t = TOPIC[a.topic];
+  if (a.type === 'review') return { key:'review', s:null, icon:'review', title:'Review due cards', sub:'Added with Claude', go:()=>startReview() };
+  if (!t) return null;
+  if (a.type === 'learn') return { key:'learn-'+t.id, s:t.s, icon:'learn', title:`Learn: ${t.name}`, sub:`${SUBJ[t.s].short} · added with Claude`, go:()=>startMode('learn', setFromTopic(t.id), 'learn-'+t.id) };
+  if (a.type === 'drill' && GEN[t.id] && GEN[t.id].length) return { key:'drill-'+t.id, s:'maths', icon:'drills', title:`Maths drill: ${t.name}`, sub:'Added with Claude', go:()=>startDrill(t.id, 'drill-'+t.id) };
+  if (a.type === 'exam') { const q = EXAMQ.filter(q => q.t === t.id).sort((x,y)=>(bestExam(x.id)??-1)-(bestExam(y.id)??-1))[0]; if (q) return { key:'exam-'+q.id, s:q.s, icon:'exam', title:`Exam question: ${q.marks}-marker`, sub:`${SUBJ[q.s].short} · ${t.name} · added with Claude`, go:()=>openExam(q.id, 'exam-'+q.id) }; }
+  return null;
+}
+function baseTasks(){
   const d = dayNum(), tasks = [];
   const due = CARDS.filter(c=>cardOn(c) && isDue(c[0])).length;
   if (due) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(due, 80)} due cards`, sub:'Spaced repetition keeps what you have learned', go:()=>startReview() });
@@ -968,7 +986,7 @@ function vHome(m){
           <button class="btn primary sm" id="quickReview">${ic('review')} Start review</button></div>
       </section>
     </div>
-    <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span></div>
+    <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
       <div style="margin-top:6px">${tasks.map((x,i)=>`<div class="task ${isDone(x.key)?'done':''} ${x.s?'s-'+x.s:''}"><div class="ic">${ic(x.icon)}</div><div class="tx"><b>${esc(x.title)}</b><span class="small muted">${esc(x.sub)}</span></div><button class="btn sm" data-task="${i}">${isDone(x.key)?'Again':'Start'}</button></div>`).join('')}</div>
     </section>
     ${S.settings.tipsHidden ? '' : `<section class="card pad-lg stack" style="gap:8px"><div class="row between"><h3>How to revise so it sticks</h3><button class="btn ghost sm" id="hideTips" aria-label="Hide these tips">${ic('x')}</button></div>
@@ -987,6 +1005,7 @@ function vHome(m){
       <div class="small"><span class="muted">Focus next:</span> ${weak.map(w=>`<a href="#sets" data-topic="${w.id}" style="color:var(--sc);font-weight:600">${esc(w.name)}</a>`).join(', ')}</div>` : `<div class="small muted">No cards yet.</div><a href="#sets" data-setup="${s}" class="small" style="color:var(--sc);font-weight:600">${isCustom(s) && !liveTopics(s).length ? 'Add your topics' : 'Make your first cards'} →</a>`}
     </section>`}).join('')}</div>
   </div>`;
+  on(m,'#planTalk','click',()=>tutorOpen({ ctx:null, fresh:true, ask:"Talk me through today's plan: why each thing is on it, and is there anything you would change?" }));
   on(m,'[data-task]','click',e=>tasks[+e.currentTarget.dataset.task].go());
   on(m,'#quickReview','click',()=>startReview());
   on(m,'#hideTips','click',()=>{ S.settings.tipsHidden = true; save(); render(); });
