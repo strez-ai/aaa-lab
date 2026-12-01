@@ -208,6 +208,9 @@ textarea{resize:vertical;min-height:120px;line-height:1.55}
 .feedback.ok{background:var(--good-soft);border-color:transparent}
 .feedback.no{background:var(--bad-soft);border-color:transparent}
 .feedback.warn{background:var(--warn-soft);border-color:transparent}
+.compare{display:grid;gap:10px}
+@media (min-width:700px){.compare{grid-template-columns:1fr 1fr}}
+.compare .mine{white-space:pre-wrap;word-break:break-word}
 .deepen{padding:10px 14px;border-radius:12px;background:var(--accent-soft);font-size:.9rem;line-height:1.45}
 .deepen b{margin-right:6px}
 .tips li{margin:4px 0}
@@ -587,7 +590,7 @@ const NAV = [['home','Home'],['sets','Sets'],['review','Review'],['exam','Exam Q
 let CARDS = [], CARD = {}, BYTOPIC = {}, EXAMQ = [];
 // ---------- state ----------
 const LS_KEY = 'aaalab.v1';
-const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, custom:{ courses:{}, sets:{} }, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
+const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
 let S = blank();
 function loadLocal(){ try { const raw = localStorage.getItem(LS_KEY); if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){} }
 const ALL_SUBJ = ['psych','maths','econ'];
@@ -734,6 +737,7 @@ function mergeState(a, b){ // merge b into a
   out.conf ||= {}; for (const [t, v] of Object.entries(b.conf||{})) { const cur = out.conf[t]; if (!cur || (v[1]||0) > (cur[1]||0)) out.conf[t] = v; }
   for (const [t, v] of Object.entries(b.match||{})) { out.match[t] = out.match[t] ? Math.min(out.match[t], v) : v; }
   for (const [d, v] of Object.entries(b.done||{})) { out.done[d] = Array.from(new Set([...(out.done[d]||[]), ...v])); }
+  out.learnProg ||= {}; for (const [t, v] of Object.entries(b.learnProg||{})) { const cur = out.learnProg[t]; if (!cur || (v.at||0) > (cur.at||0)) out.learnProg[t] = v; }
   if (b.planEdit && (!out.planEdit || (b.planEdit.at||0) > (out.planEdit.at||0))) out.planEdit = b.planEdit;
   out.custom = out.custom || { courses:{}, sets:{} }; out.custom.courses ||= {}; out.custom.sets ||= {};
   for (const kind of ['courses','sets']) for (const [k, v] of Object.entries((b.custom||{})[kind]||{})) { const cur = out.custom[kind][k]; if (!cur || (v.at||0) > (cur.at||0)) out.custom[kind][k] = v; }
@@ -913,7 +917,9 @@ function baseTasks(){
   if (empty) tasks.push({ key:'make-'+empty.id, s:empty.s, icon:'spark', title:`Make cards: ${empty.name}`, sub:`${SUBJ[empty.s].name} · Claude writes them, you paste them in`, go:()=>openTopic(empty.id) });
   const s1 = ms || rota[d % rota.length], s2r = rota[(d + 3) % rota.length], s2 = s2r !== s1 ? s2r : (subs.find(x=>x!==s1) || s1);
   [s1, s2].forEach((s, i) => {
-    const t = ranked.filter(t=>t.s===s && (BYTOPIC[t.id]||[]).length)[i===0?0:(s1===s2?1:0)];
+    const doneToday = (S.done[d]||[]).filter(k => k.startsWith('learn-')).map(k => k.slice(6));
+    const pri = (t) => doneToday.includes(t.id) ? 2 : learnStarted(t.id) ? 1 : 0;
+    const t = ranked.filter(t=>t.s===s && (BYTOPIC[t.id]||[]).length).sort((a,b)=>pri(b)-pri(a))[i===0?0:(s1===s2?1:0)];
     if (!t) return;
     if (t) tasks.push({ key:'learn-'+t.id, s, icon:'learn', title:`Learn: ${t.name}`, sub:`${SUBJ[s].short} · ${mockPool && mockPool.includes(t) ? 'mock topic, one of your weakest' : 'one of your weakest topics right now'}`, go:()=>startMode('learn', setFromTopic(t.id), 'learn-'+t.id) });
   });
@@ -926,6 +932,11 @@ function baseTasks(){
 }
 function markDone(key){ if (!key) return; const d = dayNum(); const a = S.done[d] ||= []; if (!a.includes(key)) a.push(key); save(); }
 const isDone = (key) => (S.done[dayNum()]||[]).includes(key);
+// Learn progress through a whole topic, kept across sessions so a plan task is only ticked once every card is learnt.
+function learnProg(tid){ const ids = BYTOPIC[tid] || [], p = (S.learnProg||{})[tid], got = new Set(p && p.ids || []); const left = ids.filter(id => !got.has(id)); return { n: ids.length, k: ids.length - left.length, left }; }
+const learnStarted = (tid) => { const p = learnProg(tid); return p.k > 0 && p.k < p.n; };
+function noteLearnt(tid, id){ const p = ((S.learnProg ||= {})[tid] ||= { ids:[], at:0 }); if (!p.ids.includes(id)) p.ids.push(id); p.at = Date.now(); save(); }
+function resetLearn(tid){ (S.learnProg ||= {})[tid] = { ids:[], at: Date.now() }; save(); }
 
 // ---------- router ----------
 let VIEW = 'home', STUDY = null;
@@ -989,7 +1000,7 @@ function vHome(m){
       </section>
     </div>
     <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
-      <div style="margin-top:6px">${tasks.map((x,i)=>`<div class="task ${isDone(x.key)?'done':''} ${x.s?'s-'+x.s:''}"><div class="ic">${ic(x.icon)}</div><div class="tx"><b>${esc(x.title)}</b><span class="small muted">${esc(x.sub)}</span></div><button class="btn sm" data-task="${i}">${isDone(x.key)?'Again':'Start'}</button></div>`).join('')}</div>
+      <div style="margin-top:6px">${tasks.map((x,i)=>{ const lp = !isDone(x.key) && x.key.startsWith('learn-') && TOPIC[x.key.slice(6)] ? learnProg(x.key.slice(6)) : null, part = lp && lp.k > 0; return `<div class="task ${isDone(x.key)?'done':''} ${x.s?'s-'+x.s:''}"><div class="ic">${ic(x.icon)}</div><div class="tx"><b>${esc(x.title)}</b><span class="small muted">${esc(x.sub)}${part ? ` · ${lp.k}/${lp.n} cards learnt` : ''}</span></div><button class="btn sm" data-task="${i}">${isDone(x.key)?'Again':part?'Resume':'Start'}</button></div>`; }).join('')}</div>
     </section>
     ${S.settings.tipsHidden ? '' : `<section class="card pad-lg stack" style="gap:8px"><div class="row between"><h3>How to revise so it sticks</h3><button class="btn ghost sm" id="hideTips" aria-label="Hide these tips">${ic('x')}</button></div>
       <ul class="tips small" style="margin:0;padding-left:18px">
@@ -1399,13 +1410,27 @@ function kwHTML(r){ return r.keys.map(k=>`<span class="kw ${r.hits.includes(k)?'
 
 // Learn
 function modeLearn(set, taskKey){
-  const pool = priorityCards(set.ids, Math.min(set.ids.length, 8));
+  // From Today's plan, Learn works through the whole topic in rounds of 8, skipping cards already learnt, and resumes where it stopped.
+  const whole = !!(set.topic && taskKey && taskKey.startsWith('learn-'));
+  if (whole && !learnProg(set.topic).left.length) resetLearn(set.topic);
+  const src = whole ? learnProg(set.topic).left : set.ids;
+  const pool = priorityCards(src, Math.min(src.length, 8));
   const items = pool.map(id=>({ id, stage:0, wrongs:0 })); // stage 0 = mcq, 1 = written, 2 = done
   const st = { q:[...items], cur:null, answered:null, typed:'', check:null, total: items.length*2, doneSteps:0 };
   const nextQ = () => { st.cur = st.q.shift() || null; st.answered = null; st.typed = ''; st.check = null; st.dunno = false; if (st.cur && st.cur.stage===0) st.opts = shuffle([CARD[st.cur.id], ...distractors(CARD[st.cur.id])]); };
   nextQ();
   const o = { render(m){
-    if (!st.cur) { markDone(taskKey); m.innerHTML = summaryCard('Round complete', items.length, `cards learned · ${items.filter(i=>i.wrongs===0).length} with no mistakes${roundTip(set)}`, set.s, true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeLearn(set, taskKey); render(); }); return; }
+    if (!st.cur) {
+      const lp = whole ? learnProg(set.topic) : null;
+      if (lp && lp.left.length) {
+        m.innerHTML = summaryCard('Round complete', `${lp.k}/${lp.n}`, `cards in ${esc(set.title)} learnt so far · ${items.filter(i=>i.wrongs===0).length} of this round with no mistakes<br><span class="small">${plural(lp.left.length,'card')} to go. Your progress is saved, so you can stop now and resume from Today's plan later.</span>`, set.s, false);
+        m.querySelector('#done').textContent = 'Stop for now';
+        m.querySelector('#done').insertAdjacentHTML('afterend', `<button class="btn primary" id="again">Next ${Math.min(8, lp.left.length)} cards</button>`);
+      } else {
+        markDone(taskKey); if (whole) resetLearn(set.topic);
+        m.innerHTML = summaryCard(whole ? 'Topic learnt' : 'Round complete', whole ? lp.n : items.length, whole ? `cards learnt: you have worked through all of ${esc(set.title)}${roundTip(set)}` : `cards learned · ${items.filter(i=>i.wrongs===0).length} with no mistakes${roundTip(set)}`, set.s, true);
+      }
+      on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeLearn(set, taskKey); render(); }); return; }
     const c = CARD[st.cur.id]; const t = TOPIC[c[1]];
     let inner = '';
     if (st.cur.stage === 0) {
@@ -1415,19 +1440,20 @@ function modeLearn(set, taskKey){
     } else {
       inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · recall</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
         ${st.check==null?`<textarea id="typed" placeholder="Write the key points from memory…">${esc(st.typed)}</textarea><div class="row between"><button class="btn ghost sm" id="dunno">I don't know</button><button class="btn primary" id="checkBtn">Check</button></div>`:
-        `<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Model answer</div><div>${esc(c[3])}</div></div>${st.typed?`<div><div class="small muted" style="margin-bottom:4px">Key terms you used (${st.check.hits.length}/${st.check.keys.length}):</div>${kwHTML(st.check)}</div>`:''}
+        `<div class="compare">${st.typed.trim()?`<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Your answer</div><div class="mine">${esc(st.typed.trim())}</div></div>`:''}<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Model answer</div><div>${esc(c[3])}</div></div></div>${st.typed?`<div><div class="small muted" style="margin-bottom:4px">Key terms you used (${st.check.hits.length}/${st.check.keys.length}):</div>${kwHTML(st.check)}</div>`:''}
         ${deepenPrompt(c)}
         <p class="small muted">${st.dunno ? 'No problem. It comes back again shortly so you can try it from memory.' : st.check.ratio>=.5?'Looks like you got the main ideas. Be honest: did you know it?':st.check.ratio<.25?`You used ${st.check.hits.length} of ${st.check.keys.length} key terms. If this would lose marks in the exam, choose Not yet.`:'You may have missed some key ideas. Be honest: did you know it?'}</p>
         <div class="row" style="justify-content:flex-end">${st.dunno ? `<button class="btn primary" data-self="0">Show me again</button>` : `<button class="btn" data-self="0">Not yet</button><button class="btn primary" data-self="1">I knew it</button>`}</div>`}</div>`;
     }
-    m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`);
+    const tp = whole ? learnProg(set.topic) : null;
+    m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`, tp ? `<span class="tiny muted">Topic: ${tp.k}/${tp.n} learnt</span>` : '');
     quitHandler(m);
     on(m,'[data-o]','click',e=>{ st.answered = +e.currentTarget.dataset.o; const ok = st.opts[st.answered][0]===c[0]; if(ok){ st.cur.stage=1; st.doneSteps++; } else { st.cur.wrongs++; recordResult(c[0], false); } o.render(m); });
     on(m,'#next','click',()=>{ st.q.splice(Math.min(st.q.length, st.cur.stage===0?2:st.q.length), 0, st.cur); nextQ(); o.render(m); });
     on(m,'#typed','input',e=>{ st.typed = e.target.value; });
     on(m,'#checkBtn','click',()=>{ st.check = checkTyped(st.typed, c[3]); o.render(m); });
     on(m,'#dunno','click',()=>{ st.typed=''; st.dunno = true; st.check = checkTyped('', c[3]); o.render(m); });
-    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; if (ok) { st.cur.stage=2; st.doneSteps++; recordResult(c[0], st.cur.wrongs===0); nextQ(); } else { st.cur.wrongs++; recordResult(c[0], false); st.cur.stage=0; st.doneSteps--; st.q.splice(Math.min(st.q.length,2),0,st.cur); nextQ(); } o.render(m); });
+    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; if (ok) { st.cur.stage=2; st.doneSteps++; recordResult(c[0], st.cur.wrongs===0); if (set.topic) noteLearnt(set.topic, c[0]); nextQ(); } else { st.cur.wrongs++; recordResult(c[0], false); st.cur.stage=0; st.doneSteps--; st.q.splice(Math.min(st.q.length,2),0,st.cur); nextQ(); } o.render(m); });
     m.querySelector('#typed')?.focus();
   }, key(e,m){ if (st.cur && st.cur.stage===0 && st.answered==null && '1234'.includes(e.key) && !e.target.closest('textarea,input')) m.querySelector(`[data-o="${+e.key-1}"]`)?.click(); else if (e.key==='Enter' && !e.target.closest('textarea')) m.querySelector('#next')?.click(); } };
   return o;
@@ -1442,7 +1468,7 @@ function modeWrite(set, taskKey){
     const c = CARD[order[st.i]]; const t = TOPIC[c[1]];
     m.innerHTML = studyShell(set.title + ' · Write', set.s||t.s, st.i/order.length*100, `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)}</span><div class="prompt">${esc(c[2])}</div>
       ${st.check==null?`<textarea id="typed" placeholder="Type your answer…">${esc(st.typed)}</textarea><div class="row between"><span class="tiny faint">Ctrl/⌘ + Enter to check</span><button class="btn primary" id="checkBtn">Check</button></div>`:
-      `<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Model answer</div>${esc(c[3])}</div>
+      `<div class="compare">${st.typed.trim()?`<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Your answer</div><div class="mine">${esc(st.typed.trim())}</div></div>`:''}<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Model answer</div>${esc(c[3])}</div></div>
        ${st.typed.trim() ? `<div class="feedback ${st.check.ratio>=.5?'ok':'warn'}"><div class="eyebrow" style="margin-bottom:6px">${st.check.ratio>=.5?'Good coverage':'Compare with the model answer'} · ${st.check.hits.length}/${st.check.keys.length} key terms used</div>${kwHTML(st.check)}${st.check.ratio<.5?'<div class="small" style="margin-top:6px">Your own wording can still be right. Decide below.</div>':''}</div>` : ''}
        ${deepenPrompt(c)}
        <p class="small muted">${st.typed.trim() ? 'Did your answer say the same thing? Mark it as an examiner would.' : 'You left it blank, so this counts as one to relearn.'}</p>
