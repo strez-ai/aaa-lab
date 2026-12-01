@@ -718,7 +718,11 @@ window.addEventListener('online', () => { if (ghGet() && !(window.claude && wind
 function setSync(state, txt){ SYNC.state = state; const c = document.getElementById('syncChip'); c.className = 'chip ' + (state==='ok'?'ok':state==='warn'?'warn':''); document.getElementById('syncTxt').textContent = txt; }
 // Progress code: gzip-compressed JSON in base64, starting "AAA2." (older codes are plain base64 JSON).
 async function progressCode(){ const json = JSON.stringify(S); if (typeof CompressionStream === 'undefined') return btoa(unescape(encodeURIComponent(json))); const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return 'AAA2.' + btoa(bin); }
-async function readProgressCode(code){ code = code.replace(/\s+/g, ''); if (code.startsWith('AAA2.')) { const bin = atob(code.slice(5)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); } return JSON.parse(decodeURIComponent(escape(atob(code)))); }
+async function readProgressCode(code){ code = code.replace(/\s+/g, ''); if (/%[0-9A-F]{2}/i.test(code)) code = decodeURIComponent(code); if (code.startsWith('AAA2.')) { const bin = atob(code.slice(5)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); } return JSON.parse(decodeURIComponent(escape(atob(code)))); }
+// One-tap move from the Claude version: it links to the web app with #sync=<code>; the app adds that progress on load.
+const APP_URL = 'https://strez-ai.github.io/aaa-lab/';
+function takeSyncHash(){ if (!location.hash.startsWith('#sync=')) return ''; const c = location.hash.slice(6); try { history.replaceState(null, '', location.pathname + location.search + '#progress'); } catch(e){} return c; }
+async function applySyncCode(code){ try { const o = await readProgressCode(code); if (!o || !o.cards) throw 0; const fresh = !S.settings.onboarded; S = mergeState(S, o); if (fresh && o.settings) S.settings = Object.assign(S.settings, o.settings); if (o.settings && o.settings.onboarded) S.settings.onboarded = true; save(); setTimeout(()=>toast('Progress from the Claude version added'), 300); } catch(e){ setTimeout(()=>toast('That sync link was cut off. Make a new one in the Claude version.'), 300); } }
 function mergeState(a, b){ // merge b into a
   const out = JSON.parse(JSON.stringify(a));
   for (const [id, cb] of Object.entries(b.cards||{})) { const ca = out.cards[id]; if (!ca || (cb[7]||0) > (ca[7]||0)) out.cards[id] = cb; }
@@ -910,7 +914,7 @@ let VIEW = 'home', STUDY = null;
 function go(v){ if (location.hash !== '#'+v) location.hash = v; else { VIEW = v; render(); } }
 const leaveOK = () => !(STUDY && STUDY.guard && STUDY.guard()) || confirm(STUDY.leaveMsg || 'Leave this mock paper? Your answers will be lost.');
 let PREV_HASH = location.hash;
-window.addEventListener('hashchange', () => { if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
+window.addEventListener('hashchange', () => { const si = takeSyncHash(); if (si) { applySyncCode(si).then(()=>{ VIEW = 'progress'; STUDY = null; render(); }); return; } if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a.nav-a'); if (!a) return; const h = a.getAttribute('href'); if (h === location.hash || (h === '#home' && !location.hash)) { e.preventDefault(); if (!leaveOK()) return; STUDY = null; VIEW = h.slice(1); render(); window.scrollTo(0,0); } });
 function navItems(){ return NAV.filter(n => n[0] !== 'drills' || mySubj().includes('maths')); }
 function navHTML(){ return navItems().map(([k,l]) => `<a class="nav-a" href="#${k}" ${VIEW===k||(VIEW==='topic'&&k==='sets')?'aria-current="page"':''}>${ic(k)}<span>${l}</span></a>`).join(''); }
@@ -2056,8 +2060,9 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
         <ol class="small" style="margin:0;padding-left:20px;line-height:1.6"><li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&description=AAA%20Lab%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Leave only <b>gist</b> ticked.</li><li>Press <b>Generate token</b>, copy the code starting <span class="mono">ghp_</span> and paste it below.</li></ol>
         <p class="tiny muted">Keep that code in your phone's notes so you can paste it on your other devices. It can only read and write gists, and it is saved only on each device you paste it on.</p>
         <div class="row"><input type="password" id="ghTok" placeholder="ghp_..." autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm primary" id="ghOn">Connect</button></div>`}</div><div class="hr"></div>` : ''}
-      <div class="stack" style="gap:8px"><h3>Move progress between the app and the Claude version</h3><p class="small muted">${window.claude && window.claude.use ? 'This Claude version saves your progress in Claude, so it is the same on every device where you open it.' : 'This app saves your progress to your account or this device.'} The web app and the Claude version keep separate copies. To bring them in step, press <b>Copy progress</b> in one, then <b>Paste progress</b> in the other. Pasting adds the two together, keeping the newest of everything, so nothing is lost. Do it both ways to make them match. The same code works as a backup.</p>
-        <div class="row"><button class="btn sm primary" id="copyBk">Copy progress</button><button class="btn sm" id="showImp">Paste progress</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
+      <div class="stack" style="gap:8px"><h3>Move progress between the app and the Claude version</h3><p class="small muted">${window.claude && window.claude.use ? 'This Claude version saves your progress in Claude, so it is the same on every device where you open it.' : 'This app saves your progress to your account or this device.'} The web app and the Claude version keep separate copies. Moving progress adds the two together and keeps the newest of everything, so nothing is lost. The same code also works as a backup.</p>
+        ${window.claude && window.claude.use ? `<div class="feedback stack" style="gap:8px"><b class="small">Send this progress to the phone app</b><span class="small muted">Tap the button, then tap the link. The app opens and adds this progress. If you are signed in there, it saves to your account and reaches your phone too.</span><div class="row"><button class="btn sm primary" id="mkLink">Make the link</button><span id="linkOut"></span></div></div>` : `<div class="feedback stack" style="gap:6px"><b class="small">Coming from the Claude version?</b><span class="small muted">In the Claude version go to Progress, Settings and tap <b>Make the link</b>, then tap the link. Your progress lands here on its own. To go the other way, tap <b>Copy progress</b> below and paste it in the Claude version.</span></div>`}
+        <div class="row"><button class="btn sm ${window.claude && window.claude.use ? '' : 'primary'}" id="copyBk">Copy progress</button><button class="btn sm ${window.claude && window.claude.use ? 'primary' : ''}" id="showImp">Paste progress</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
         <div id="impBox" hidden class="stack" style="gap:8px"><textarea id="impTxt" placeholder="Paste the progress code here"></textarea><button class="btn sm primary" id="doImp" style="align-self:flex-start">Add this progress</button></div>
         <div id="resetBox" hidden class="feedback no row between"><span class="small">This deletes all card progress and exam marks on every device. It cannot be undone.</span><button class="btn sm" id="doReset">Yes, reset everything</button></div></div>
     </section>
@@ -2077,7 +2082,8 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'#setGoal','change',e=>{ S.settings.goal = Math.max(10, Math.min(400, +e.target.value || 60)); save(); renderNav(); });
   on(m,'[data-grade]','change',e=>{ S.settings.grades[e.target.dataset.grade][+e.target.dataset.i] = e.target.value; save(); });
   on(m,'#copyBk','click',async ()=>{ const code = await progressCode(); try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch(e){ const b = m.querySelector('#impBox'); b.hidden = false; const ta = m.querySelector('#impTxt'); ta.value = code; ta.select(); toast('Select all and copy the code'); } });
-  on(m,'#showImp','click',()=>{ m.querySelector('#impBox').hidden = false; });
+  on(m,'#showImp','click',()=>{ m.querySelector('#impBox').hidden = false; m.querySelector('#impTxt').focus(); });
+  on(m,'#mkLink','click',async ()=>{ const out = m.querySelector('#linkOut'); out.textContent = 'Making it…'; const code = await progressCode(); const a = document.createElement('a'); a.className = 'btn sm'; a.href = APP_URL + '#sync=' + encodeURIComponent(code); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open the phone app with this progress'; out.textContent = ''; out.appendChild(a); });
   on(m,'#doImp','click',async ()=>{ try { const o = await readProgressCode(m.querySelector('#impTxt').value); if (!o || !o.cards) throw 0; const before = Object.keys(S.cards).length; S = mergeState(S, o); save(); toast(`Progress added: ${Object.keys(S.cards).length} cards studied${Object.keys(S.cards).length > before ? ', ' + (Object.keys(S.cards).length - before) + ' new here' : ''}`); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
   on(m,'#saveKey','click',()=>{ const v = m.querySelector('#apiKey').value.trim(); if (!/^sk-ant-/.test(v)) { toast('That does not look like an Anthropic API key'); return; } setKey(v); toast('Key saved on this device'); render(); });
   on(m,'#clearKey','click',()=>{ setKey(''); toast('Key removed'); render(); });
@@ -2093,6 +2099,7 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
 document.addEventListener('keydown', e => { if (STUDY && STUDY.key) STUDY.key(e, document.getElementById('main')); if (e.key==='Escape' && STUDY) endStudy(); });
 async function boot(){
   loadLocal();
+  const syncIn = takeSyncHash();
   const h = location.hash.slice(1); VIEW = NAV.some(n=>n[0]===h) ? h : 'home';
   renderNav();
   try {
@@ -2101,6 +2108,7 @@ async function boot(){
     CARDS.forEach(c => { CARD[c[0]] = c; (BYTOPIC[c[1]] ||= []).push(c[0]); });
     CUSTOM_SIG = null;
   } catch(e) { document.getElementById('main').innerHTML = '<div class="empty">The revision content could not load. Check your connection and reload the page.</div>'; return; }
+  if (syncIn) await applySyncCode(syncIn);
   render();
   initSync(); initSample();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
