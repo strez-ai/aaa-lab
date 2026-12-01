@@ -270,6 +270,7 @@ th{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mu
 
 <script>
 /*DRILLS*/
+/*TUTOR*/
 </script>
 <script>
 "use strict";
@@ -715,6 +716,9 @@ async function initGhSync(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ghGet() && !(window.claude && window.claude.use)) { if (SYNC.gh) ghMergeRemote().then(()=>setSync('ok','Synced')).catch(()=>{}); else initGhSync(); } });
 window.addEventListener('online', () => { if (ghGet() && !(window.claude && window.claude.use)) initGhSync(); });
 function setSync(state, txt){ SYNC.state = state; const c = document.getElementById('syncChip'); c.className = 'chip ' + (state==='ok'?'ok':state==='warn'?'warn':''); document.getElementById('syncTxt').textContent = txt; }
+// Progress code: gzip-compressed JSON in base64, starting "AAA2." (older codes are plain base64 JSON).
+async function progressCode(){ const json = JSON.stringify(S); if (typeof CompressionStream === 'undefined') return btoa(unescape(encodeURIComponent(json))); const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return 'AAA2.' + btoa(bin); }
+async function readProgressCode(code){ code = code.replace(/\s+/g, ''); if (code.startsWith('AAA2.')) { const bin = atob(code.slice(5)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); } return JSON.parse(decodeURIComponent(escape(atob(code)))); }
 function mergeState(a, b){ // merge b into a
   const out = JSON.parse(JSON.stringify(a));
   for (const [id, cb] of Object.entries(b.cards||{})) { const ca = out.cards[id]; if (!ca || (cb[7]||0) > (ca[7]||0)) out.cards[id] = cb; }
@@ -762,18 +766,20 @@ async function pushRemote(){
   if (SYNC.pending) { SYNC.pending = false; setTimeout(pushRemote, 1500); }
 }
 let SAMPLE = null;
-async function initSample(){ try { if (window.claude && window.claude.use) { SAMPLE = await window.claude.use('sample'); if (SAMPLE) { render(); return; } } } catch(e){ SAMPLE = null; } SAMPLE = makeOfflineSample(); render(); }
+async function initSample(){ try { if (window.claude && window.claude.use) { SAMPLE = await window.claude.use('sample'); if (SAMPLE) { render(); claudeImages().then(()=>{ if (!STUDY) render(); }); return; } } } catch(e){ SAMPLE = null; } SAMPLE = makeOfflineSample(); render(); }
 // ---------- Explain / marking outside Claude ----------
 // No key: open claude.ai with the prompt filled in (and copied). With a key saved on this device: call the Claude API directly.
 const AI_KEY = 'aaalab.apikey';
 function getKey(){ try { return localStorage.getItem(AI_KEY) || ''; } catch(e){ return ''; } }
 function setKey(k){ try { k ? localStorage.setItem(AI_KEY, k) : localStorage.removeItem(AI_KEY); } catch(e){} }
 let SDK_CLASS = null;
-async function apiAsk(prompt, effort, onText){
+async function apiAsk(prompt, effort, onText, images, signal){
   if (!SDK_CLASS) { const mod = await import('https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.7.0/+esm'); SDK_CLASS = mod.default || mod.Anthropic; }
   const client = new SDK_CLASS({ apiKey: getKey(), dangerouslyAllowBrowser: true });
   try {
-    const stream = client.beta.messages.stream({ model:'claude-opus-5-5', max_tokens:16000, betas:['server-side-fallback-2026-07-01'], fallbacks:'default', output_config:{ effort }, messages:[{ role:'user', content: prompt }] });
+    const messages = Array.isArray(prompt) ? prompt.map(x => ({ role:x.role, content:x.content })) : [{ role:'user', content: prompt }];
+    if (images && images.length) { const last = messages[messages.length-1]; const blocks = []; for (const b of images) { const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); }); blocks.push({ type:'image', source:{ type:'base64', media_type: b.type || 'image/png', data } }); } last.content = [...blocks, { type:'text', text: last.content }]; }
+    const stream = client.beta.messages.stream({ model:'claude-opus-5-5', max_tokens:16000, betas:['server-side-fallback-2026-07-01'], fallbacks:'default', output_config:{ effort }, messages }, signal ? { signal } : undefined);
     let acc = ''; if (onText) stream.on('text', d => { acc += d; onText({ text: acc }); });
     const msg = await stream.finalMessage();
     if (msg.stop_reason === 'refusal') throw { code:'refusal' };
@@ -791,14 +797,14 @@ function handoff(prompt){
 }
 function makeOfflineSample(){
   const f = (prompt, opts={}) => {
-    if (getKey()) return apiAsk(prompt, opts.modelTier === 'quick' ? 'low' : 'medium', opts.onText).then(t => { if (opts.onText) opts.onText({ text: t }); return t; });
-    handoff(prompt);
+    if (getKey()) return apiAsk(prompt, opts.modelTier === 'quick' ? 'low' : 'medium', opts.onText, opts.images, opts.signal).then(t => { if (opts.onText) opts.onText({ text: t }); return t; });
+    handoff(Array.isArray(prompt) ? prompt.map(x => x.content).join('\n\n') : prompt);
     const msg = 'Opened Claude with this card ready to send. It is also copied, so paste it if the box is empty. This uses your Claude plan, so it costs nothing extra.';
     if (opts.onText) opts.onText({ text: msg });
     return Promise.resolve(msg);
   };
   f.json = (prompt, opts={}) => {
-    if (getKey()) return apiAsk(prompt, 'medium').then(t => { const m = t.match(/\{[\s\S]*\}/); if (!m) throw { code:'parse' }; return JSON.parse(m[0]); });
+    if (getKey()) return apiAsk(prompt, 'medium', null, opts.images).then(t => { const m = t.match(/\{[\s\S]*\}/); if (!m) throw { code:'parse' }; return JSON.parse(m[0]); });
     handoff(prompt.replace(/Reply with JSON only[\s\S]*$/, opts.handoffText || 'Give me: the mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you". Treat this as a real exam board would.'));
     return Promise.resolve({ handoff: true });
   };
@@ -922,9 +928,11 @@ function render(){
   renderNav();
   const m = document.getElementById('main');
   if (!CARDS.length) return;
-  if (STUDY) { STUDY.render(m); return; }
-  if (!S.settings.onboarded) { vWelcome(m); return; }
-  ({ home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress }[VIEW] || vHome)(m);
+  tutorHere(null);
+  if (STUDY) STUDY.render(m);
+  else if (!S.settings.onboarded) vWelcome(m);
+  else ({ home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress }[VIEW] || vHome)(m);
+  tutorFab();
 }
 const CAN_SAY = 'speechSynthesis' in window;
 function sayBtn(text){ return CAN_SAY ? `<button type="button" class="say" data-say="${esc(text)}" aria-label="Read aloud" title="Read aloud">${ic('speaker')}</button>` : ''; }
@@ -1147,18 +1155,19 @@ function pickPaper(s, paper, target){
 function modePaper(s, paper, target){
   const qs = pickPaper(s, paper, target); const mins = qs.reduce((a,q)=>a+minsFor(q),0);
   const st = { phase:'write', ans:{}, ticks:{}, level:{}, score:{}, start:Date.now(), timer:null, saved:false };
-  const total = qs.reduce((a,q)=>a+q.marks,0);
+  const total = qs.reduce((a,q)=>a+q.marks,0); qs.forEach(q => padClear('paper:'+q.id));
   const sug = (q) => { const T = st.ticks[q.id] || new Set(); const L = st.level[q.id]; if (q.levels && L!=null) { const r = q.levels[L]; return Math.round(r[0] + (r[1]-r[0]) * Math.min(1, T.size/q.points.length*1.2)); } return Math.min(q.marks, Math.round(T.size / q.points.length * q.marks)); };
-  const o = { guard: () => !st.saved && Object.values(st.ans).some(x => x && x.trim()), render(m){
+  const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), render(m){
     if (!qs.length) { m.innerHTML = summaryCard('Mock paper', '0', 'No questions for that paper yet', s, false); on(m,'#done','click',endStudy); return; }
     const title = `${SUBJ[s].short} mock paper${paper!=='all'?' · '+paper:''}`;
     if (st.phase==='write') {
       m.innerHTML = studyShell(title, s, 0, `<p class="small muted">${plural(qs.length,'question')} · ${total} marks · about ${mins} minutes. Answer everything, then mark it.</p>
-        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">Q${i+1} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea></section>`).join('')}
+        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">Q${i+1} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${q.s==='psych' ? '' : padBoxHTML('paper:'+q.id, q.s==='maths' ? 'Write your working by hand' : 'Draw a diagram', q.s==='maths' ? 'grid' : q.s==='econ' ? 'axes' : '')}</section>`).join('')}
         <div class="row between"><span class="small muted mono" id="pclock">0:00 / ${mins}:00</span><button class="btn primary" id="pfin">Finish and mark</button></div>`, `<span id="ptop">${mins}:00</span>`);
       quitHandler(m);
       clearInterval(st.timer); st.timer = setInterval(()=>{ const c = document.getElementById('pclock'); if (!c) { clearInterval(st.timer); return; } const sec = Math.floor((Date.now()-st.start)/1000); c.textContent = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} / ${mins}:00`; const left = Math.max(0, mins*60 - sec); const tp = document.getElementById('ptop'); if (tp) tp.textContent = `${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`; if (sec > mins*60) c.style.color = 'var(--bad)'; }, 1000);
       on(m,'[data-pa]','input',e=>{ st.ans[e.target.dataset.pa] = e.target.value; });
+      qs.forEach(q => bindPadBox(m, 'paper:'+q.id));
       on(m,'#pfin','click',()=>{ clearInterval(st.timer); st.taken = Math.round((Date.now()-st.start)/60000); st.phase='mark'; o.render(m); window.scrollTo(0,0); });
       return;
     }
@@ -1167,7 +1176,7 @@ function modePaper(s, paper, target){
         <div class="stack" style="gap:8px">${SAMPLE?`<button class="btn" id="pai">${ic('spark')} Mark it with Claude</button>`:''}<button class="btn primary" id="psave">${st.saved?'Done':'Save marks'}</button></div></section>
       <p class="small muted">Tick each mark-scheme point your answer clearly makes${qs.some(q=>q.levels)?', and pick a level for extended answers':''}. Or press Mark it with Claude for an examiner's view of the whole paper.</p>
       ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><b class="small">Q${i+1} · ${esc(TOPIC[q.t].name)}</b><span class="mono small">${st.score[q.id] ?? sug(q)}/${q.marks}</span></div><div class="small" style="font-weight:600">${esc(q.q)}</div>
-        <div class="feedback small"><div class="eyebrow" style="margin-bottom:4px">Your answer</div>${esc(st.ans[q.id]||'(blank)')}</div>
+        <div class="feedback small"><div class="eyebrow" style="margin-bottom:4px">Your answer</div>${esc(st.ans[q.id]||(padHasInk('paper:'+q.id)?'(drawn by hand)':'(blank)'))}${padShowHTML('paper:'+q.id, ' ')}</div>
         <div>${q.points.map((p,j)=>`<label class="ms-item"><input type="checkbox" data-pt="${q.id}" data-j="${j}" ${(st.ticks[q.id]||new Set()).has(j)?'checked':''}><span class="small">${esc(p)}</span></label>`).join('')}</div>
         ${q.levels?`<div class="row">${q.levels.map((L,j)=>`<button class="btn sm" data-pl="${q.id}" data-j="${j}" aria-pressed="${st.level[q.id]===j}" style="${st.level[q.id]===j?'border-color:var(--accent);background:var(--accent-soft)':''}">L${q.levels.length-j} · ${L[0]}-${L[1]}</button>`).join('')}</div>`:''}
         <div class="row" style="gap:8px"><span class="small muted">Mark</span><input type="number" data-ps="${q.id}" min="0" max="${q.marks}" value="${st.score[q.id] ?? sug(q)}" style="width:80px"><span class="small muted">/ ${q.marks}</span></div>
@@ -1254,6 +1263,7 @@ function modeFlash(set, taskKey){
     if (st.i >= st.order.length) { markDone(taskKey); m.innerHTML = summaryCard(set.title+' complete', st.order.length, `cards reviewed · ${st.tally[0]} to relearn, ${st.tally[2]+st.tally[3]} known well${set.review ? '' : roundTip(set)}`, set.s, true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = set.review ? reviewSession(set, taskKey) : modeFlash(set, taskKey); render(); }); return; }
     const c = CARD[st.order[st.i]]; const t = TOPIC[c[1]];
     const qside = front==='term' ? c[2] : c[3], aside = front==='term' ? c[3] : c[2];
+    tutorHere({ key:'c:'+c[0], kind:'card', title:`Card: ${c[2].slice(0, 60)}`, text:`A flashcard they are revising (${SUBJ[t.s] ? SUBJ[t.s].name : ''}, ${t.name}).\nFront: ${c[2]}\nAnswer: ${c[3]}${st.flipped ? '' : '\n(They have not turned the card over yet, so do not give the answer unless they ask.)'}` });
     m.innerHTML = studyShell(set.title, t.s, st.i/st.order.length*100, `
       <div class="flash ${st.flipped?'flipped':''}" id="flash"><div class="flash-in" role="button" tabindex="0" aria-label="Flip card">
         <div class="face front s-${t.s}"><div class="row between"><span class="pill subj">${esc(t.name)}</span><button class="star" aria-label="Star" aria-pressed="${!!S.star[c[0]]}" data-star>${ic('star','fill="'+(S.star[c[0]]?'currentColor':'none')+'"')}</button></div><div class="body"><div>${esc(qside)}</div></div><div class="row between"><span class="tiny faint">Tap or press space to flip</span>${sayBtn(qside)}</div></div>
@@ -1750,8 +1760,11 @@ const OWN_HANDOFF = 'First tell me briefly whether my question and its marks sui
 function modeOwn(id, s0){
   const old = id && S.own && S.own[id];
   const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null };
-  const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || (st.phase === 'setup' && st.q.trim().length > 20)), render(m){
+  const pk = 'own:' + (old ? old.id : 'new'); padClear(pk);
+  const ok = () => st.answer.trim().length >= 20 || padHasInk(pk);
+  const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && st.q.trim().length > 20)), render(m){
     const mins = Math.max(2, Math.round(st.marks * 1.2));
+    if (st.phase !== 'setup') tutorHere({ key:'o:'+(st.id||'new')+':'+st.q.length, kind:'question', padKey:pk, title:`Your ${st.marks}-mark question`, text:`A question the student wrote themselves (${subjLabel(st.s)}, ${st.marks} marks).\nQuestion: ${st.q}\n${st.notes ? 'What a good answer includes: ' + st.notes + '\n' : ''}What they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + st.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = '';
     if (st.phase === 'setup') {
       const ts = TOPICS.filter(t => t.s === st.s && topicOn(t));
@@ -1767,14 +1780,15 @@ function modeOwn(id, s0){
         <div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${esc(st.q)}</div>${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
       if (st.phase === 'write') {
         inner += `<textarea id="ans" style="min-height:${st.marks>=12?320:180}px" placeholder="${st.s==='maths'?'Write your working and answer. Show every step.':'Write your answer here.'}">${esc(st.answer)}</textarea>
-          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row">${old ? '' : '<button class="btn ghost" id="oEdit">Edit question</button>'}<button class="btn primary" id="oDone" ${st.answer.trim().length < 20 ? 'disabled' : ''}>Check my answer</button></div></div>`;
+          ${padBoxHTML(pk, st.s==='maths' ? 'Write your working by hand' : st.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', st.s==='maths' ? 'grid' : st.s==='econ' ? 'axes' : '')}
+          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button>${old ? '' : '<button class="btn ghost" id="oEdit">Edit question</button>'}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
       } else {
         inner += `<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3></div>
           ${st.ai ? aiHTML(st.ai) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
-          ${SAMPLE ? `<button class="btn ${st.ai?'':'primary'}" id="aiBtn" style="align-self:flex-start" ${st.aiBusy?'disabled':''}>${st.aiBusy?'Marking…':st.ai && !st.ai.handoff?'Mark again':'Mark it with Claude'}</button>` : ''}</section>
+          ${SAMPLE ? `<div class="row"><button class="btn ${st.ai?'':'primary'}" id="aiBtn" ${st.aiBusy?'disabled':''}>${st.aiBusy?'Marking…':st.ai && !st.ai.handoff?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error && !st.ai.handoff ? '<button class="btn ghost" id="talkBtn">Go through it with Claude</button>' : ''}</div>` : ''}</section>
           <section class="card stack"><div class="row between" style="gap:8px"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${st.marks}" style="width:84px" value="${st.score ?? ''}" placeholder="?"><span class="small muted">/ ${st.marks}</span></div><button class="btn primary" id="oSave">${st.saved?'Saved':'Save'}</button></div>
           <p class="tiny muted">Saving keeps the question so you can try it again later.</p></section>
-          <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer)}</div><button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
+          <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer || '(drawn by hand)')}</div>${padShowHTML(pk)}<button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
       }
       inner += `</div>`;
     }
@@ -1789,12 +1803,15 @@ function modeOwn(id, s0){
     on(m,'#oN','input',e=>{ st.notes = e.target.value; });
     on(m,'#oGo','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); st.phase = 'write'; st.start = Date.now(); o.render(m); window.scrollTo(0,0); });
     on(m,'#oEdit','click',()=>{ st.phase = 'setup'; o.render(m); });
-    on(m,'#ans','input',e=>{ st.answer = e.target.value; const b = m.querySelector('#oDone'); if (b) b.disabled = st.answer.trim().length < 20; });
+    on(m,'#ans','input',e=>{ st.answer = e.target.value; const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); if (TUTOR.here) TUTOR.here.text = TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, 4000) + '"""'); });
+    bindPadBox(m, pk, () => { const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); });
+    on(m,'#hintBtn','click',()=>tutorOpen({ ask:"I'm stuck on this question. Give me one hint to get me started, without giving me the answer.", withPad: padHasInk(pk) ? pk : false }));
+    on(m,'#talkBtn','click',()=>tutorOpen({ ask:'Go through your marking with me. What should I change first, and how would I write it?' }));
     on(m,'#oDone','click',()=>{ st.phase = 'mark'; o.render(m); window.scrollTo(0,0); });
     on(m,'#edit','click',()=>{ st.phase = 'write'; st.saved = false; o.render(m); });
     on(m,'#score','input',e=>{ st.score = e.target.value === '' ? null : Math.max(0, Math.min(st.marks, Math.round(+e.target.value || 0))); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
-      try { st.ai = await SAMPLE.json(ownPrompt(st, st.answer), { modelTier:'default', handoffText: OWN_HANDOFF }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
+      try { st.ai = await markWithDrawing(ownPrompt(st, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default', handoffText: OWN_HANDOFF }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : 'Marking failed just now. Try again in a moment.' }; }
       st.aiBusy = false; o.render(m); });
     on(m,'#oSave','click',()=>{ if (st.saved) { endStudy(); return; }
@@ -1810,14 +1827,16 @@ function minsFor(q){ return q.s==='maths' ? Math.round(q.marks * 1.2) : q.s==='p
 function openExam(qid, taskKey){ const q = EXAMQ.find(x=>x.id===qid); STUDY = modeExam(q, taskKey); window.scrollTo(0,0); render(); }
 function modeExam(q, taskKey){
   const st = { answer:'', phase:'write', ticks:new Set(), level:null, ai:null, aiBusy:false, start:Date.now(), timer:null, saved:false };
-  const t = TOPIC[q.t];
+  const t = TOPIC[q.t], pk = 'exam:' + q.id; padClear(pk);
   const o = { render(m){
     const mins = minsFor(q);
+    tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).\nQuestion: ${q.q}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
       <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
     if (st.phase==='write') {
-      inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper.':'Write your answer here.'}">${esc(st.answer)}</textarea>
-        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
+      inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper. Or draw it below.':'Write your answer here.'}">${esc(st.answer)}</textarea>
+        ${padBoxHTML(pk, q.s==='maths' ? 'Write your working by hand' : q.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', q.s==='maths' ? 'grid' : q.s==='econ' ? 'axes' : '')}
+        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
     } else {
       const auto = st.level ? null : null;
       inner += `<section class="card stack"><div class="row between"><h3>Mark scheme points</h3><span class="tiny muted">Tick each point your answer clearly makes</span></div>
@@ -1826,29 +1845,33 @@ function modeExam(q, taskKey){
         <div class="feedback small"><b>Examiner tip.</b> ${esc(q.tip)}</div>
         <div class="row between"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${q.marks}" style="width:84px" value="${st.score ?? suggestScore()}"><span class="small muted">/ ${q.marks}</span></div><button class="btn primary" id="saveScore">${st.saved?'Saved':'Save mark'}</button></div>
       </section>
-      ${SAMPLE?`<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3>${st.answer.trim().length<20?'<span class="tiny muted">Write an answer first</span>':''}</div>
-        ${st.ai?aiHTML(st.ai):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks. Treat it as a second opinion; it can be wrong.</p>`}
-        <button class="btn" id="aiBtn" style="align-self:flex-start" ${st.aiBusy||st.answer.trim().length<20?'disabled':''}>${st.aiBusy?'Marking…':st.ai?'Mark again':'Mark it with Claude'}</button></section>`:''}
-      <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer||'(no answer written)')}</div><button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
+      ${SAMPLE?`<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3>${!answered()?'<span class="tiny muted">Write an answer first</span>':''}</div>
+        ${st.ai?aiHTML(st.ai):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks.${padHasInk(pk) && claudeSees() ? ' Claude reads your drawing too.' : ''} Treat it as a second opinion; it can be wrong.</p>`}
+        <div class="row"><button class="btn" id="aiBtn" ${st.aiBusy||!answered()?'disabled':''}>${st.aiBusy?'Marking…':st.ai?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error ? `<button class="btn ghost" id="talkBtn">Go through it with Claude</button>` : ''}</div></section>`:''}
+      <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer||(padHasInk(pk)?'(drawn by hand)':'(no answer written)'))}</div>${padShowHTML(pk)}<button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
     }
     inner += `</div>`;
     m.innerHTML = studyShell('Exam question', q.s, st.phase==='write'?30:100, inner, '');
     quitHandler(m);
     const clock = m.querySelector('#clock'); clearInterval(st.timer);
     if (clock) st.timer = setInterval(()=>{ if (!document.body.contains(clock)) { clearInterval(st.timer); return; } const s = Math.floor((Date.now()-st.start)/1000); clock.textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} / ${mins}:00`; if (s > mins*60) clock.style.color = 'var(--bad)'; }, 1000);
-    on(m,'#ans','input',e=>{ st.answer = e.target.value; });
+    on(m,'#ans','input',e=>{ st.answer = e.target.value; tutorHere(Object.assign({}, TUTOR.here, { text: TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, 4000) + '"""') })); });
+    bindPadBox(m, pk);
+    on(m,'#hintBtn','click',()=>{ tutorOpen({ ask:"I'm stuck on this question. Give me one hint to get me started, without giving me the answer.", withPad: padHasInk(pk) ? pk : false }); });
+    on(m,'#talkBtn','click',()=>tutorOpen({ ask:'Go through your marking with me. What should I change first, and how would I write it?' }));
     on(m,'#markBtn','click',()=>{ st.phase='mark'; o.render(m); window.scrollTo(0,0); });
     on(m,'#showMs','click',()=>{ st.phase='mark'; o.render(m); });
     on(m,'#edit','click',()=>{ st.phase='write'; o.render(m); });
     on(m,'[data-tick]','change',e=>{ const i = +e.target.dataset.tick; e.target.checked ? st.ticks.add(i) : st.ticks.delete(i); st.score = null; m.querySelector('#score').value = suggestScore(); });
     on(m,'[data-level]','click',e=>{ st.level = +e.currentTarget.dataset.level; st.score = null; o.render(m); });
     on(m,'#score','input',e=>{ st.score = Math.max(0, Math.min(q.marks, +e.target.value||0)); });
-    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); (S.exam[q.id] ||= []).push({ at:Date.now(), score:sc, max:q.marks, by: st.ai ? 'claude+self':'self' }); today().x++; markDone(taskKey); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
+    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); const rec = { at:Date.now(), score:sc, max:q.marks, by: st.ai ? 'claude+self':'self' }; if (st.answer.trim()) rec.ans = st.answer.slice(0, 3000); if (st.ai && st.ai.summary) rec.fb = [st.ai.summary, ...(st.ai.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); today().x++; markDone(taskKey); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
-      try { st.ai = await SAMPLE.json(examPrompt(q, st.answer), { modelTier:'default' }); if (typeof st.ai.mark === 'number') { st.score = Math.max(0, Math.min(q.marks, Math.round(st.ai.mark))); } }
+      try { st.ai = await markWithDrawing(examPrompt(q, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default' }); if (typeof st.ai.mark === 'number') { st.score = Math.max(0, Math.min(q.marks, Math.round(st.ai.mark))); } }
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : 'Marking failed just now. Try again in a moment.' }; }
       st.aiBusy = false; o.render(m); });
   }};
+  function answered(){ return st.answer.trim().length >= 20 || padHasInk(pk); }
   function suggestScore(){ if (q.levels && st.level!=null) { const L = q.levels[st.level]; const frac = st.ticks.size / q.points.length; return Math.round(L[0] + (L[1]-L[0]) * Math.min(1, frac*1.2)); } return Math.min(q.marks, Math.round(st.ticks.size / q.points.length * q.marks)); }
   return o;
 }
@@ -1903,15 +1926,18 @@ function closeEnough(x, ans, dp){ if (!isFinite(x)) return false; const tol = Ma
 function modeDrill(tid, taskKey){
   const pool = tid==='mock' ? mockTopics('maths').filter(id=>GEN[id] && GEN[id].length) : tid==='mixed' ? TOPICS.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length).sort((a,b)=>weakness(b)-weakness(a)).slice(0, 5).map(t=>t.id) : [tid];
   const st = { i:0, n:10, cur:null, val:'', res:null, right:0 };
-  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const g = pick(GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; };
+  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const g = pick(GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; padClear('drill'); };
   gen();
   const o = { render(m){
     if (st.i >= st.n) { markDone(taskKey); m.innerHTML = summaryCard('Drill complete', `${st.right}/${st.n}`, 'correct', 'maths', true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeDrill(tid, taskKey); render(); }); return; }
     const q = st.cur;
+    tutorHere({ key:'d:'+st.i+':'+q.q, kind:'question', padKey:'drill', title:`Drill: ${TOPIC[q.t].name}`, text:`A maths drill question (${TOPIC[q.t].name}).\nQuestion: ${q.q}\nCorrect answer (for you; do not reveal unless they have answered or ask): ${fmt(q.ans, q.dp)}\nWorked solution: ${q.sol}\n${st.res ? 'They answered ' + (st.val || '(revealed)') + ', which was ' + (st.res.ok ? 'right.' : 'wrong.') : st.val ? 'Their answer so far: ' + st.val : ''}` });
     m.innerHTML = studyShell(`Drill · ${tid==='mixed'?'Mixed':tid==='mock'?mockCfg().title:TOPIC[tid].name}`, 'maths', st.i/st.n*100, `<div class="qbox stack"><span class="pill subj s-maths" style="align-self:flex-start">${esc(TOPIC[q.t].name)}</span><div class="prompt" style="font-family:var(--f-body);font-weight:600;font-size:1.15rem">${esc(q.q)}</div>
       <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="decimal" id="val" placeholder="Your answer" value="${esc(st.val)}" ${st.res?'disabled':''} autocomplete="off"><button class="btn primary" id="chk" ${st.res?'hidden':''}>Check</button></div>
-      ${st.res?`<div class="feedback ${st.res.ok?'ok':'no'}"><b>${st.res.ok?'Correct.':'Not this time.'}</b> Answer: <span class="mono">${esc(fmt(q.ans, q.dp))}</span><div class="small" style="margin-top:6px">${esc(q.sol)}</div></div><button class="btn primary" id="nx" style="align-self:flex-end">Next</button>`:'<button class="btn ghost sm" id="reveal" style="align-self:flex-start">Show solution</button>'}</div>`, `${st.i+1}/${st.n}`);
-    quitHandler(m);
+      ${padBoxHTML('drill', 'Working out (scrap paper)', 'grid')}
+      ${st.res?`<div class="feedback ${st.res.ok?'ok':'no'}"><b>${st.res.ok?'Correct.':'Not this time.'}</b> Answer: <span class="mono">${esc(fmt(q.ans, q.dp))}</span><div class="small" style="margin-top:6px">${esc(q.sol)}</div></div><button class="btn primary" id="nx" style="align-self:flex-end">Next</button>`:`<div class="row"><button class="btn ghost sm" id="dHint">${ic('spark')} I'm stuck</button><button class="btn ghost sm" id="reveal">Show solution</button></div>`}</div>`, `${st.i+1}/${st.n}`);
+    quitHandler(m); bindPadBox(m, 'drill');
+    on(m,'#dHint','click',()=>tutorOpen({ ask:"I'm stuck on this one. Give me one hint for the next step, without giving me the answer.", withPad: padHasInk('drill') ? 'drill' : false }));
     const inp = m.querySelector('#val'); if (inp && !st.res) inp.focus();
     on(m,'#val','input',e=>{ st.val = e.target.value; });
     on(m,'#val','keydown',e=>{ if (e.key==='Enter') { e.preventDefault(); m.querySelector('#chk')?.click(); } });
@@ -2020,7 +2046,7 @@ function vProgress(m){
       ${mySubj().includes('psych') ? psychOptsHTML() : ''}
       <div class="grid g3">${mySubj().map(s=>`<div class="stack" style="gap:4px"><span class="small muted">${SUBJ[s].name}: predicted → target</span><div class="row" style="flex-wrap:nowrap">${[0,1].map(i=>`<select data-grade="${s}" data-i="${i}">${['A*','A','B','C','D','E','U'].map(g=>`<option ${S.settings.grades[s][i]===g?'selected':''}>${g}</option>`).join('')}</select>`).join('<span class="muted">→</span>')}</div></div>`).join('')}</div>
       <div class="hr"></div>
-      ${SAMPLE && SAMPLE.offline ? `<div class="stack" style="gap:8px"><h3>Explain and Claude marking</h3><p class="small muted">Without a key, these buttons open Claude with the card, or your answer and the mark scheme, ready to send. That uses your Claude plan, so it is free. To get the answer inside this app instead, paste an Anthropic API key from console.anthropic.com. It is saved only on this device, never uploaded anywhere else, and each use is charged to your API account (about 1p per explanation and 5p per marked answer).</p>
+      ${SAMPLE && SAMPLE.offline ? `<div class="stack" style="gap:8px"><h3>Claude tutor, explanations and marking</h3><p class="small muted">The Claude version of AAA Lab does all of this inside the app on your Claude plan, and reads your drawings. Here, without a key, these buttons open Claude with the card, or your answer and the mark scheme, ready to send. That uses your Claude plan, so it is free. To get the answer inside this app instead, paste an Anthropic API key from console.anthropic.com. It is saved only on this device, never uploaded anywhere else, and each use is charged to your API account (about 1p per explanation and 5p per marked answer).</p>
         <div class="row"><input type="password" id="apiKey" placeholder="${getKey()?'Key saved':'sk-ant-...'}" autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm" id="saveKey">Save key</button>${getKey()?'<button class="btn sm ghost" id="clearKey">Remove key</button>':''}</div>
         <span class="tiny muted">${getKey()?'Key saved. Answers appear in the app.':'No key saved. Buttons open Claude.'}</span></div><div class="hr"></div>` : ''}
 ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack" style="gap:8px"><h3>Your account</h3>${accountHTML('settings')}</div><div class="hr"></div>` : ''}
@@ -2030,9 +2056,9 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
         <ol class="small" style="margin:0;padding-left:20px;line-height:1.6"><li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&description=AAA%20Lab%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Leave only <b>gist</b> ticked.</li><li>Press <b>Generate token</b>, copy the code starting <span class="mono">ghp_</span> and paste it below.</li></ol>
         <p class="tiny muted">Keep that code in your phone's notes so you can paste it on your other devices. It can only read and write gists, and it is saved only on each device you paste it on.</p>
         <div class="row"><input type="password" id="ghTok" placeholder="ghp_..." autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm primary" id="ghOn">Connect</button></div>`}</div><div class="hr"></div>` : ''}
-      <div class="stack" style="gap:8px"><h3>Back up or move your progress</h3><p class="small muted">Progress ${SYNC.ref?'syncs between your devices when you are signed in to Claude, and is':'is'} also saved in this browser. Copy the backup code to keep a copy, or paste one to restore.</p>
-        <div class="row"><button class="btn sm" id="copyBk">Copy backup code</button><button class="btn sm" id="showImp">Restore from code</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
-        <div id="impBox" hidden class="stack" style="gap:8px"><textarea id="impTxt" placeholder="Paste a backup code here"></textarea><button class="btn sm primary" id="doImp" style="align-self:flex-start">Restore</button></div>
+      <div class="stack" style="gap:8px"><h3>Move progress between the app and the Claude version</h3><p class="small muted">${window.claude && window.claude.use ? 'This Claude version saves your progress in Claude, so it is the same on every device where you open it.' : 'This app saves your progress to your account or this device.'} The web app and the Claude version keep separate copies. To bring them in step, press <b>Copy progress</b> in one, then <b>Paste progress</b> in the other. Pasting adds the two together, keeping the newest of everything, so nothing is lost. Do it both ways to make them match. The same code works as a backup.</p>
+        <div class="row"><button class="btn sm primary" id="copyBk">Copy progress</button><button class="btn sm" id="showImp">Paste progress</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
+        <div id="impBox" hidden class="stack" style="gap:8px"><textarea id="impTxt" placeholder="Paste the progress code here"></textarea><button class="btn sm primary" id="doImp" style="align-self:flex-start">Add this progress</button></div>
         <div id="resetBox" hidden class="feedback no row between"><span class="small">This deletes all card progress and exam marks on every device. It cannot be undone.</span><button class="btn sm" id="doReset">Yes, reset everything</button></div></div>
     </section>
     <section class="card stack"><h3>About the content</h3><p class="small muted">Cards follow the current specifications: AQA A-level Psychology 7182 (updated for first A-level exams in 2027: Clinical Psychology and Mental Health replaces Psychopathology, and content AQA removed, such as Schaffer's stages, the role of the father, Wundt and biological rhythms, is no longer included; built-in cards for the options Relationships, Schizophrenia and Forensic Psychology, and you make cards for any other options with Claude), Pearson Edexcel A-level Mathematics 9MA0 (Issue 4, large data set: Met Office weather 1987 and 2015), and Pearson Edexcel A-level Economics A 9EC0 (Issue 2). Ready-made subjects were checked against each board's current specification in November 2026; where a board has a new specification (AQA Business 7138, first exams 2028), both versions are offered and the right one is picked from your exam year. Exam questions are original practice questions in the style of each board, not past-paper questions. Check anything surprising against your class notes and the official specification.</p></section>
@@ -2050,9 +2076,9 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'[data-mtopic]','change',e=>{ mockSave(); const id = e.target.dataset.mtopic; const ts = new Set(S.settings.mock.topics); e.target.checked ? ts.add(id) : ts.delete(id); S.settings.mock.topics = TOPICS.map(t=>t.id).filter(x=>ts.has(x)); save(); });
   on(m,'#setGoal','change',e=>{ S.settings.goal = Math.max(10, Math.min(400, +e.target.value || 60)); save(); renderNav(); });
   on(m,'[data-grade]','change',e=>{ S.settings.grades[e.target.dataset.grade][+e.target.dataset.i] = e.target.value; save(); });
-  on(m,'#copyBk','click',async ()=>{ const code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch(e){ const b = m.querySelector('#impBox'); b.hidden = false; const ta = m.querySelector('#impTxt'); ta.value = code; ta.select(); toast('Select all and copy the code'); } });
+  on(m,'#copyBk','click',async ()=>{ const code = await progressCode(); try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch(e){ const b = m.querySelector('#impBox'); b.hidden = false; const ta = m.querySelector('#impTxt'); ta.value = code; ta.select(); toast('Select all and copy the code'); } });
   on(m,'#showImp','click',()=>{ m.querySelector('#impBox').hidden = false; });
-  on(m,'#doImp','click',()=>{ try { const o = JSON.parse(decodeURIComponent(escape(atob(m.querySelector('#impTxt').value.trim())))); if (!o || !o.cards) throw 0; S = mergeState(S, o); save(); toast('Progress restored'); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
+  on(m,'#doImp','click',async ()=>{ try { const o = await readProgressCode(m.querySelector('#impTxt').value); if (!o || !o.cards) throw 0; const before = Object.keys(S.cards).length; S = mergeState(S, o); save(); toast(`Progress added: ${Object.keys(S.cards).length} cards studied${Object.keys(S.cards).length > before ? ', ' + (Object.keys(S.cards).length - before) + ' new here' : ''}`); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
   on(m,'#saveKey','click',()=>{ const v = m.querySelector('#apiKey').value.trim(); if (!/^sk-ant-/.test(v)) { toast('That does not look like an Anthropic API key'); return; } setKey(v); toast('Key saved on this device'); render(); });
   on(m,'#clearKey','click',()=>{ setKey(''); toast('Key removed'); render(); });
   bindAccount(m);

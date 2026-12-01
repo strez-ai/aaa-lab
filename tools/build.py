@@ -1,4 +1,4 @@
-# Rebuilds content.json (cards + exam questions) and index.html (app.html with drills.js inlined).
+# Rebuilds content.json (cards + exam questions) and index.html (app.html with drills.js and tutor.js inlined).
 import json, hashlib, sys, os
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = os.path.join(root, 'src') + '/'
@@ -77,6 +77,8 @@ if len(ids) != len(set(ids)): sys.exit('duplicate exam question id')
 s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib}, ensure_ascii=False, separators=(',', ':'))
 open(os.path.join(root, 'content.json'), 'w', encoding='utf8').write(s)
 app = open(src + 'app.html', encoding='utf8').read()
-assert app.count('/*DRILLS*/') == 1
-open(os.path.join(root, 'index.html'), 'w', encoding='utf8').write(app.replace('/*DRILLS*/', open(src + 'drills.js', encoding='utf8').read().rstrip('\n')))
+assert app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1
+for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js')]:
+    app = app.replace(mark, open(src + fn, encoding='utf8').read().rstrip('\n'))
+open(os.path.join(root, 'index.html'), 'w', encoding='utf8').write(app)
 print(len(cards), 'cards,', len(exam), 'exam questions,', len(s) // 1024, 'KB')
