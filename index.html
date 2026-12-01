@@ -463,6 +463,283 @@ const GEN = {
   ],
   'm-proof': [],
 };
+// ---------- drawing pad + Claude tutor (inlined into index.html by tools/build.py) ----------
+(function(){ const css = `
+.pad{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.pad-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.pad-bar .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+.pad-b{min-width:40px;min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 .8rem var(--f-body);display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 9px;cursor:pointer}
+.pad-b[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);color:var(--accent)}
+.pad-b svg{width:18px;height:18px}
+select.pad-b{width:auto;min-height:40px}
+.pad-dot{width:18px;height:18px;border-radius:50%;display:block}
+.pad-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#fff;touch-action:none}
+.pad-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.pad.full{position:fixed;inset:0;z-index:80;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.pad.full .pad-wrap{flex:1;aspect-ratio:auto;display:grid;place-items:center;background:var(--surface-2)}
+.pad.full .pad-wrap canvas{position:static;width:min(100%,calc((100vh - 140px) * 4 / 3));height:auto;aspect-ratio:4/3;background:#fff}
+.pad-box>summary{cursor:pointer;font-weight:600;font-size:.92rem;padding:8px 0;list-style-position:inside}
+.pad-img{width:100%;max-width:640px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.tutor-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-ink);font:700 .92rem var(--f-body);box-shadow:0 6px 20px rgba(20,24,60,.25);cursor:pointer}
+.tutor-fab svg{width:18px;height:18px}
+@media (min-width:821px){.tutor-fab{bottom:24px}}
+@media (max-width:560px){.tutor-fab{padding:13px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}.tutor-fab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tutor-fab svg{width:22px;height:22px}}
+body.setup .tutor-fab{display:none}
+.tutor{position:fixed;z-index:70;right:0;top:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,24,40,.12);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (max-width:560px){.tutor{width:100vw;border-left:0}}
+.tutor-hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.tutor-hd h3{margin:0;flex:1}
+.tutor-ctx{padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:.82rem;color:var(--muted)}
+.tutor-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.tmsg{max-width:92%;padding:10px 13px;border-radius:14px;line-height:1.55;font-size:.93rem;overflow-wrap:anywhere}
+.tmsg.u{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px;white-space:pre-wrap}
+.tmsg.a{align-self:flex-start;background:var(--surface-2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.tmsg.a p{margin:0 0 8px}.tmsg.a p:last-child{margin:0}.tmsg.a ul{margin:4px 0 8px;padding-left:18px}
+.tmsg img{max-width:100%;border-radius:8px;margin-top:6px;background:#fff;display:block}
+.tutor-in{border-top:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow-y:auto}
+.tutor-in textarea{min-height:64px;max-height:160px}
+.tmist{display:flex;flex-direction:column;gap:8px}
+.tmist button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
+.tmist button:hover{border-color:var(--accent)}
+`; const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); })();
+
+// ----- drawing pad -----
+// Strokes are stored in coordinates relative to the pad width (0..1 across, 0..0.75 down), so the drawing survives resizing.
+const PAD_KEY = 'aaalab.pads', PAD_COLORS = [['#16181f','Black'],['#1f4fd6','Blue'],['#d02b2b','Red'],['#11834a','Green']];
+const PADS = {};
+function padStore(){ try { return JSON.parse(localStorage.getItem(PAD_KEY) || '{}'); } catch(e){ return {}; } }
+function padGet(key){ if (!PADS[key]) { const saved = padStore()[key]; PADS[key] = { strokes: saved ? saved.s : [], tpl: saved ? saved.t : 'blank', tool:'pen', color:PAD_COLORS[0][0], size:'m', undo:[], full:false, penSeen:false }; } return PADS[key]; }
+function padPersist(key){ const p = PADS[key]; if (!p) return; try { const all = padStore(); if (p.strokes.length) all[key] = { s:p.strokes, t:p.tpl, at:Date.now() }; else delete all[key]; const keys = Object.keys(all).sort((a,b)=>(all[b].at||0)-(all[a].at||0)); keys.slice(25).forEach(k=>delete all[k]); localStorage.setItem(PAD_KEY, JSON.stringify(all)); } catch(e){} }
+function padHasInk(key){ const p = PADS[key] || (padStore()[key] ? padGet(key) : null); return !!(p && p.strokes.length); }
+function padClear(key){ const p = padGet(key); p.strokes = []; p.undo = []; p.tplSet = false; p.open = false; if (p.full) { p.full = false; document.body.style.overflow = ""; } padPersist(key); }
+const PAD_TPL = [['blank','Plain'],['grid','Squared'],['axes','Axes']];
+const PAD_SVG = {
+  pen:'<path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/>', line:'<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/>',
+  erase:'<path d="M8 20h12M5 15l8-8 6 6-6 6H9z"/>', undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
+  full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', shrink:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
+};
+const padIc = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PAD_SVG[k]}</svg>`;
+function padHTML(key){
+  const p = padGet(key);
+  return `<div class="pad${p.full?' full':''}" data-pad="${esc(key)}"><div class="pad-bar" role="toolbar" aria-label="Drawing tools">
+    <button type="button" class="pad-b" data-pt="pen" aria-pressed="${p.tool==='pen'}" title="Pen">${padIc('pen')}</button>
+    <button type="button" class="pad-b" data-pt="line" aria-pressed="${p.tool==='line'}" title="Straight line">${padIc('line')}</button>
+    <button type="button" class="pad-b" data-pt="erase" aria-pressed="${p.tool==='erase'}" title="Eraser">${padIc('erase')}</button>
+    <span class="sep"></span>
+    ${PAD_COLORS.map(([c,n])=>`<button type="button" class="pad-b" data-pc="${c}" aria-pressed="${p.color===c && p.tool!=='erase'}" title="${n}" aria-label="${n} ink"><span class="pad-dot" style="background:${c}"></span></button>`).join('')}
+    <button type="button" class="pad-b" data-ps title="Pen size">${p.size==='s'?'Thin':p.size==='l'?'Thick':'Medium'}</button>
+    <span class="sep"></span>
+    <select class="pad-b" data-ptpl aria-label="Paper" style="padding:0 6px">${PAD_TPL.map(([k,l])=>`<option value="${k}" ${p.tpl===k?'selected':''}>${l}</option>`).join('')}</select>
+    <button type="button" class="pad-b" data-pu title="Undo" aria-label="Undo">${padIc('undo')}</button>
+    <button type="button" class="pad-b" data-pclr title="Clear the page">Clear</button>
+    <span style="flex:1"></span>
+    ${!(window.claude && window.claude.use) ? `<button type="button" class="pad-b" data-psave title="Save as a picture">Save image</button>` : ''}
+    <button type="button" class="pad-b" data-pf title="${p.full?'Exit full screen':'Full screen'}" aria-label="${p.full?'Exit full screen':'Full screen'}">${padIc(p.full?'shrink':'full')}</button>
+  </div><div class="pad-wrap"><canvas aria-label="Drawing area. Draw with your finger, a stylus or a mouse."></canvas></div></div>`;
+}
+function padPaint(ctx, p, W, light){
+  const H = W * 0.75;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+  if (p.tpl === 'grid') { ctx.strokeStyle = '#d5def0'; ctx.lineWidth = Math.max(1, W/1000); const g = W/24; ctx.beginPath(); for (let x = g; x < W; x += g) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } for (let y = g; y < H; y += g) { ctx.moveTo(0, y); ctx.lineTo(W, y); } ctx.stroke(); }
+  if (p.tpl === 'axes') { const ox = W*0.1, oy = H*0.88, tx = W*0.94, ty = H*0.07, a = W*0.015; ctx.strokeStyle = '#2b2f3a'; ctx.lineWidth = W/450; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ox, ty); ctx.lineTo(ox, oy); ctx.lineTo(tx, oy); ctx.moveTo(ox-a, ty+a*1.4); ctx.lineTo(ox, ty); ctx.lineTo(ox+a, ty+a*1.4); ctx.moveTo(tx-a*1.4, oy-a); ctx.lineTo(tx, oy); ctx.lineTo(tx-a*1.4, oy+a); ctx.stroke(); ctx.fillStyle = '#2b2f3a'; ctx.font = `${Math.round(W/40)}px Inter, sans-serif`; ctx.fillText('O', ox - W*0.035, oy + W*0.03); }
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const s of p.strokes) padStroke(ctx, s, W);
+}
+function padStroke(ctx, s, W){
+  const pts = s.p; if (!pts.length) return;
+  ctx.strokeStyle = s.c; ctx.lineWidth = s.w * W; ctx.beginPath(); ctx.moveTo(pts[0]*W, pts[1]*W);
+  if (pts.length === 2) { ctx.lineTo(pts[0]*W + 0.01, pts[1]*W); }
+  else if (s.l) ctx.lineTo(pts[2]*W, pts[3]*W);
+  else { for (let i = 2; i < pts.length - 2; i += 2) { const mx = (pts[i]+pts[i+2])/2*W, my = (pts[i+1]+pts[i+3])/2*W; ctx.quadraticCurveTo(pts[i]*W, pts[i+1]*W, mx, my); } ctx.lineTo(pts[pts.length-2]*W, pts[pts.length-1]*W); }
+  ctx.stroke();
+}
+function bindPad(root, key, onChange){
+  const el = root.querySelector(`.pad[data-pad="${CSS.escape(key)}"]`); if (!el) return;
+  const p = padGet(key), cv = el.querySelector('canvas'), ctx = cv.getContext('2d');
+  let W = 0, cur = null;
+  const size = () => { const r = cv.getBoundingClientRect(); if (!r.width) return; W = r.width; const d = Math.min(3, window.devicePixelRatio || 1); cv.width = Math.round(r.width * d); cv.height = Math.round(r.width * 0.75 * d); ctx.setTransform(d, 0, 0, d, 0, 0); draw(); };
+  const draw = () => { if (!W) return; padPaint(ctx, p, W); if (cur) { ctx.lineCap = 'round'; ctx.lineJoin = 'round'; padStroke(ctx, cur, W); } };
+  const ro = new ResizeObserver(size); ro.observe(cv);
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [ (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.width ]; };
+  const widths = { s:0.0028, m:0.0045, l:0.008 };
+  const snap = () => { p.undo.push(JSON.stringify(p.strokes)); if (p.undo.length > 60) p.undo.shift(); };
+  const eraseAt = ([x, y]) => { const rad = 0.018; const keep = p.strokes.filter(s => { for (let i = 0; i < s.p.length; i += 2) if (Math.hypot(s.p[i]-x, s.p[i+1]-y) < rad + s.w) return false; if (s.l) { const [x1,y1,x2,y2] = s.p; const dx = x2-x1, dy = y2-y1, L = dx*dx+dy*dy || 1; const t = Math.max(0, Math.min(1, ((x-x1)*dx+(y-y1)*dy)/L)); if (Math.hypot(x1+t*dx-x, y1+t*dy-y) < rad + s.w) return false; } return true; }); if (keep.length !== p.strokes.length) { p.strokes = keep; draw(); } };
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'pen') p.penSeen = true;
+    if (p.penSeen && e.pointerType === 'touch') return; // palm rejection once a stylus has been used
+    if (e.button > 0) return;
+    e.preventDefault(); cv.setPointerCapture(e.pointerId); snap();
+    const pt = pos(e);
+    if (p.tool === 'erase') { cur = { erase:true }; eraseAt(pt); return; }
+    cur = { c:p.color, w:widths[p.size] * (e.pointerType === 'pen' && e.pressure ? 0.6 + e.pressure * 0.8 : 1), p:[pt[0], pt[1]], l: p.tool === 'line' };
+    draw();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!cur) return; e.preventDefault();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    if (cur.erase) { evs.forEach(ev => eraseAt(pos(ev))); return; }
+    if (cur.l) { const pt = pos(e); cur.p = [cur.p[0], cur.p[1], pt[0], pt[1]]; draw(); return; }
+    for (const ev of evs) { const pt = pos(ev); const n = cur.p.length; if (Math.hypot(pt[0]-cur.p[n-2], pt[1]-cur.p[n-1]) > 0.0015) cur.p.push(pt[0], pt[1]); }
+    draw();
+  });
+  const end = () => { if (!cur) return; if (!cur.erase) { cur.p = cur.p.map(v => Math.round(v * 10000) / 10000); cur.w = Math.round(cur.w * 100000) / 100000; p.strokes.push(cur); } else if (p.undo.length && p.undo[p.undo.length-1] === JSON.stringify(p.strokes)) p.undo.pop(); cur = null; draw(); padPersist(key); onChange && onChange(); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('lostpointercapture', end);
+  const rerender = () => { const box = document.createElement('div'); box.innerHTML = padHTML(key); const fresh = box.firstElementChild; ro.disconnect(); el.replaceWith(fresh); bindPad(fresh.parentElement, key, onChange); };
+  el.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => { p.tool = b.dataset.pt; rerender(); }));
+  el.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { p.color = b.dataset.pc; if (p.tool === 'erase') p.tool = 'pen'; rerender(); }));
+  el.querySelector('[data-ps]').addEventListener('click', () => { p.size = p.size === 's' ? 'm' : p.size === 'm' ? 'l' : 's'; rerender(); });
+  el.querySelector('[data-ptpl]').addEventListener('change', e => { p.tpl = e.target.value; p.tplSet = true; draw(); padPersist(key); });
+  el.querySelector('[data-pu]').addEventListener('click', () => { if (!p.undo.length) return; p.strokes = JSON.parse(p.undo.pop()); draw(); padPersist(key); onChange && onChange(); });
+  el.querySelector('[data-pclr]').addEventListener('click', () => { if (!p.strokes.length) return; snap(); p.strokes = []; draw(); padPersist(key); onChange && onChange(); toast('Page cleared. Undo brings it back.'); });
+  el.querySelector('[data-pf]').addEventListener('click', () => { p.full = !p.full; document.body.style.overflow = p.full ? 'hidden' : ''; rerender(); });
+  const sv = el.querySelector('[data-psave]'); if (sv) sv.addEventListener('click', async () => { const b = await padBlob(key); if (!b) { toast('Draw something first'); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'aaa-lab-drawing.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); });
+}
+function padCanvas(key, w = 1200){ const p = padGet(key); const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * 0.75); padPaint(c.getContext('2d'), p, w); return c; }
+function padDataURL(key, w = 900){ return padHasInk(key) ? padCanvas(key, w).toDataURL('image/png') : ''; }
+function padBlob(key){ if (!padHasInk(key)) return Promise.resolve(null); return new Promise(res => padCanvas(key).toBlob(b => res(b), 'image/png')); }
+// The pad inside a <details>, for answer screens. Remembers whether it was opened.
+function padBoxHTML(key, label, tpl){ const pp = padGet(key); if (tpl && !pp.strokes.length && !pp.tplSet) pp.tpl = tpl; const open = padHasInk(key) || (PADS[key] && PADS[key].open); return `<details class="pad-box" data-padbox="${esc(key)}" ${open?'open':''}><summary>${esc(label || 'Draw a graph or show your working')}</summary>${padHTML(key)}<p class="tiny muted" style="margin:6px 0 0">${claudeSees() ? 'Claude sees this drawing when it marks your answer or when you ask the tutor.' : 'Works with a finger, a stylus or a mouse. In the Claude version, Claude reads and marks your drawing.'}</p></details>`; }
+function bindPadBox(m, key, onChange){ const d = m.querySelector(`[data-padbox="${CSS.escape(key)}"]`); if (!d) return; d.addEventListener('toggle', () => { padGet(key).open = d.open; }); bindPad(d, key, onChange); }
+function padShowHTML(key, label){ const u = padDataURL(key); return u ? `<div class="stack" style="gap:6px"><span class="small muted">${esc(label || 'Your drawing')}</span><img class="pad-img" src="${u}" alt="Your drawing"></div>` : ''; }
+
+// ----- asking Claude, with or without images -----
+let CAN_IMG = null;
+async function claudeImages(){ if (CAN_IMG !== null) return CAN_IMG; try { CAN_IMG = !!(SAMPLE && !SAMPLE.offline && SAMPLE.limits && (await SAMPLE.limits()).images); } catch(e){ CAN_IMG = false; } if (SAMPLE && SAMPLE.offline) CAN_IMG = !!getKey(); return CAN_IMG; }
+function claudeSees(){ return !!(SAMPLE && ((!SAMPLE.offline && CAN_IMG !== false) || (SAMPLE.offline && getKey()))); }
+const asText = (r) => typeof r === 'string' ? r : (r && r.text) || '';
+// Marks with Claude and includes the student's drawing when there is one.
+async function markWithDrawing(prompt, padKey, opts = {}){
+  const blob = padKey ? await padBlob(padKey) : null;
+  if (!blob) return SAMPLE.json(prompt, opts);
+  const note = '\n\nThe student also drew part of the answer by hand (a diagram, graph or working). It is attached as an image: mark it as part of the answer, for example correct, labelled axes and curves, shifts and new equilibria, or method steps.';
+  if (SAMPLE.offline && !getKey()) return SAMPLE.json(prompt, Object.assign({}, opts, { handoffText: (opts.handoffText || 'Give me: the mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you".') + ' I drew part of my answer, so I will attach a picture of it.' }));
+  if (!(await claudeImages())) return SAMPLE.json(prompt.replace(/\nReply with JSON only/, '\n(The student also drew a diagram that you cannot see; do not penalise anything that might be in it, and say so in the summary.)\nReply with JSON only'), opts);
+  const r = await SAMPLE(prompt.replace(/\nReply with JSON only/, note + '\nReply with JSON only'), Object.assign({}, opts, { images:[blob] }));
+  const m = asText(r).match(/\{[\s\S]*\}/); if (!m) throw { code:'parse' }; return JSON.parse(m[0]);
+}
+
+// ----- tutor -----
+// Context: the screen that is open sets TUTOR.here with what Claude should know. Opening the tutor starts a chat about it.
+const TUTOR = { open:false, here:null, ctx:null, msgs:[], busy:false, view:'chat', draw:false, draft:'', ctrl:null };
+const TUTOR_PAD = 'tutor';
+function tutorHere(ctx){ TUTOR.here = ctx; }
+function tutorFab(){ let b = document.getElementById('tutorFab'); if (!b) { b = document.createElement('button'); b.id = 'tutorFab'; b.className = 'tutor-fab noprint'; b.type = 'button'; b.innerHTML = `${ic('spark')}<span>Ask Claude</span>`; b.title = 'Ask Claude'; b.addEventListener('click', () => tutorOpen()); document.body.appendChild(b); } b.hidden = TUTOR.open || !SAMPLE || !CARDS.length; }
+function tutorOpen(opts = {}){
+  const ctx = opts.ctx !== undefined ? opts.ctx : TUTOR.here;
+  if (!TUTOR.msgs.length || (ctx && (!TUTOR.ctx || TUTOR.ctx.key !== ctx.key)) || opts.fresh) { TUTOR.ctx = ctx; TUTOR.msgs = []; TUTOR.draw = false; padClear(TUTOR_PAD); }
+  TUTOR.view = opts.view || 'chat'; TUTOR.open = true; tutorRender();
+  if (opts.ask) tutorSend(opts.ask, opts.withPad);
+}
+function tutorClose(){ TUTOR.open = false; if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} const d = document.getElementById('tutor'); if (d) d.remove(); document.body.style.overflow = ''; tutorFab(); }
+function mdLite(s){
+  const lines = esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>').split('\n');
+  let out = '', list = false, para = [];
+  const flush = () => { if (para.length) { out += `<p>${para.join('<br>')}</p>`; para = []; } };
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)$/);
+    if (m) { flush(); if (!list) { out += '<ul>'; list = true; } out += `<li>${m[1]}</li>`; continue; }
+    if (list) { out += '</ul>'; list = false; }
+    if (!l.trim()) { flush(); continue; }
+    para.push(l.replace(/^#+\s*/, ''));
+  }
+  flush(); if (list) out += '</ul>'; return out;
+}
+function tutorCtxLine(){ const c = TUTOR.ctx; return c ? `About: ${esc(c.title)}` : 'Ask anything about your subjects, or go through what you got wrong.'; }
+function tutorRender(){
+  if (!TUTOR.open) return;
+  let d = document.getElementById('tutor');
+  if (!d) { d = document.createElement('aside'); d.id = 'tutor'; d.className = 'tutor noprint'; d.setAttribute('aria-label', 'Claude tutor'); document.body.appendChild(d); }
+  if (window.matchMedia('(max-width:560px)').matches) document.body.style.overflow = 'hidden';
+  tutorFab();
+  const c = TUTOR.ctx, viaLink = SAMPLE && SAMPLE.offline && !getKey();
+  let body = '';
+  if (TUTOR.view === 'mistakes') {
+    const items = mistakeItems();
+    body = `<div class="tutor-log"><p class="small muted" style="margin:0">Pick one and Claude goes through it with you: why it was wrong, what the examiner wants, and a quick check that it has stuck.</p>
+      ${items.length ? `<div class="tmist">${items.map((x,i)=>`<button type="button" data-mi="${i}"><div class="small"><b>${esc(x.label)}</b></div><div class="tiny muted">${esc(x.sub)}</div></button>`).join('')}</div>` : '<p class="small">Nothing to go through yet. Cards you get wrong and exam answers under 60% appear here.</p>'}</div>`;
+  } else {
+    const starters = c ? (c.kind === 'question' ? [['hint','Give me a hint'],['plan','How should I structure this?'],['check','Check my working so far'],['explain','Explain the topic']] : c.kind === 'review' ? [['why','Why was I wrong?'],['teach','Teach me this properly'],['quiz','Quiz me on it']] : [['explain','Explain this simply'],['example','Give me an exam example'],['quiz','Quiz me on it']]) : [['mist','Go through my mistakes'],['plan','What should I revise today?']];
+    body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `<img src="${x.img}" alt="Your drawing">` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
+      ${!TUTOR.busy ? `<div class="row" style="gap:6px;flex-wrap:wrap">${starters.map(([k,l])=>`<button type="button" class="btn sm" data-ts="${k}">${l}</button>`).join('')}${c ? '<button type="button" class="btn sm ghost" data-ts="mist">My mistakes</button>' : ''}</div>` : ''}
+      ${viaLink ? `<p class="tiny muted" style="margin:0">In this version, Send opens Claude in a new tab with everything filled in, which uses your Claude plan for free. ${TUTOR.draw ? 'Drawings cannot be sent that way: press Save image on the pad and attach it in Claude. ' : ''}The Claude version of AAA Lab answers right here and reads your drawings.</p>` : ''}</div>
+      <div class="tutor-in">${TUTOR.draw ? padHTML(TUTOR_PAD) : ''}
+        <textarea id="tq" placeholder="${c && c.kind==='question' ? 'e.g. I don\'t know how to start' : 'Ask Claude…'}" ${TUTOR.busy?'disabled':''}>${esc(TUTOR.draft)}</textarea>
+        <div class="row between"><button type="button" class="btn sm ${TUTOR.draw?'':'ghost'}" id="tDraw" aria-pressed="${TUTOR.draw}">${TUTOR.draw ? 'Hide drawing' : 'Draw'}</button>
+          <div class="row" style="gap:6px">${TUTOR.msgs.length ? '<button type="button" class="btn sm ghost" id="tNew">New chat</button>' : ''}${TUTOR.busy ? '<button type="button" class="btn sm" id="tStop">Stop</button>' : '<button type="button" class="btn sm primary" id="tSend">Send</button>'}</div></div></div>`;
+  }
+  d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3><button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>
+    ${TUTOR.view==='chat' ? `<div class="tutor-ctx">${tutorCtxLine()}</div>` : ''}${body}`;
+  const log = d.querySelector('#tlog'); if (log) log.scrollTop = log.scrollHeight;
+  on(d,'#tClose','click',tutorClose);
+  on(d,'#tBack','click',()=>{ TUTOR.view = 'chat'; tutorRender(); });
+  on(d,'#tNew','click',()=>{ TUTOR.msgs = []; TUTOR.ctx = TUTOR.here; padClear(TUTOR_PAD); TUTOR.draw = false; tutorRender(); });
+  on(d,'#tStop','click',()=>{ if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} });
+  on(d,'#tDraw','click',()=>{ TUTOR.draw = !TUTOR.draw; tutorRender(); });
+  on(d,'#tq','input',e=>{ TUTOR.draft = e.target.value; });
+  on(d,'#tq','keydown',e=>{ if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); d.querySelector('#tSend')?.click(); } });
+  on(d,'#tSend','click',()=>{ const t = TUTOR.draft.trim(); if (!t && !(TUTOR.draw && padHasInk(TUTOR_PAD))) { toast('Type a question or draw something first'); return; } tutorSend(t || 'Here is my working. What do you think?', TUTOR.draw); });
+  on(d,'[data-ts]','click',e=>{ const k = e.currentTarget.dataset.ts;
+    if (k === 'mist') { TUTOR.view = 'mistakes'; tutorRender(); return; }
+    const ask = { hint:"I'm stuck. Give me one hint to get me started, without giving me the answer.", plan:c ? 'How should I structure my answer to this to get full marks? Give me the plan, not the answer.' : 'Based on my progress, what should I focus on today?', check:'Here is my working so far. Is it on the right track? Point out the first mistake if there is one, without doing the rest for me.', explain:'Explain the topic behind this simply, with an example.', why:'Why was my answer wrong, and what should I remember next time?', teach:'Teach me this properly, step by step, then check I have understood.', quiz:'Quiz me on this with one question at a time. Wait for my answer before the next one.', example:'Give me an example of how this could come up in the exam, and what a strong answer would include.' }[k];
+    tutorSend(ask, k === 'check' && c && c.padKey && padHasInk(c.padKey) ? c.padKey : false); });
+  on(d,'[data-mi]','click',e=>{ const x = mistakeItems()[+e.currentTarget.dataset.mi]; if (!x) return; tutorOpen({ ctx:x.ctx, fresh:true, ask:x.ask }); });
+  if (TUTOR.draw && TUTOR.view === 'chat') bindPad(d, TUTOR_PAD);
+}
+function tutorSystem(){
+  const name = (S.settings && S.settings.name) || 'the student';
+  const subs = mySubj().map(s => `${SUBJ[s].name} (${SUBJ[s].board})`).join(', ');
+  const c = TUTOR.ctx;
+  return `You are a patient, expert A-level tutor for ${name}, who sits A-levels in summer ${examYear()} in: ${subs}. You are inside their revision app.
+How to tutor:
+- Help them think rather than doing the work for them. When they are stuck, give ONE hint or the next step only, then ask them to try. Give the full answer only if they ask for it outright or have tried twice.
+- When going through a mistake, say plainly what was wrong, what the examiner wanted, and one way to remember it, then give a short check question.
+- Use the exam board's terms and mark-scheme language (AO1/AO2/AO3, method and accuracy marks, chains of analysis, evaluation).
+- Keep replies short: under 150 words unless they ask for more. Address them as "you".
+- Plain text only. You may use **bold** and "- " bullet lines. No LaTeX: write maths with plain symbols (x², √, ≤, π, ×, ÷, fractions like 3/4), one step per line.
+- If an image is attached, it is their handwritten working or a graph they drew: read it carefully and comment on it specifically (labels, axes, curves, shifts, each method line).
+${c ? `\nWhat they are looking at now:\n${c.text}` : ''}`;
+}
+async function tutorSend(text, withPad){
+  if (TUTOR.busy) return;
+  if (TUTOR.here && TUTOR.ctx && TUTOR.here.key === TUTOR.ctx.key) TUTOR.ctx = TUTOR.here;
+  const padKey = withPad === true ? TUTOR_PAD : withPad || null;
+  const img = padKey && padHasInk(padKey) ? padDataURL(padKey, 700) : '';
+  const blob = img ? await padBlob(padKey) : null;
+  TUTOR.msgs.push({ role:'user', content:text, img }); TUTOR.draft = '';
+  if (padKey === TUTOR_PAD && img) { padClear(TUTOR_PAD); TUTOR.draw = false; }
+  const viaLink = SAMPLE.offline && !getKey();
+  if (viaLink) {
+    const convo = TUTOR.msgs.map(x => (x.role === 'user' ? 'Me: ' : 'You: ') + x.content).join('\n\n');
+    handoff(tutorSystem() + '\n\n' + convo + (img ? '\n\n(I drew my working; I am attaching a picture of it.)' : ''));
+    TUTOR.msgs.push({ role:'assistant', content:'Opened Claude in a new tab with this question and everything it needs (also copied, so paste it if the box is empty).' + (img ? ' Press Save image on your drawing and attach it there.' : '') });
+    tutorRender(); return;
+  }
+  const reply = { role:'assistant', content:'' }; TUTOR.msgs.push(reply); TUTOR.busy = true; tutorRender();
+  const msgs = TUTOR.msgs.slice(0, -1).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
+  msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
+  const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
+  if (blob) { if (await claudeImages()) opts.images = [blob]; else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
+  TUTOR.ctrl = new AbortController(); opts.signal = TUTOR.ctrl.signal;
+  try { const r = await SAMPLE(SAMPLE.offline ? msgs : msgs, opts); reply.content = asText(r) || reply.content; }
+  catch(err){ reply.content = err && err.name === 'AbortError' || (err && err.code === 'aborted') ? (reply.content || 'Stopped.') : err && err.code === 'not_granted' ? 'Claude is switched off for this page. Allow it when the page asks, then try again.' : err && err.code === 'rate_limited' ? 'Claude is busy just now. Wait a minute and try again.' : (reply.content ? reply.content + '\n\n(Cut off. Try again.)' : 'Could not reach Claude just now. Try again in a moment.'); }
+  TUTOR.busy = false; TUTOR.ctrl = null; tutorRender();
+}
+// Things worth going through: exam and own questions under 60%, and cards you keep getting wrong.
+function mistakeItems(){
+  const out = [];
+  for (const q of EXAMQ) { const arr = (S.exam[q.id] || []).filter(x => x.max); const last = arr[arr.length-1]; if (!last || last.score / last.max >= 0.6) continue; const t = TOPIC[q.t]; if (!t) continue;
+    out.push({ at:last.at, label:`${SUBJ[q.s] ? SUBJ[q.s].short : ''} exam question: ${last.score}/${last.max}`, sub:`${t.name} · ${q.q.slice(0, 90)}${q.q.length > 90 ? '…' : ''}`,
+      ctx:{ key:'mx:'+q.id+':'+last.at, kind:'review', title:`Your ${last.score}/${last.max} on a ${q.marks}-mark question`, text:`An exam question they got ${last.score}/${last.max} on (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${t.name}).\nQuestion: ${q.q}\nMark scheme points:\n${q.points.map(p=>'- '+p).join('\n')}${q.levels ? '\nLevels:\n' + q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n') : ''}\nExaminer tip: ${q.tip}\n${last.ans ? 'Their answer:\n"""' + last.ans + '"""' : 'Their answer was not saved, so ask them what they wrote or how they approached it.'}${last.fb ? '\nFeedback they got: ' + last.fb : ''}` },
+      ask:'Go through this question with me. What did I miss, and what does a full-mark answer need?' }); }
+  for (const o of ownList()) { const tr = (o.tries || []).filter(x => typeof x.score === 'number' && x.max); const last = tr[tr.length-1]; if (!last || last.score / last.max >= 0.6) continue;
+    out.push({ at:last.at, label:`Your question: ${last.score}/${last.max}`, sub:o.q.slice(0, 100), ctx:{ key:'mo:'+o.id+':'+last.at, kind:'review', title:`Your ${last.score}/${last.max} on your own question`, text:`A question they wrote and got ${last.score}/${last.max} on (${subjLabel(o.s)}).\nQuestion: ${o.q}\n${o.notes ? 'What a good answer includes: ' + o.notes + '\n' : ''}Their answer:\n"""${last.answer || ''}"""${last.ai && last.ai.improvements ? '\nFeedback they got: ' + last.ai.improvements.join(' ') : ''}` }, ask:'Go through this with me. What did I miss, and what does a full-mark answer need?' }); }
+  const cards = Object.entries(S.cards).filter(([id, c]) => CARD[id] && TOPIC[CARD[id][1]] && c[6] > 0 && (c[1] === 0 || c[6] >= c[5])).sort((a,b)=>(b[1][7]||0)-(a[1][7]||0)).slice(0, 20);
+  for (const [id, c] of cards) { const k = CARD[id], t = TOPIC[k[1]];
+    out.push({ at:c[7]||0, label:k[2].length > 70 ? k[2].slice(0, 70) + '…' : k[2], sub:`Card · ${t.name} · wrong ${c[6]} time${c[6]===1?'':'s'}`, ctx:{ key:'mc:'+id, kind:'review', title:`Card: ${k[2].slice(0, 60)}`, text:`A flashcard they keep getting wrong (${SUBJ[t.s] ? SUBJ[t.s].name : ''}, ${t.name}; wrong ${c[6]} times, right ${c[5]} times).\nFront: ${k[2]}\nAnswer: ${k[3]}` }, ask:'I keep getting this card wrong. Help me understand it and remember it.' }); }
+  return out.sort((a,b) => b.at - a.at).slice(0, 30);
+}
+// Escape closes the tutor first.
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && TUTOR.open) { e.stopImmediatePropagation(); tutorClose(); } }, true);
 </script>
 <script>
 "use strict";
@@ -908,6 +1185,9 @@ async function initGhSync(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ghGet() && !(window.claude && window.claude.use)) { if (SYNC.gh) ghMergeRemote().then(()=>setSync('ok','Synced')).catch(()=>{}); else initGhSync(); } });
 window.addEventListener('online', () => { if (ghGet() && !(window.claude && window.claude.use)) initGhSync(); });
 function setSync(state, txt){ SYNC.state = state; const c = document.getElementById('syncChip'); c.className = 'chip ' + (state==='ok'?'ok':state==='warn'?'warn':''); document.getElementById('syncTxt').textContent = txt; }
+// Progress code: gzip-compressed JSON in base64, starting "AAA2." (older codes are plain base64 JSON).
+async function progressCode(){ const json = JSON.stringify(S); if (typeof CompressionStream === 'undefined') return btoa(unescape(encodeURIComponent(json))); const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return 'AAA2.' + btoa(bin); }
+async function readProgressCode(code){ code = code.replace(/\s+/g, ''); if (code.startsWith('AAA2.')) { const bin = atob(code.slice(5)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); } return JSON.parse(decodeURIComponent(escape(atob(code)))); }
 function mergeState(a, b){ // merge b into a
   const out = JSON.parse(JSON.stringify(a));
   for (const [id, cb] of Object.entries(b.cards||{})) { const ca = out.cards[id]; if (!ca || (cb[7]||0) > (ca[7]||0)) out.cards[id] = cb; }
@@ -955,18 +1235,20 @@ async function pushRemote(){
   if (SYNC.pending) { SYNC.pending = false; setTimeout(pushRemote, 1500); }
 }
 let SAMPLE = null;
-async function initSample(){ try { if (window.claude && window.claude.use) { SAMPLE = await window.claude.use('sample'); if (SAMPLE) { render(); return; } } } catch(e){ SAMPLE = null; } SAMPLE = makeOfflineSample(); render(); }
+async function initSample(){ try { if (window.claude && window.claude.use) { SAMPLE = await window.claude.use('sample'); if (SAMPLE) { render(); claudeImages().then(()=>{ if (!STUDY) render(); }); return; } } } catch(e){ SAMPLE = null; } SAMPLE = makeOfflineSample(); render(); }
 // ---------- Explain / marking outside Claude ----------
 // No key: open claude.ai with the prompt filled in (and copied). With a key saved on this device: call the Claude API directly.
 const AI_KEY = 'aaalab.apikey';
 function getKey(){ try { return localStorage.getItem(AI_KEY) || ''; } catch(e){ return ''; } }
 function setKey(k){ try { k ? localStorage.setItem(AI_KEY, k) : localStorage.removeItem(AI_KEY); } catch(e){} }
 let SDK_CLASS = null;
-async function apiAsk(prompt, effort, onText){
+async function apiAsk(prompt, effort, onText, images, signal){
   if (!SDK_CLASS) { const mod = await import('https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.7.0/+esm'); SDK_CLASS = mod.default || mod.Anthropic; }
   const client = new SDK_CLASS({ apiKey: getKey(), dangerouslyAllowBrowser: true });
   try {
-    const stream = client.beta.messages.stream({ model:'claude-opus-5-5', max_tokens:16000, betas:['server-side-fallback-2026-07-01'], fallbacks:'default', output_config:{ effort }, messages:[{ role:'user', content: prompt }] });
+    const messages = Array.isArray(prompt) ? prompt.map(x => ({ role:x.role, content:x.content })) : [{ role:'user', content: prompt }];
+    if (images && images.length) { const last = messages[messages.length-1]; const blocks = []; for (const b of images) { const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); }); blocks.push({ type:'image', source:{ type:'base64', media_type: b.type || 'image/png', data } }); } last.content = [...blocks, { type:'text', text: last.content }]; }
+    const stream = client.beta.messages.stream({ model:'claude-opus-5-5', max_tokens:16000, betas:['server-side-fallback-2026-07-01'], fallbacks:'default', output_config:{ effort }, messages }, signal ? { signal } : undefined);
     let acc = ''; if (onText) stream.on('text', d => { acc += d; onText({ text: acc }); });
     const msg = await stream.finalMessage();
     if (msg.stop_reason === 'refusal') throw { code:'refusal' };
@@ -984,14 +1266,14 @@ function handoff(prompt){
 }
 function makeOfflineSample(){
   const f = (prompt, opts={}) => {
-    if (getKey()) return apiAsk(prompt, opts.modelTier === 'quick' ? 'low' : 'medium', opts.onText).then(t => { if (opts.onText) opts.onText({ text: t }); return t; });
-    handoff(prompt);
+    if (getKey()) return apiAsk(prompt, opts.modelTier === 'quick' ? 'low' : 'medium', opts.onText, opts.images, opts.signal).then(t => { if (opts.onText) opts.onText({ text: t }); return t; });
+    handoff(Array.isArray(prompt) ? prompt.map(x => x.content).join('\n\n') : prompt);
     const msg = 'Opened Claude with this card ready to send. It is also copied, so paste it if the box is empty. This uses your Claude plan, so it costs nothing extra.';
     if (opts.onText) opts.onText({ text: msg });
     return Promise.resolve(msg);
   };
   f.json = (prompt, opts={}) => {
-    if (getKey()) return apiAsk(prompt, 'medium').then(t => { const m = t.match(/\{[\s\S]*\}/); if (!m) throw { code:'parse' }; return JSON.parse(m[0]); });
+    if (getKey()) return apiAsk(prompt, 'medium', null, opts.images).then(t => { const m = t.match(/\{[\s\S]*\}/); if (!m) throw { code:'parse' }; return JSON.parse(m[0]); });
     handoff(prompt.replace(/Reply with JSON only[\s\S]*$/, opts.handoffText || 'Give me: the mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you". Treat this as a real exam board would.'));
     return Promise.resolve({ handoff: true });
   };
@@ -1115,9 +1397,11 @@ function render(){
   renderNav();
   const m = document.getElementById('main');
   if (!CARDS.length) return;
-  if (STUDY) { STUDY.render(m); return; }
-  if (!S.settings.onboarded) { vWelcome(m); return; }
-  ({ home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress }[VIEW] || vHome)(m);
+  tutorHere(null);
+  if (STUDY) STUDY.render(m);
+  else if (!S.settings.onboarded) vWelcome(m);
+  else ({ home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress }[VIEW] || vHome)(m);
+  tutorFab();
 }
 const CAN_SAY = 'speechSynthesis' in window;
 function sayBtn(text){ return CAN_SAY ? `<button type="button" class="say" data-say="${esc(text)}" aria-label="Read aloud" title="Read aloud">${ic('speaker')}</button>` : ''; }
@@ -1340,18 +1624,19 @@ function pickPaper(s, paper, target){
 function modePaper(s, paper, target){
   const qs = pickPaper(s, paper, target); const mins = qs.reduce((a,q)=>a+minsFor(q),0);
   const st = { phase:'write', ans:{}, ticks:{}, level:{}, score:{}, start:Date.now(), timer:null, saved:false };
-  const total = qs.reduce((a,q)=>a+q.marks,0);
+  const total = qs.reduce((a,q)=>a+q.marks,0); qs.forEach(q => padClear('paper:'+q.id));
   const sug = (q) => { const T = st.ticks[q.id] || new Set(); const L = st.level[q.id]; if (q.levels && L!=null) { const r = q.levels[L]; return Math.round(r[0] + (r[1]-r[0]) * Math.min(1, T.size/q.points.length*1.2)); } return Math.min(q.marks, Math.round(T.size / q.points.length * q.marks)); };
-  const o = { guard: () => !st.saved && Object.values(st.ans).some(x => x && x.trim()), render(m){
+  const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), render(m){
     if (!qs.length) { m.innerHTML = summaryCard('Mock paper', '0', 'No questions for that paper yet', s, false); on(m,'#done','click',endStudy); return; }
     const title = `${SUBJ[s].short} mock paper${paper!=='all'?' · '+paper:''}`;
     if (st.phase==='write') {
       m.innerHTML = studyShell(title, s, 0, `<p class="small muted">${plural(qs.length,'question')} · ${total} marks · about ${mins} minutes. Answer everything, then mark it.</p>
-        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">Q${i+1} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea></section>`).join('')}
+        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">Q${i+1} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${q.s==='psych' ? '' : padBoxHTML('paper:'+q.id, q.s==='maths' ? 'Write your working by hand' : 'Draw a diagram', q.s==='maths' ? 'grid' : q.s==='econ' ? 'axes' : '')}</section>`).join('')}
         <div class="row between"><span class="small muted mono" id="pclock">0:00 / ${mins}:00</span><button class="btn primary" id="pfin">Finish and mark</button></div>`, `<span id="ptop">${mins}:00</span>`);
       quitHandler(m);
       clearInterval(st.timer); st.timer = setInterval(()=>{ const c = document.getElementById('pclock'); if (!c) { clearInterval(st.timer); return; } const sec = Math.floor((Date.now()-st.start)/1000); c.textContent = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} / ${mins}:00`; const left = Math.max(0, mins*60 - sec); const tp = document.getElementById('ptop'); if (tp) tp.textContent = `${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`; if (sec > mins*60) c.style.color = 'var(--bad)'; }, 1000);
       on(m,'[data-pa]','input',e=>{ st.ans[e.target.dataset.pa] = e.target.value; });
+      qs.forEach(q => bindPadBox(m, 'paper:'+q.id));
       on(m,'#pfin','click',()=>{ clearInterval(st.timer); st.taken = Math.round((Date.now()-st.start)/60000); st.phase='mark'; o.render(m); window.scrollTo(0,0); });
       return;
     }
@@ -1360,7 +1645,7 @@ function modePaper(s, paper, target){
         <div class="stack" style="gap:8px">${SAMPLE?`<button class="btn" id="pai">${ic('spark')} Mark it with Claude</button>`:''}<button class="btn primary" id="psave">${st.saved?'Done':'Save marks'}</button></div></section>
       <p class="small muted">Tick each mark-scheme point your answer clearly makes${qs.some(q=>q.levels)?', and pick a level for extended answers':''}. Or press Mark it with Claude for an examiner's view of the whole paper.</p>
       ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><b class="small">Q${i+1} · ${esc(TOPIC[q.t].name)}</b><span class="mono small">${st.score[q.id] ?? sug(q)}/${q.marks}</span></div><div class="small" style="font-weight:600">${esc(q.q)}</div>
-        <div class="feedback small"><div class="eyebrow" style="margin-bottom:4px">Your answer</div>${esc(st.ans[q.id]||'(blank)')}</div>
+        <div class="feedback small"><div class="eyebrow" style="margin-bottom:4px">Your answer</div>${esc(st.ans[q.id]||(padHasInk('paper:'+q.id)?'(drawn by hand)':'(blank)'))}${padShowHTML('paper:'+q.id, ' ')}</div>
         <div>${q.points.map((p,j)=>`<label class="ms-item"><input type="checkbox" data-pt="${q.id}" data-j="${j}" ${(st.ticks[q.id]||new Set()).has(j)?'checked':''}><span class="small">${esc(p)}</span></label>`).join('')}</div>
         ${q.levels?`<div class="row">${q.levels.map((L,j)=>`<button class="btn sm" data-pl="${q.id}" data-j="${j}" aria-pressed="${st.level[q.id]===j}" style="${st.level[q.id]===j?'border-color:var(--accent);background:var(--accent-soft)':''}">L${q.levels.length-j} · ${L[0]}-${L[1]}</button>`).join('')}</div>`:''}
         <div class="row" style="gap:8px"><span class="small muted">Mark</span><input type="number" data-ps="${q.id}" min="0" max="${q.marks}" value="${st.score[q.id] ?? sug(q)}" style="width:80px"><span class="small muted">/ ${q.marks}</span></div>
@@ -1447,6 +1732,7 @@ function modeFlash(set, taskKey){
     if (st.i >= st.order.length) { markDone(taskKey); m.innerHTML = summaryCard(set.title+' complete', st.order.length, `cards reviewed · ${st.tally[0]} to relearn, ${st.tally[2]+st.tally[3]} known well${set.review ? '' : roundTip(set)}`, set.s, true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = set.review ? reviewSession(set, taskKey) : modeFlash(set, taskKey); render(); }); return; }
     const c = CARD[st.order[st.i]]; const t = TOPIC[c[1]];
     const qside = front==='term' ? c[2] : c[3], aside = front==='term' ? c[3] : c[2];
+    tutorHere({ key:'c:'+c[0], kind:'card', title:`Card: ${c[2].slice(0, 60)}`, text:`A flashcard they are revising (${SUBJ[t.s] ? SUBJ[t.s].name : ''}, ${t.name}).\nFront: ${c[2]}\nAnswer: ${c[3]}${st.flipped ? '' : '\n(They have not turned the card over yet, so do not give the answer unless they ask.)'}` });
     m.innerHTML = studyShell(set.title, t.s, st.i/st.order.length*100, `
       <div class="flash ${st.flipped?'flipped':''}" id="flash"><div class="flash-in" role="button" tabindex="0" aria-label="Flip card">
         <div class="face front s-${t.s}"><div class="row between"><span class="pill subj">${esc(t.name)}</span><button class="star" aria-label="Star" aria-pressed="${!!S.star[c[0]]}" data-star>${ic('star','fill="'+(S.star[c[0]]?'currentColor':'none')+'"')}</button></div><div class="body"><div>${esc(qside)}</div></div><div class="row between"><span class="tiny faint">Tap or press space to flip</span>${sayBtn(qside)}</div></div>
@@ -1943,8 +2229,11 @@ const OWN_HANDOFF = 'First tell me briefly whether my question and its marks sui
 function modeOwn(id, s0){
   const old = id && S.own && S.own[id];
   const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null };
-  const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || (st.phase === 'setup' && st.q.trim().length > 20)), render(m){
+  const pk = 'own:' + (old ? old.id : 'new'); padClear(pk);
+  const ok = () => st.answer.trim().length >= 20 || padHasInk(pk);
+  const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && st.q.trim().length > 20)), render(m){
     const mins = Math.max(2, Math.round(st.marks * 1.2));
+    if (st.phase !== 'setup') tutorHere({ key:'o:'+(st.id||'new')+':'+st.q.length, kind:'question', padKey:pk, title:`Your ${st.marks}-mark question`, text:`A question the student wrote themselves (${subjLabel(st.s)}, ${st.marks} marks).\nQuestion: ${st.q}\n${st.notes ? 'What a good answer includes: ' + st.notes + '\n' : ''}What they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + st.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = '';
     if (st.phase === 'setup') {
       const ts = TOPICS.filter(t => t.s === st.s && topicOn(t));
@@ -1960,14 +2249,15 @@ function modeOwn(id, s0){
         <div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${esc(st.q)}</div>${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
       if (st.phase === 'write') {
         inner += `<textarea id="ans" style="min-height:${st.marks>=12?320:180}px" placeholder="${st.s==='maths'?'Write your working and answer. Show every step.':'Write your answer here.'}">${esc(st.answer)}</textarea>
-          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row">${old ? '' : '<button class="btn ghost" id="oEdit">Edit question</button>'}<button class="btn primary" id="oDone" ${st.answer.trim().length < 20 ? 'disabled' : ''}>Check my answer</button></div></div>`;
+          ${padBoxHTML(pk, st.s==='maths' ? 'Write your working by hand' : st.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', st.s==='maths' ? 'grid' : st.s==='econ' ? 'axes' : '')}
+          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button>${old ? '' : '<button class="btn ghost" id="oEdit">Edit question</button>'}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
       } else {
         inner += `<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3></div>
           ${st.ai ? aiHTML(st.ai) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
-          ${SAMPLE ? `<button class="btn ${st.ai?'':'primary'}" id="aiBtn" style="align-self:flex-start" ${st.aiBusy?'disabled':''}>${st.aiBusy?'Marking…':st.ai && !st.ai.handoff?'Mark again':'Mark it with Claude'}</button>` : ''}</section>
+          ${SAMPLE ? `<div class="row"><button class="btn ${st.ai?'':'primary'}" id="aiBtn" ${st.aiBusy?'disabled':''}>${st.aiBusy?'Marking…':st.ai && !st.ai.handoff?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error && !st.ai.handoff ? '<button class="btn ghost" id="talkBtn">Go through it with Claude</button>' : ''}</div>` : ''}</section>
           <section class="card stack"><div class="row between" style="gap:8px"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${st.marks}" style="width:84px" value="${st.score ?? ''}" placeholder="?"><span class="small muted">/ ${st.marks}</span></div><button class="btn primary" id="oSave">${st.saved?'Saved':'Save'}</button></div>
           <p class="tiny muted">Saving keeps the question so you can try it again later.</p></section>
-          <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer)}</div><button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
+          <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer || '(drawn by hand)')}</div>${padShowHTML(pk)}<button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
       }
       inner += `</div>`;
     }
@@ -1982,12 +2272,15 @@ function modeOwn(id, s0){
     on(m,'#oN','input',e=>{ st.notes = e.target.value; });
     on(m,'#oGo','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); st.phase = 'write'; st.start = Date.now(); o.render(m); window.scrollTo(0,0); });
     on(m,'#oEdit','click',()=>{ st.phase = 'setup'; o.render(m); });
-    on(m,'#ans','input',e=>{ st.answer = e.target.value; const b = m.querySelector('#oDone'); if (b) b.disabled = st.answer.trim().length < 20; });
+    on(m,'#ans','input',e=>{ st.answer = e.target.value; const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); if (TUTOR.here) TUTOR.here.text = TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, 4000) + '"""'); });
+    bindPadBox(m, pk, () => { const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); });
+    on(m,'#hintBtn','click',()=>tutorOpen({ ask:"I'm stuck on this question. Give me one hint to get me started, without giving me the answer.", withPad: padHasInk(pk) ? pk : false }));
+    on(m,'#talkBtn','click',()=>tutorOpen({ ask:'Go through your marking with me. What should I change first, and how would I write it?' }));
     on(m,'#oDone','click',()=>{ st.phase = 'mark'; o.render(m); window.scrollTo(0,0); });
     on(m,'#edit','click',()=>{ st.phase = 'write'; st.saved = false; o.render(m); });
     on(m,'#score','input',e=>{ st.score = e.target.value === '' ? null : Math.max(0, Math.min(st.marks, Math.round(+e.target.value || 0))); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
-      try { st.ai = await SAMPLE.json(ownPrompt(st, st.answer), { modelTier:'default', handoffText: OWN_HANDOFF }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
+      try { st.ai = await markWithDrawing(ownPrompt(st, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default', handoffText: OWN_HANDOFF }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : 'Marking failed just now. Try again in a moment.' }; }
       st.aiBusy = false; o.render(m); });
     on(m,'#oSave','click',()=>{ if (st.saved) { endStudy(); return; }
@@ -2003,14 +2296,16 @@ function minsFor(q){ return q.s==='maths' ? Math.round(q.marks * 1.2) : q.s==='p
 function openExam(qid, taskKey){ const q = EXAMQ.find(x=>x.id===qid); STUDY = modeExam(q, taskKey); window.scrollTo(0,0); render(); }
 function modeExam(q, taskKey){
   const st = { answer:'', phase:'write', ticks:new Set(), level:null, ai:null, aiBusy:false, start:Date.now(), timer:null, saved:false };
-  const t = TOPIC[q.t];
+  const t = TOPIC[q.t], pk = 'exam:' + q.id; padClear(pk);
   const o = { render(m){
     const mins = minsFor(q);
+    tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).\nQuestion: ${q.q}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
       <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
     if (st.phase==='write') {
-      inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper.':'Write your answer here.'}">${esc(st.answer)}</textarea>
-        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
+      inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper. Or draw it below.':'Write your answer here.'}">${esc(st.answer)}</textarea>
+        ${padBoxHTML(pk, q.s==='maths' ? 'Write your working by hand' : q.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', q.s==='maths' ? 'grid' : q.s==='econ' ? 'axes' : '')}
+        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
     } else {
       const auto = st.level ? null : null;
       inner += `<section class="card stack"><div class="row between"><h3>Mark scheme points</h3><span class="tiny muted">Tick each point your answer clearly makes</span></div>
@@ -2019,29 +2314,33 @@ function modeExam(q, taskKey){
         <div class="feedback small"><b>Examiner tip.</b> ${esc(q.tip)}</div>
         <div class="row between"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${q.marks}" style="width:84px" value="${st.score ?? suggestScore()}"><span class="small muted">/ ${q.marks}</span></div><button class="btn primary" id="saveScore">${st.saved?'Saved':'Save mark'}</button></div>
       </section>
-      ${SAMPLE?`<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3>${st.answer.trim().length<20?'<span class="tiny muted">Write an answer first</span>':''}</div>
-        ${st.ai?aiHTML(st.ai):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks. Treat it as a second opinion; it can be wrong.</p>`}
-        <button class="btn" id="aiBtn" style="align-self:flex-start" ${st.aiBusy||st.answer.trim().length<20?'disabled':''}>${st.aiBusy?'Marking…':st.ai?'Mark again':'Mark it with Claude'}</button></section>`:''}
-      <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer||'(no answer written)')}</div><button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
+      ${SAMPLE?`<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3>${!answered()?'<span class="tiny muted">Write an answer first</span>':''}</div>
+        ${st.ai?aiHTML(st.ai):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks.${padHasInk(pk) && claudeSees() ? ' Claude reads your drawing too.' : ''} Treat it as a second opinion; it can be wrong.</p>`}
+        <div class="row"><button class="btn" id="aiBtn" ${st.aiBusy||!answered()?'disabled':''}>${st.aiBusy?'Marking…':st.ai?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error ? `<button class="btn ghost" id="talkBtn">Go through it with Claude</button>` : ''}</div></section>`:''}
+      <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer||(padHasInk(pk)?'(drawn by hand)':'(no answer written)'))}</div>${padShowHTML(pk)}<button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
     }
     inner += `</div>`;
     m.innerHTML = studyShell('Exam question', q.s, st.phase==='write'?30:100, inner, '');
     quitHandler(m);
     const clock = m.querySelector('#clock'); clearInterval(st.timer);
     if (clock) st.timer = setInterval(()=>{ if (!document.body.contains(clock)) { clearInterval(st.timer); return; } const s = Math.floor((Date.now()-st.start)/1000); clock.textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} / ${mins}:00`; if (s > mins*60) clock.style.color = 'var(--bad)'; }, 1000);
-    on(m,'#ans','input',e=>{ st.answer = e.target.value; });
+    on(m,'#ans','input',e=>{ st.answer = e.target.value; tutorHere(Object.assign({}, TUTOR.here, { text: TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, 4000) + '"""') })); });
+    bindPadBox(m, pk);
+    on(m,'#hintBtn','click',()=>{ tutorOpen({ ask:"I'm stuck on this question. Give me one hint to get me started, without giving me the answer.", withPad: padHasInk(pk) ? pk : false }); });
+    on(m,'#talkBtn','click',()=>tutorOpen({ ask:'Go through your marking with me. What should I change first, and how would I write it?' }));
     on(m,'#markBtn','click',()=>{ st.phase='mark'; o.render(m); window.scrollTo(0,0); });
     on(m,'#showMs','click',()=>{ st.phase='mark'; o.render(m); });
     on(m,'#edit','click',()=>{ st.phase='write'; o.render(m); });
     on(m,'[data-tick]','change',e=>{ const i = +e.target.dataset.tick; e.target.checked ? st.ticks.add(i) : st.ticks.delete(i); st.score = null; m.querySelector('#score').value = suggestScore(); });
     on(m,'[data-level]','click',e=>{ st.level = +e.currentTarget.dataset.level; st.score = null; o.render(m); });
     on(m,'#score','input',e=>{ st.score = Math.max(0, Math.min(q.marks, +e.target.value||0)); });
-    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); (S.exam[q.id] ||= []).push({ at:Date.now(), score:sc, max:q.marks, by: st.ai ? 'claude+self':'self' }); today().x++; markDone(taskKey); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
+    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); const rec = { at:Date.now(), score:sc, max:q.marks, by: st.ai ? 'claude+self':'self' }; if (st.answer.trim()) rec.ans = st.answer.slice(0, 3000); if (st.ai && st.ai.summary) rec.fb = [st.ai.summary, ...(st.ai.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); today().x++; markDone(taskKey); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
-      try { st.ai = await SAMPLE.json(examPrompt(q, st.answer), { modelTier:'default' }); if (typeof st.ai.mark === 'number') { st.score = Math.max(0, Math.min(q.marks, Math.round(st.ai.mark))); } }
+      try { st.ai = await markWithDrawing(examPrompt(q, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default' }); if (typeof st.ai.mark === 'number') { st.score = Math.max(0, Math.min(q.marks, Math.round(st.ai.mark))); } }
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : 'Marking failed just now. Try again in a moment.' }; }
       st.aiBusy = false; o.render(m); });
   }};
+  function answered(){ return st.answer.trim().length >= 20 || padHasInk(pk); }
   function suggestScore(){ if (q.levels && st.level!=null) { const L = q.levels[st.level]; const frac = st.ticks.size / q.points.length; return Math.round(L[0] + (L[1]-L[0]) * Math.min(1, frac*1.2)); } return Math.min(q.marks, Math.round(st.ticks.size / q.points.length * q.marks)); }
   return o;
 }
@@ -2096,15 +2395,18 @@ function closeEnough(x, ans, dp){ if (!isFinite(x)) return false; const tol = Ma
 function modeDrill(tid, taskKey){
   const pool = tid==='mock' ? mockTopics('maths').filter(id=>GEN[id] && GEN[id].length) : tid==='mixed' ? TOPICS.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length).sort((a,b)=>weakness(b)-weakness(a)).slice(0, 5).map(t=>t.id) : [tid];
   const st = { i:0, n:10, cur:null, val:'', res:null, right:0 };
-  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const g = pick(GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; };
+  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const g = pick(GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; padClear('drill'); };
   gen();
   const o = { render(m){
     if (st.i >= st.n) { markDone(taskKey); m.innerHTML = summaryCard('Drill complete', `${st.right}/${st.n}`, 'correct', 'maths', true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeDrill(tid, taskKey); render(); }); return; }
     const q = st.cur;
+    tutorHere({ key:'d:'+st.i+':'+q.q, kind:'question', padKey:'drill', title:`Drill: ${TOPIC[q.t].name}`, text:`A maths drill question (${TOPIC[q.t].name}).\nQuestion: ${q.q}\nCorrect answer (for you; do not reveal unless they have answered or ask): ${fmt(q.ans, q.dp)}\nWorked solution: ${q.sol}\n${st.res ? 'They answered ' + (st.val || '(revealed)') + ', which was ' + (st.res.ok ? 'right.' : 'wrong.') : st.val ? 'Their answer so far: ' + st.val : ''}` });
     m.innerHTML = studyShell(`Drill · ${tid==='mixed'?'Mixed':tid==='mock'?mockCfg().title:TOPIC[tid].name}`, 'maths', st.i/st.n*100, `<div class="qbox stack"><span class="pill subj s-maths" style="align-self:flex-start">${esc(TOPIC[q.t].name)}</span><div class="prompt" style="font-family:var(--f-body);font-weight:600;font-size:1.15rem">${esc(q.q)}</div>
       <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="decimal" id="val" placeholder="Your answer" value="${esc(st.val)}" ${st.res?'disabled':''} autocomplete="off"><button class="btn primary" id="chk" ${st.res?'hidden':''}>Check</button></div>
-      ${st.res?`<div class="feedback ${st.res.ok?'ok':'no'}"><b>${st.res.ok?'Correct.':'Not this time.'}</b> Answer: <span class="mono">${esc(fmt(q.ans, q.dp))}</span><div class="small" style="margin-top:6px">${esc(q.sol)}</div></div><button class="btn primary" id="nx" style="align-self:flex-end">Next</button>`:'<button class="btn ghost sm" id="reveal" style="align-self:flex-start">Show solution</button>'}</div>`, `${st.i+1}/${st.n}`);
-    quitHandler(m);
+      ${padBoxHTML('drill', 'Working out (scrap paper)', 'grid')}
+      ${st.res?`<div class="feedback ${st.res.ok?'ok':'no'}"><b>${st.res.ok?'Correct.':'Not this time.'}</b> Answer: <span class="mono">${esc(fmt(q.ans, q.dp))}</span><div class="small" style="margin-top:6px">${esc(q.sol)}</div></div><button class="btn primary" id="nx" style="align-self:flex-end">Next</button>`:`<div class="row"><button class="btn ghost sm" id="dHint">${ic('spark')} I'm stuck</button><button class="btn ghost sm" id="reveal">Show solution</button></div>`}</div>`, `${st.i+1}/${st.n}`);
+    quitHandler(m); bindPadBox(m, 'drill');
+    on(m,'#dHint','click',()=>tutorOpen({ ask:"I'm stuck on this one. Give me one hint for the next step, without giving me the answer.", withPad: padHasInk('drill') ? 'drill' : false }));
     const inp = m.querySelector('#val'); if (inp && !st.res) inp.focus();
     on(m,'#val','input',e=>{ st.val = e.target.value; });
     on(m,'#val','keydown',e=>{ if (e.key==='Enter') { e.preventDefault(); m.querySelector('#chk')?.click(); } });
@@ -2213,7 +2515,7 @@ function vProgress(m){
       ${mySubj().includes('psych') ? psychOptsHTML() : ''}
       <div class="grid g3">${mySubj().map(s=>`<div class="stack" style="gap:4px"><span class="small muted">${SUBJ[s].name}: predicted → target</span><div class="row" style="flex-wrap:nowrap">${[0,1].map(i=>`<select data-grade="${s}" data-i="${i}">${['A*','A','B','C','D','E','U'].map(g=>`<option ${S.settings.grades[s][i]===g?'selected':''}>${g}</option>`).join('')}</select>`).join('<span class="muted">→</span>')}</div></div>`).join('')}</div>
       <div class="hr"></div>
-      ${SAMPLE && SAMPLE.offline ? `<div class="stack" style="gap:8px"><h3>Explain and Claude marking</h3><p class="small muted">Without a key, these buttons open Claude with the card, or your answer and the mark scheme, ready to send. That uses your Claude plan, so it is free. To get the answer inside this app instead, paste an Anthropic API key from console.anthropic.com. It is saved only on this device, never uploaded anywhere else, and each use is charged to your API account (about 1p per explanation and 5p per marked answer).</p>
+      ${SAMPLE && SAMPLE.offline ? `<div class="stack" style="gap:8px"><h3>Claude tutor, explanations and marking</h3><p class="small muted">The Claude version of AAA Lab does all of this inside the app on your Claude plan, and reads your drawings. Here, without a key, these buttons open Claude with the card, or your answer and the mark scheme, ready to send. That uses your Claude plan, so it is free. To get the answer inside this app instead, paste an Anthropic API key from console.anthropic.com. It is saved only on this device, never uploaded anywhere else, and each use is charged to your API account (about 1p per explanation and 5p per marked answer).</p>
         <div class="row"><input type="password" id="apiKey" placeholder="${getKey()?'Key saved':'sk-ant-...'}" autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm" id="saveKey">Save key</button>${getKey()?'<button class="btn sm ghost" id="clearKey">Remove key</button>':''}</div>
         <span class="tiny muted">${getKey()?'Key saved. Answers appear in the app.':'No key saved. Buttons open Claude.'}</span></div><div class="hr"></div>` : ''}
 ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack" style="gap:8px"><h3>Your account</h3>${accountHTML('settings')}</div><div class="hr"></div>` : ''}
@@ -2223,9 +2525,9 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
         <ol class="small" style="margin:0;padding-left:20px;line-height:1.6"><li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&description=AAA%20Lab%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Leave only <b>gist</b> ticked.</li><li>Press <b>Generate token</b>, copy the code starting <span class="mono">ghp_</span> and paste it below.</li></ol>
         <p class="tiny muted">Keep that code in your phone's notes so you can paste it on your other devices. It can only read and write gists, and it is saved only on each device you paste it on.</p>
         <div class="row"><input type="password" id="ghTok" placeholder="ghp_..." autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm primary" id="ghOn">Connect</button></div>`}</div><div class="hr"></div>` : ''}
-      <div class="stack" style="gap:8px"><h3>Back up or move your progress</h3><p class="small muted">Progress ${SYNC.ref?'syncs between your devices when you are signed in to Claude, and is':'is'} also saved in this browser. Copy the backup code to keep a copy, or paste one to restore.</p>
-        <div class="row"><button class="btn sm" id="copyBk">Copy backup code</button><button class="btn sm" id="showImp">Restore from code</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
-        <div id="impBox" hidden class="stack" style="gap:8px"><textarea id="impTxt" placeholder="Paste a backup code here"></textarea><button class="btn sm primary" id="doImp" style="align-self:flex-start">Restore</button></div>
+      <div class="stack" style="gap:8px"><h3>Move progress between the app and the Claude version</h3><p class="small muted">${window.claude && window.claude.use ? 'This Claude version saves your progress in Claude, so it is the same on every device where you open it.' : 'This app saves your progress to your account or this device.'} The web app and the Claude version keep separate copies. To bring them in step, press <b>Copy progress</b> in one, then <b>Paste progress</b> in the other. Pasting adds the two together, keeping the newest of everything, so nothing is lost. Do it both ways to make them match. The same code works as a backup.</p>
+        <div class="row"><button class="btn sm primary" id="copyBk">Copy progress</button><button class="btn sm" id="showImp">Paste progress</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
+        <div id="impBox" hidden class="stack" style="gap:8px"><textarea id="impTxt" placeholder="Paste the progress code here"></textarea><button class="btn sm primary" id="doImp" style="align-self:flex-start">Add this progress</button></div>
         <div id="resetBox" hidden class="feedback no row between"><span class="small">This deletes all card progress and exam marks on every device. It cannot be undone.</span><button class="btn sm" id="doReset">Yes, reset everything</button></div></div>
     </section>
     <section class="card stack"><h3>About the content</h3><p class="small muted">Cards follow the current specifications: AQA A-level Psychology 7182 (updated for first A-level exams in 2027: Clinical Psychology and Mental Health replaces Psychopathology, and content AQA removed, such as Schaffer's stages, the role of the father, Wundt and biological rhythms, is no longer included; built-in cards for the options Relationships, Schizophrenia and Forensic Psychology, and you make cards for any other options with Claude), Pearson Edexcel A-level Mathematics 9MA0 (Issue 4, large data set: Met Office weather 1987 and 2015), and Pearson Edexcel A-level Economics A 9EC0 (Issue 2). Ready-made subjects were checked against each board's current specification in November 2026; where a board has a new specification (AQA Business 7138, first exams 2028), both versions are offered and the right one is picked from your exam year. Exam questions are original practice questions in the style of each board, not past-paper questions. Check anything surprising against your class notes and the official specification.</p></section>
@@ -2243,9 +2545,9 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'[data-mtopic]','change',e=>{ mockSave(); const id = e.target.dataset.mtopic; const ts = new Set(S.settings.mock.topics); e.target.checked ? ts.add(id) : ts.delete(id); S.settings.mock.topics = TOPICS.map(t=>t.id).filter(x=>ts.has(x)); save(); });
   on(m,'#setGoal','change',e=>{ S.settings.goal = Math.max(10, Math.min(400, +e.target.value || 60)); save(); renderNav(); });
   on(m,'[data-grade]','change',e=>{ S.settings.grades[e.target.dataset.grade][+e.target.dataset.i] = e.target.value; save(); });
-  on(m,'#copyBk','click',async ()=>{ const code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch(e){ const b = m.querySelector('#impBox'); b.hidden = false; const ta = m.querySelector('#impTxt'); ta.value = code; ta.select(); toast('Select all and copy the code'); } });
+  on(m,'#copyBk','click',async ()=>{ const code = await progressCode(); try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch(e){ const b = m.querySelector('#impBox'); b.hidden = false; const ta = m.querySelector('#impTxt'); ta.value = code; ta.select(); toast('Select all and copy the code'); } });
   on(m,'#showImp','click',()=>{ m.querySelector('#impBox').hidden = false; });
-  on(m,'#doImp','click',()=>{ try { const o = JSON.parse(decodeURIComponent(escape(atob(m.querySelector('#impTxt').value.trim())))); if (!o || !o.cards) throw 0; S = mergeState(S, o); save(); toast('Progress restored'); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
+  on(m,'#doImp','click',async ()=>{ try { const o = await readProgressCode(m.querySelector('#impTxt').value); if (!o || !o.cards) throw 0; const before = Object.keys(S.cards).length; S = mergeState(S, o); save(); toast(`Progress added: ${Object.keys(S.cards).length} cards studied${Object.keys(S.cards).length > before ? ', ' + (Object.keys(S.cards).length - before) + ' new here' : ''}`); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
   on(m,'#saveKey','click',()=>{ const v = m.querySelector('#apiKey').value.trim(); if (!/^sk-ant-/.test(v)) { toast('That does not look like an Anthropic API key'); return; } setKey(v); toast('Key saved on this device'); render(); });
   on(m,'#clearKey','click',()=>{ setKey(''); toast('Key removed'); render(); });
   bindAccount(m);
