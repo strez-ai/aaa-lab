@@ -203,9 +203,10 @@ function tutorRender(){
           <div class="row" style="gap:6px">${TUTOR.msgs.length ? '<button type="button" class="btn sm ghost" id="tNew">New chat</button>' : ''}${TUTOR.busy ? '<button type="button" class="btn sm" id="tStop">Stop</button>' : '<button type="button" class="btn sm primary" id="tSend">Send</button>'}</div></div></div>`;
   }
   d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3><button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>
-    ${TUTOR.view==='chat' ? `<div class="tutor-ctx">${tutorCtxLine()}</div>` : ''}${body}`;
+    ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>` : ''}${body}`;
   const log = d.querySelector('#tlog'); if (log) log.scrollTop = log.scrollHeight;
   on(d,'#tClose','click',tutorClose);
+  on(d,'#tKnow','change',e=>{ S.settings.tutorKnows = e.target.checked; save(); toast(e.target.checked ? 'Claude now sees your progress, scores and mistakes automatically' : 'Claude only sees the question you are on'); });
   on(d,'#tBack','click',()=>{ TUTOR.view = 'chat'; tutorRender(); });
   on(d,'#tNew','click',()=>{ TUTOR.msgs = []; TUTOR.ctx = TUTOR.here; padClear(TUTOR_PAD); TUTOR.draw = false; tutorRender(); });
   on(d,'#tStop','click',()=>{ if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} });
@@ -220,6 +221,7 @@ function tutorRender(){
   on(d,'[data-mi]','click',e=>{ const x = mistakeItems()[+e.currentTarget.dataset.mi]; if (!x) return; tutorOpen({ ctx:x.ctx, fresh:true, ask:x.ask }); });
   if (TUTOR.draw && TUTOR.view === 'chat') bindPad(d, TUTOR_PAD);
 }
+function tutorKnows(){ return !(S.settings && S.settings.tutorKnows === false); }
 function tutorSystem(){
   const name = (S.settings && S.settings.name) || 'the student';
   const subs = mySubj().map(s => `${SUBJ[s].name} (${SUBJ[s].board})`).join(', ');
@@ -232,7 +234,10 @@ How to tutor:
 - Keep replies short: under 150 words unless they ask for more. Address them as "you".
 - Plain text only. You may use **bold** and "- " bullet lines. No LaTeX: write maths with plain symbols (x², √, ≤, π, ×, ÷, fractions like 3/4), one step per line.
 - If an image is attached, it is their handwritten working or a graph they drew: read it carefully and comment on it specifically (labels, axes, curves, shifts, each method line).
-${c ? `\nWhat they are looking at now:\n${c.text}` : ''}`;
+${tutorKnows() ? `
+What you know about their revision so far (from the app, always up to date; use it to personalise, and call the tools for more detail when it would help, e.g. to see their past answers or every topic):
+${progressBrief()}
+` : ''}${c ? `\nWhat they are looking at now:\n${c.text}` : ''}`;
 }
 async function tutorSend(text, withPad){
   if (TUTOR.busy) return;
@@ -254,6 +259,7 @@ async function tutorSend(text, withPad){
   msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
   const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
   if (blob) { if (await claudeImages()) opts.images = [blob]; else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
+  if (!SAMPLE.offline && tutorKnows()) opts.tools = tutorTools();
   TUTOR.ctrl = new AbortController(); opts.signal = TUTOR.ctrl.signal;
   try { const r = await SAMPLE(SAMPLE.offline ? msgs : msgs, opts); reply.content = asText(r) || reply.content; }
   catch(err){ reply.content = err && err.name === 'AbortError' || (err && err.code === 'aborted') ? (reply.content || 'Stopped.') : err && err.code === 'not_granted' ? 'Claude is switched off for this page. Allow it when the page asks, then try again.' : err && err.code === 'rate_limited' ? 'Claude is busy just now. Wait a minute and try again.' : (reply.content ? reply.content + '\n\n(Cut off. Try again.)' : 'Could not reach Claude just now. Try again in a moment.'); }
@@ -275,3 +281,46 @@ function mistakeItems(){
 }
 // Escape closes the tutor first.
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && TUTOR.open) { e.stopImmediatePropagation(); tutorClose(); } }, true);
+
+// ----- what the tutor knows about the student -----
+// A short summary goes with every message; the full detail is behind tools Claude can call when it needs them.
+const pct = (x) => x == null ? '–' : Math.round(x * 100) + '%';
+const CONF_WORD = { r:'not yet', a:'getting there', g:'confident' };
+function topicLine(t){ const st = topicStats(t.id); const cf = ((S.conf||{})[t.id]||[])[0]; return `${t.name}: mastery ${pct(st.mastery)}, card accuracy ${pct(st.acc)}${st.exPct != null ? ', exam ' + pct(st.exPct) : ''}${cf ? ', feels ' + CONF_WORD[cf] : ''}${st.seen ? '' : ' (not started)'}`; }
+function examAttempts(s){ const out = []; for (const q of EXAMQ) { if (s && q.s !== s) continue; for (const a of (S.exam[q.id] || [])) if (a.max) out.push({ at:a.at, s:q.s, topic:(TOPIC[q.t]||{}).name, marks:q.marks, score:a.score, max:a.max, q:q.q, ans:a.ans, fb:a.fb, mock:a.by === 'paper' }); }
+  for (const o of ownList(s)) for (const tr of (o.tries || [])) if (typeof tr.score === 'number' && tr.max) out.push({ at:tr.at, s:o.s, topic:(TOPIC[o.t]||{}).name || 'own question', marks:o.marks, score:tr.score, max:tr.max, q:o.q, ans:tr.answer, fb: tr.ai && tr.ai.improvements ? tr.ai.improvements.join(' ') : '', own:true });
+  return out.sort((a,b) => b.at - a.at); }
+function ppLines(s){ const info = ppInfo(s); return ppAll(s).slice(-4).map(a => { const [, y, i] = a.k.split('|'); const p = info && info.papers[+i]; return `${y === 'Specimen' ? 'Specimen' : 'June ' + y} ${p ? p.name || 'Paper ' + (+i+1) : 'paper'}: ${a.score}/${a.max}${a.note ? ' (' + a.note.slice(0, 60) + ')' : ''}`; }); }
+function progressBrief(){
+  const subs = mySubj(), dn = dayNum(); let week = 0, days = 0;
+  for (let d = dn - 6; d <= dn; d++) { const v = S.days[d]; if (v && (v.c || v.x || v.d)) { days++; week += v.c || 0; } }
+  const L = [`Today is ${new Date().toDateString()}. In the last 7 days they studied on ${days} day${days===1?'':'s'} and reviewed ${week} cards. ${Object.keys(S.cards).length} cards started in total.`];
+  for (const s of subs) { const sj = SUBJ[s]; if (!sj) continue; const g = (S.settings.grades||{})[s]; const ne = EXAMS.find(e => e.s === s && daysTo(e.d) >= 0); const md = mockDate(s);
+    const ts = myTopics().filter(t => t.s === s && (BYTOPIC[t.id]||[]).length).sort((a,b) => weakness(b) - weakness(a));
+    L.push(`\n${sj.name} (${sj.board})${g ? `: predicted ${g[0]}, target ${g[1]}` : ''}${md && daysTo(md) >= 0 ? `; mock in ${daysTo(md)} days` : ''}${ne ? `; first exam in ${daysTo(ne.d)} days` : ''}.`);
+    const started = ts.filter(t => topicStats(t.id).seen || (S.exam && EXAMQ.some(q => q.t === t.id && S.exam[q.id]))), fresh = ts.length - started.length;
+    if (started.length) L.push('Weakest topics they have studied: ' + started.slice(0, 4).map(topicLine).join('; ') + '.');
+    if (fresh) L.push(`${fresh} of ${ts.length} topics not started yet${started.length ? '' : ' (nothing studied in this subject yet)'}.`);
+    const ex = examAttempts(s).slice(0, 4); if (ex.length) L.push('Recent exam answers: ' + ex.map(a => `${a.score}/${a.max} on ${a.topic}`).join(', ') + '.');
+    const pp = ppLines(s); if (pp.length) L.push('Past papers: ' + pp.join('; ') + '.');
+    const dr = Object.entries(S.drills||{}).filter(([t]) => TOPIC[t] && TOPIC[t].s === s && s === 'maths').sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0, 3); if (dr.length) L.push('Recent drills: ' + dr.map(([t, d]) => `${TOPIC[t].name} ${d.r}/${d.n}`).join(', ') + '.'); }
+  const bad = Object.entries(S.cards).filter(([id, c]) => CARD[id] && c[6] > 0 && (c[1] === 0 || c[6] >= c[5])).sort((a,b) => (b[1][7]||0) - (a[1][7]||0));
+  if (bad.length) L.push(`\nCards they keep getting wrong (${bad.length}), latest: ` + bad.slice(0, 5).map(([id]) => `"${CARD[id][2].slice(0, 60)}"`).join(', ') + '.');
+  return L.join('\n').slice(0, 2600);
+}
+// Tools for the Claude version: Claude calls these when it needs more than the summary.
+function tutorTools(){
+  const subjEnum = mySubj().filter(s => SUBJ[s]);
+  const pickS = (x) => { if (!x) return ''; x = String(x).toLowerCase(); return subjEnum.find(s => s === x || SUBJ[s].name.toLowerCase().startsWith(x)) || ''; };
+  const subjProp = { type:'string', description:'Subject id, one of: ' + subjEnum.map(s => `${s} (${SUBJ[s].name})`).join(', ') + '. Leave out for all subjects.' };
+  return [
+    { name:'get_topic_progress', description:"Every topic in a subject with the student's mastery, card accuracy, exam score and self-rated confidence, weakest first.", inputSchema:{ type:'object', properties:{ subject: subjProp } },
+      execute: ({ subject }) => { const s = pickS(subject); return myTopics().filter(t => (!s || t.s === s) && (BYTOPIC[t.id]||[]).length).sort((a,b) => weakness(b) - weakness(a)).slice(0, 40).map(t => `${SUBJ[t.s].short}: ${topicLine(t)}`).join('\n') || 'No topics.'; } },
+    { name:'get_exam_answers', description:"The student's marked exam-style answers, newest first: question, score, what they wrote and the feedback they got.", inputSchema:{ type:'object', properties:{ subject: subjProp, topic:{ type:'string', description:'Optional words from a topic name to filter by.' }, limit:{ type:'integer', description:'How many, default 5, max 10.' } } },
+      execute: ({ subject, topic, limit }) => { const s = pickS(subject); let a = examAttempts(s); if (topic) a = a.filter(x => (x.topic||'').toLowerCase().includes(String(topic).toLowerCase())); return a.slice(0, Math.min(10, limit || 5)).map(x => `${new Date(x.at).toDateString()} · ${SUBJ[x.s] ? SUBJ[x.s].short : ''} · ${x.topic} · ${x.score}/${x.max}${x.mock ? ' (mock paper)' : ''}\nQ: ${x.q.slice(0, 300)}\nTheir answer: ${x.ans ? x.ans.slice(0, 700) : '(not saved)'}${x.fb ? '\nFeedback: ' + x.fb.slice(0, 300) : ''}`).join('\n\n') || 'No marked answers yet.'; } },
+    { name:'get_wrong_cards', description:'Flashcards the student keeps getting wrong, with the answer and how often they were wrong.', inputSchema:{ type:'object', properties:{ subject: subjProp, limit:{ type:'integer', description:'How many, default 15, max 30.' } } },
+      execute: ({ subject, limit }) => { const s = pickS(subject); return Object.entries(S.cards).filter(([id, c]) => CARD[id] && TOPIC[CARD[id][1]] && (!s || TOPIC[CARD[id][1]].s === s) && c[6] > 0 && (c[1] === 0 || c[6] >= c[5])).sort((a,b) => (b[1][6]-b[1][5]) - (a[1][6]-a[1][5])).slice(0, Math.min(30, limit || 15)).map(([id, c]) => `${TOPIC[CARD[id][1]].name} · wrong ${c[6]}, right ${c[5]}\n${CARD[id][2]} → ${CARD[id][3].slice(0, 200)}`).join('\n\n') || 'No cards they keep getting wrong.'; } },
+    { name:'get_past_papers', description:'Timed past-paper attempts with scores and notes.', inputSchema:{ type:'object', properties:{ subject: subjProp } },
+      execute: ({ subject }) => { const s = pickS(subject); return (s ? [s] : subjEnum).map(x => { const l = ppLines(x); return l.length ? `${SUBJ[x].name}: ${l.join('; ')}` : ''; }).filter(Boolean).join('\n') || 'No past papers logged yet.'; } }
+  ];
+}
