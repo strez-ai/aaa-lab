@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3b4cca">
+<meta name="color-scheme" content="light">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,21 +25,14 @@
   --good:#1d8a4a; --good-soft:#dcf2e4; --warn:#b7791f; --warn-soft:#fbefd6; --bad:#c23b3b; --bad-soft:#f9e0e0;
   --shadow:0 1px 2px rgba(20,24,40,.06),0 4px 16px rgba(20,24,40,.06);
   --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif; --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
-  --r:14px; --r-sm:9px;
+  --r:14px; --r-sm:9px; color-scheme:light;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0e1017; --surface:#171a24; --surface-2:#20243200; --line:#2a2f40; --fg:#eceef6; --muted:#a3a8bd; --faint:#767c93;
-  --accent:#8a97ff; --accent-ink:#0e1017; --accent-soft:#232a52;
-  --psych:#b98cff; --psych-soft:#2c2142; --maths:#4fd1c0; --maths-soft:#123532; --econ:#f2a25c; --econ-soft:#3a2716;
-  --good:#5dd38c; --good-soft:#15331f; --warn:#f0c060; --warn-soft:#3a2f14; --bad:#ff7d7d; --bad-soft:#3d1a1a;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.25); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0e1017; --surface:#171a24; --surface-2:#202432; --line:#2a2f40; --fg:#eceef6; --muted:#a3a8bd; --faint:#767c93;
   --accent:#8a97ff; --accent-ink:#0e1017; --accent-soft:#232a52;
   --psych:#b98cff; --psych-soft:#2c2142; --maths:#4fd1c0; --maths-soft:#123532; --econ:#f2a25c; --econ-soft:#3a2716;
   --good:#5dd38c; --good-soft:#15331f; --warn:#f0c060; --warn-soft:#3a2f14; --bad:#ff7d7d; --bad-soft:#3d1a1a;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.25); color-scheme:dark}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--surface-2:#202432}}
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--fg)}
 body{font-family:var(--f-body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
@@ -956,7 +950,7 @@ function renderNav(){
 }
 function railFoot(){ const t = today(); const g = S.settings.goal; return `<div class="rail-foot"><div class="eyebrow">Today</div><div class="mono" style="font-size:1.4rem;font-weight:700">${t.c}<span class="faint" style="font-size:.9rem">/${g}</span></div><div class="tiny muted">cards studied</div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, t.c/g*100)}%"></i></div></div>`; }
 function render(){
-  applyTextSize();
+  applyTextSize(); applyTheme();
   if (EXAMQ.length) applyCustom();
   renderNav();
   const m = document.getElementById('main');
@@ -970,6 +964,10 @@ function render(){
 const CAN_SAY = 'speechSynthesis' in window;
 function sayBtn(text){ return CAN_SAY ? `<button type="button" class="say" data-say="${esc(text)}" aria-label="Read aloud" title="Read aloud">${ic('speaker')}</button>` : ''; }
 document.addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (!b) return; e.stopPropagation(); e.preventDefault(); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(b.dataset.say); u.lang = 'en-GB'; const v = speechSynthesis.getVoices().find(v => v.lang === 'en-GB'); if (v) u.voice = v; u.rate = 0.95; speechSynthesis.speak(u); } catch(_){} }, true);
+// Light by default. Dark only if the student picks it, or picks "Match my phone" and the phone is in dark mode.
+function darkMQ(){ return window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null; }
+function applyTheme(){ const t = S.settings.theme || 'light', mq = darkMQ(); const dark = t === 'dark' || (t === 'auto' && mq && mq.matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; const cs = document.querySelector('meta[name=color-scheme]'); if (cs) cs.content = dark ? 'dark' : 'light';
+  if (mq && mq.addEventListener && !applyTheme.on) { applyTheme.on = true; mq.addEventListener('change', () => { if (S.settings.theme === 'auto') applyTheme(); }); } }
 function applyTextSize(){ const t = S.settings.textSize || 'm'; document.documentElement.classList.toggle('ts-l', t==='l'); document.documentElement.classList.toggle('ts-xl', t==='xl'); }
 function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2200); }
 function on(root, sel, ev, fn){ root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn)); }
@@ -1189,14 +1187,14 @@ function pickPaper(s, paper, target){
 function modePaper(s, paper, target){
   const qs = pickPaper(s, paper, target); const mins = qs.reduce((a,q)=>a+minsFor(q),0);
   const st = { phase:'write', ans:{}, ticks:{}, level:{}, score:{}, start:Date.now(), timer:null, saved:false };
-  const total = qs.reduce((a,q)=>a+q.marks,0); qs.forEach(q => padClear('paper:'+q.id));
+  const total = qs.reduce((a,q)=>a+q.marks,0); qs.forEach(q => { padClear('paper:'+q.id); if (q.draw) padGet('paper:'+q.id).open = true; });
   const sug = (q) => { const T = st.ticks[q.id] || new Set(); const L = st.level[q.id]; if (q.levels && L!=null) { const r = q.levels[L]; return Math.round(r[0] + (r[1]-r[0]) * Math.min(1, T.size/q.points.length*1.2)); } return Math.min(q.marks, Math.round(T.size / q.points.length * q.marks)); };
   const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), render(m){
     if (!qs.length) { m.innerHTML = summaryCard('Mock paper', '0', 'No questions for that paper yet', s, false); on(m,'#done','click',endStudy); return; }
     const title = `${SUBJ[s].short} mock paper${paper!=='all'?' · '+paper:''}`;
     if (st.phase==='write') {
       m.innerHTML = studyShell(title, s, 0, `<p class="small muted">${plural(qs.length,'question')} · ${total} marks · about ${mins} minutes. Answer everything, then mark it.</p>
-        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">Q${i+1} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${q.s==='psych' ? '' : padBoxHTML('paper:'+q.id, q.s==='maths' ? 'Write your working by hand' : 'Draw a diagram', q.s==='maths' ? 'grid' : q.s==='econ' ? 'axes' : '')}</section>`).join('')}
+        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">Q${i+1} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${drawNeedHTML(q)}${q.s==='psych' && !q.draw ? '' : padBoxHTML('paper:'+q.id, padLabelQ(q), padTplQ(q))}</section>`).join('')}
         <div class="row between"><span class="small muted mono" id="pclock">0:00 / ${mins}:00</span><button class="btn primary" id="pfin">Finish and mark</button></div>`, `<span id="ptop">${mins}:00</span>`);
       quitHandler(m);
       clearInterval(st.timer); st.timer = setInterval(()=>{ const c = document.getElementById('pclock'); if (!c) { clearInterval(st.timer); return; } const sec = Math.floor((Date.now()-st.start)/1000); c.textContent = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} / ${mins}:00`; const left = Math.max(0, mins*60 - sec); const tp = document.getElementById('ptop'); if (tp) tp.textContent = `${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`; if (sec > mins*60) c.style.color = 'var(--bad)'; }, 1000);
@@ -1231,7 +1229,7 @@ For each question give: the mark, the level if it is levels-based, what earned c
 
 ${qs.map((q,i)=>`QUESTION ${i+1} (${q.marks} marks, ${q.paper}): ${q.q}
 MARK SCHEME POINTS:
-${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLEVELS: '+q.levels.map((L,j)=>`Level ${q.levels.length-j} (${L[0]}-${L[1]}): ${L[2]}`).join(' | '):''}
+${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLEVELS: '+q.levels.map((L,j)=>`Level ${q.levels.length-j} (${L[0]}-${L[1]}): ${L[2]}`).join(' | '):''}${q.draw ? '\nDIAGRAM REQUIRED: ' + q.draw + (padHasInk('paper:'+q.id) ? ' (I drew it on the drawing pad and can attach a picture.)' : ' (I did not draw one.)') : ''}
 STUDENT ANSWER:
 ${(ans[q.id]||'').trim() || '(no answer)'}`).join('\n\n')}`; }
 
@@ -1733,7 +1731,7 @@ function vExam(m){
   if (!mySubj().includes(EXAM_FILTER)) EXAM_FILTER = mySubj()[0];
   if (isCustom(EXAM_FILTER)) return vCustomExam(m, EXAM_FILTER);
   const useMock = EXAM_MOCK && mockOn() && !EXAM_TOPIC && mockExamQs(EXAM_FILTER).length;
-  const lenOk = (q) => EXAM_LEN==='all' || (EXAM_LEN==='s' ? q.marks<=5 : EXAM_LEN==='m' ? q.marks>5 && q.marks<=10 : EXAM_LEN==='l' ? q.marks>10 : bestExam(q.id)==null);
+  const lenOk = (q) => EXAM_LEN==='all' || (EXAM_LEN==='d' ? !!q.draw : EXAM_LEN==='s' ? q.marks<=5 : EXAM_LEN==='m' ? q.marks>5 && q.marks<=10 : EXAM_LEN==='l' ? q.marks>10 : bestExam(q.id)==null);
   const list = (useMock ? mockExamQs(EXAM_FILTER) : EXAMQ.filter(q=>q.s===EXAM_FILTER && topicOn(TOPIC[q.t]) && (!EXAM_TOPIC || q.t===EXAM_TOPIC))).filter(lenOk);
   const papers = [...new Set(EXAMQ.filter(q=>q.s===EXAM_FILTER).map(q=>q.paper.slice(0,7)))].sort();
   m.innerHTML = `<div class="stack"><div class="row between"><div><div class="eyebrow">Exam-style practice</div><h1>Exam questions</h1></div>
@@ -1744,9 +1742,9 @@ function vExam(m){
     ${ownCardHTML(EXAM_FILTER)}
     <section class="card stack s-${EXAM_FILTER}" style="gap:10px"><div><h3>Timed mock paper</h3><p class="small muted">A set of questions under one timer, then marked against the mark schemes, or by Claude in one go. Questions you haven't tried come first.</p></div>
       <div class="row" style="gap:8px"><select id="ppP" style="width:auto"><option value="all">All papers</option>${papers.map(p=>`<option ${PAPER_SEL.p===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
-    <div class="seg" role="group" aria-label="Question length">${[['all','All'],['s','Short (≤5)'],['m','Medium (6-10)'],['l','Extended (12+)'],['new','Not tried']].map(([k,l])=>`<button data-len="${k}" aria-pressed="${EXAM_LEN===k}">${l}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="Question length">${[['all','All'],['s','Short (≤5)'],['m','Medium (6-10)'],['l','Extended (12+)'],...(EXAMQ.some(q=>q.s===EXAM_FILTER && q.draw)?[['d','Diagrams']]:[]),['new','Not tried']].map(([k,l])=>`<button data-len="${k}" aria-pressed="${EXAM_LEN===k}">${l}</button>`).join('')}</div>
     ${EXAM_TOPIC?`<div class="row"><span class="pill subj s-${EXAM_FILTER}">${esc(TOPIC[EXAM_TOPIC].name)}</span><button class="btn ghost sm" id="clearT">Show all topics</button></div>`:''}
-    <div class="stack" style="gap:10px">${list.length ? '' : '<div class="empty">No questions match. Try another filter.</div>'}${list.map(q=>{ const b = bestExam(q.id); const n = (S.exam[q.id]||[]).length; return `<button class="topic-row s-${q.s}" data-q="${q.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${esc(q.paper)} · ${esc(TOPIC[q.t].name)} · <b>${q.marks} marks</b></div><div class="nm" style="margin-top:3px">${esc(q.q.length>150?q.q.slice(0,150)+'…':q.q)}</div></div><div style="text-align:right">${b==null?'<span class="pill neutral">Not tried</span>':`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span><div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div>`}</div></button>`; }).join('')}</div>
+    <div class="stack" style="gap:10px">${list.length ? '' : '<div class="empty">No questions match. Try another filter.</div>'}${list.map(q=>{ const b = bestExam(q.id); const n = (S.exam[q.id]||[]).length; return `<button class="topic-row s-${q.s}" data-q="${q.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${esc(q.paper)} · ${esc(TOPIC[q.t].name)} · <b>${q.marks} marks</b>${q.draw ? ' · <b style="color:var(--sc,var(--accent))">Diagram</b>' : ''}</div><div class="nm" style="margin-top:3px">${esc(q.q.length>150?q.q.slice(0,150)+'…':q.q)}</div></div><div style="text-align:right">${b==null?'<span class="pill neutral">Not tried</span>':`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span><div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div>`}</div></button>`; }).join('')}</div>
   </div>`;
   on(m,'[data-s]','click',e=>{ EXAM_FILTER = e.currentTarget.dataset.s; EXAM_TOPIC = null; render(); });
   on(m,'#clearT','click',()=>{ EXAM_TOPIC = null; render(); });
@@ -1872,19 +1870,25 @@ function modeOwn(id, s0){
   }};
   return o;
 }
+// Questions with q.draw need a diagram or sketch: the pad opens by itself, the label says what to draw, and Claude marks the drawing.
+function padLabelQ(q){ return q.draw ? 'Draw: ' + q.draw : q.s==='maths' ? 'Write your working by hand' : q.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand'; }
+function padTplQ(q){ return q.tpl || (q.s==='maths' ? 'grid' : q.s==='econ' ? 'axes' : ''); }
+function drawNeedHTML(q){ return q.draw ? `<div class="feedback small" style="border-color:var(--sc,var(--line))"><b>${ic('write','style="width:15px;height:15px;vertical-align:-2px"')} Diagram needed.</b> Draw ${esc(q.draw.charAt(0).toLowerCase() + q.draw.slice(1))} on the pad below. Marks depend on it: label the axes, curves and key points.</div>` : ''; }
+function drawPromptLine(q){ return q.draw ? `\nDIAGRAM REQUIRED: ${q.draw}. Mark the points about the diagram (those starting "Diagram", or the B marks for a sketch) from the student's drawing (attached as an image when they drew one): check axes labels, correct curves, shifts, equilibrium points, intercepts or shading. If there is no drawing, those marks cannot be awarded, though a clear description in words may earn partial credit.` : ''; }
 function minsFor(q){ return q.s==='maths' ? Math.round(q.marks * 1.2) : q.s==='psych' ? Math.round(q.marks * 1.25) : Math.round(q.marks * 1.2); }
 function openExam(qid, taskKey){ const q = EXAMQ.find(x=>x.id===qid); STUDY = modeExam(q, taskKey); window.scrollTo(0,0); render(); }
 function modeExam(q, taskKey){
   const st = { answer:'', phase:'write', ticks:new Set(), level:null, ai:null, aiBusy:false, start:Date.now(), timer:null, saved:false };
-  const t = TOPIC[q.t], pk = 'exam:' + q.id; padClear(pk);
+  const t = TOPIC[q.t], pk = 'exam:' + q.id; padClear(pk); if (q.draw) padGet(pk).open = true;
   const o = { render(m){
     const mins = minsFor(q);
-    tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).\nQuestion: ${q.q}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
+    tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).\nQuestion: ${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad shows it.' : ''}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
       <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
     if (st.phase==='write') {
+      inner += drawNeedHTML(q);
       inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper. Or draw it below.':'Write your answer here.'}">${esc(st.answer)}</textarea>
-        ${padBoxHTML(pk, q.s==='maths' ? 'Write your working by hand' : q.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', q.s==='maths' ? 'grid' : q.s==='econ' ? 'axes' : '')}
+        ${padBoxHTML(pk, padLabelQ(q), padTplQ(q))}
         <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
     } else {
       const auto = st.level ? null : null;
@@ -1940,7 +1944,7 @@ ${q.q}
 INDICATIVE CONTENT / MARK POINTS:
 ${q.points.map(p=>'- '+p).join('\n')}
 ${q.levels?'\nLEVELS:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}
-${q.s==='maths'?'\nFor maths, award method (M) and accuracy (A) marks; an answer with no working can lose method marks.':''}
+${q.s==='maths'?'\nFor maths, award method (M) and accuracy (A) marks; an answer with no working can lose method marks.':''}${drawPromptLine(q)}
 
 STUDENT ANSWER:
 """${answer.slice(0, 6000)}"""
@@ -2090,6 +2094,7 @@ function vProgress(m){
       <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Name</span><input type="text" id="setName" value="${esc(S.settings.name)}"></label>
       <label class="stack" style="gap:4px"><span class="small muted">Daily card goal</span><input type="number" id="setGoal" min="10" max="400" value="${S.settings.goal}"></label></div>
       <div class="stack" style="gap:6px"><span class="small muted">Text size</span><div class="seg" role="group" aria-label="Text size">${[['m','Normal'],['l','Large'],['xl','Extra large']].map(([k,l])=>`<button data-tsz="${k}" aria-pressed="${(S.settings.textSize||'m')===k}">${l}</button>`).join('')}</div></div>
+      <div class="stack" style="gap:6px"><span class="small muted">Colours</span><div class="seg" role="group" aria-label="Colours">${[['light','Light'],['dark','Dark'],['auto','Match my phone']].map(([k,l])=>`<button data-theme-set="${k}" aria-pressed="${(S.settings.theme||'light')===k}">${l}</button>`).join('')}</div></div>
       <div class="stack" style="gap:6px"><span class="small muted">Year group</span>${yearSegHTML('data-syear', examYear())}</div>
       <div class="stack" style="gap:6px"><span class="small muted">Built-in courses (add any other subject in Sets, with + Subject)</span><div class="row">${ALL_SUBJ.map(x=>`<label class="row small s-${x}" style="gap:6px"><input type="checkbox" data-mysub="${x}" ${mySubj().includes(x)?'checked':''}> ${SUBJ[x].name} <span class="muted">${SUBJ[x].board}</span></label>`).join('')}</div></div>
       ${mySubj().includes('psych') ? psychOptsHTML() : ''}
@@ -2117,6 +2122,7 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'[data-mysub]','change',e=>{ const a = new Set(mySubj()); e.target.checked ? a.add(e.target.dataset.mysub) : a.delete(e.target.dataset.mysub); if (!a.size) { e.target.checked = true; toast('Keep at least one course'); return; } S.settings.subjects = ALL_SUBJ.filter(x=>a.has(x)); save(); render(); });
   on(m,'#setName','change',e=>{ S.settings.name = e.target.value.trim(); save(); });
   on(m,'[data-tsz]','click',e=>{ S.settings.textSize = e.currentTarget.dataset.tsz; save(); render(); });
+  on(m,'[data-theme-set]','click',e=>{ S.settings.theme = e.currentTarget.dataset.themeSet; applyTheme(); save(); render(); });
   on(m,'[data-syear]','click',e=>{ S.settings.examYear = +e.currentTarget.dataset.syear; CUSTOM_SIG = null; save(); render(); toast(`Exams set to summer ${S.settings.examYear}`); });
   bindPsychOpts(m, ()=>{ render(); toast('Paper 3 options saved'); });
   const mockSave = () => { S.settings.mock = JSON.parse(JSON.stringify(mockCfg())); save(); renderNav(); };
