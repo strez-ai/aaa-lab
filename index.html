@@ -205,6 +205,8 @@ textarea{resize:vertical;min-height:120px;line-height:1.55}
 .compare{display:grid;gap:10px}
 @media (min-width:700px){.compare{grid-template-columns:1fr 1fr}}
 .compare .mine{white-space:pre-wrap;word-break:break-word}
+.deepen.sketch{display:flex;flex-direction:column;gap:8px}
+.deepen.sketch .pad-box{font-size:1rem}
 .deepen{padding:10px 14px;border-radius:12px;background:var(--accent-soft);font-size:.9rem;line-height:1.45}
 .deepen b{margin-right:6px}
 .tips li{margin:4px 0}
@@ -472,7 +474,7 @@ select.pad-b{width:auto;min-height:40px}
 .pad-dot{width:18px;height:18px;border-radius:50%;display:block}
 .pad-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#fff;touch-action:none}
 .pad-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-.pad.full{position:fixed;inset:0;z-index:80;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.pad.full{position:fixed;inset:0 var(--tutor-r,0px) var(--tutor-b,0px) var(--tutor-l,0px);z-index:80;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .pad.full .pad-wrap{flex:1;aspect-ratio:auto;display:grid;place-items:center;background:var(--surface-2)}
 .pad.full .pad-wrap canvas{position:static;width:min(100%,calc((100vh - 140px) * 4 / 3));height:auto;aspect-ratio:4/3;background:#fff}
 .pad-box>summary{cursor:pointer;font-weight:600;font-size:.92rem;padding:8px 0;list-style-position:inside}
@@ -482,9 +484,19 @@ select.pad-b{width:auto;min-height:40px}
 @media (min-width:821px){.tutor-fab{bottom:24px}}
 @media (max-width:560px){.tutor-fab{padding:13px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}.tutor-fab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tutor-fab svg{width:22px;height:22px}}
 body.setup .tutor-fab{display:none}
-.tutor{position:fixed;z-index:70;right:0;top:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,24,40,.12);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (max-width:560px){.tutor{width:100vw;border-left:0}}
-.tutor-hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.tutor{position:fixed;z-index:85;right:0;top:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,24,40,.12);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+
+.tutor-hd{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:grab;touch-action:none;user-select:none}
+.tutor-hd button{cursor:pointer}
+.tutor.float{border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(20,24,40,.28);resize:both;overflow:hidden;min-width:300px;min-height:260px;padding:0}
+.tutor.sheet{top:auto;left:0;right:0;width:100vw;border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(20,24,40,.18)}
+.tutor.sheet .tutor-hd{cursor:ns-resize}
+.tutor.sheet .tutor-hd::before{content:"";position:absolute;left:50%;top:5px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line)}
+.tutor.sheet .tutor-hd{position:relative;padding-top:14px}
+.tutor-grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;touch-action:none}
+.tutor.left .tutor-grip{left:auto;right:-4px}
+.tutor.left{right:auto;left:0;border-left:0;border-right:1px solid var(--line)}
+.tutor-in textarea{min-height:52px}
 .tutor-hd h3{margin:0;flex:1}
 .tutor-ctx{padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:.82rem;color:var(--muted)}
 .tutor-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -627,7 +639,40 @@ function tutorOpen(opts = {}){
   TUTOR.view = opts.view || 'chat'; TUTOR.open = true; tutorRender();
   if (opts.ask) tutorSend(opts.ask, opts.withPad);
 }
-function tutorClose(){ TUTOR.open = false; if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} const d = document.getElementById('tutor'); if (d) d.remove(); document.body.style.overflow = ''; tutorFab(); }
+function tutorClose(){ TUTOR.open = false; if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} const d = document.getElementById('tutor'); if (d) d.remove(); document.body.style.overflow = ''; document.body.style.paddingRight = ''; document.body.style.paddingLeft = ''; document.body.style.paddingBottom = ''; ['--tutor-r','--tutor-l','--tutor-b'].forEach(k => document.body.style.removeProperty(k)); tutorFab(); }
+// Where the tutor sits. Wide screens: docked beside the page (the page shrinks so nothing is hidden) or a floating window you can drag and resize.
+// Phones: a sheet at the bottom; drag its top bar to make it taller or shorter, and the page scrolls above it.
+const TPOS_KEY = 'aaalab.tutorPos';
+function tPos(){ let p = {}; try { p = JSON.parse(localStorage.getItem(TPOS_KEY) || '{}'); } catch(e){} return Object.assign({ mode:'dock', side:'right', w:420, x:null, y:80, fw:420, fh:560, sh:0.5 }, p); }
+function tPosSet(p){ try { localStorage.setItem(TPOS_KEY, JSON.stringify(p)); } catch(e){} }
+const tPhone = () => window.innerWidth < 760;
+function tutorPlace(d){
+  const p = tPos(), b = document.body, W = window.innerWidth, H = window.innerHeight;
+  d.classList.remove('float','sheet','left'); d.style.cssText = ''; b.style.paddingRight = ''; b.style.paddingLeft = ''; b.style.paddingBottom = ''; ['--tutor-r','--tutor-l','--tutor-b'].forEach(k => b.style.removeProperty(k));
+  if (tPhone()) { const h = Math.round(Math.min(.92, Math.max(.3, p.sh)) * H); d.classList.add('sheet'); d.style.height = h + 'px'; b.style.paddingBottom = h + 'px'; b.style.setProperty('--tutor-b', h + 'px'); return; }
+  if (p.mode === 'float') { const w = Math.min(p.fw, W - 20), h = Math.min(p.fh, H - 20); const x = p.x == null ? W - w - 24 : Math.max(0, Math.min(W - 80, p.x)), y = Math.max(0, Math.min(H - 60, p.y)); d.classList.add('float'); Object.assign(d.style, { left:x+'px', top:y+'px', right:'auto', bottom:'auto', width:w+'px', height:h+'px' }); return; }
+  const w = Math.max(320, Math.min(p.w, Math.round(W * .6))); d.style.width = w + 'px';
+  if (p.side === 'left') { d.classList.add('left'); b.style.paddingLeft = w + 'px'; b.style.setProperty('--tutor-l', w + 'px'); } else { b.style.paddingRight = w + 'px'; b.style.setProperty('--tutor-r', w + 'px'); }
+}
+function tutorDrag(d){
+  const hd = d.querySelector('.tutor-hd'); if (!hd) return;
+  hd.addEventListener('pointerdown', e => {
+    if (e.target.closest('button,input,label')) return;
+    const p = tPos(); if (!tPhone() && p.mode !== 'float') return;
+    e.preventDefault(); hd.setPointerCapture(e.pointerId);
+    const r = d.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    const mv = ev => { if (tPhone()) { const h = Math.min(innerHeight * .92, Math.max(innerHeight * .3, r.height - (ev.clientY - sy))); d.style.height = h + 'px'; document.body.style.paddingBottom = h + 'px'; } else { d.style.left = Math.max(0, Math.min(innerWidth - 80, r.left + ev.clientX - sx)) + 'px'; d.style.top = Math.max(0, Math.min(innerHeight - 50, r.top + ev.clientY - sy)) + 'px'; } };
+    const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); const q = tPos(), rr = d.getBoundingClientRect(); if (tPhone()) q.sh = rr.height / innerHeight; else { q.x = rr.left; q.y = rr.top; } tPosSet(q); };
+    hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+  });
+  const g = d.querySelector('.tutor-grip'); if (g) g.addEventListener('pointerdown', e => { e.preventDefault(); g.setPointerCapture(e.pointerId); const left = tPos().side === 'left';
+    const mv = ev => { const w = Math.max(320, Math.min(innerWidth * .6, left ? ev.clientX : innerWidth - ev.clientX)); d.style.width = w + 'px'; document.body.style[left ? 'paddingLeft' : 'paddingRight'] = w + 'px'; };
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); const q = tPos(); q.w = d.getBoundingClientRect().width; tPosSet(q); };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); });
+  // Remember a floating window's size after the corner handle is used.
+  if (d.classList.contains('float') && !d._ro) { d._ro = new ResizeObserver(() => { if (!d.classList.contains('float')) return; const q = tPos(), rr = d.getBoundingClientRect(); if (Math.abs(rr.width - q.fw) > 4 || Math.abs(rr.height - q.fh) > 4) { q.fw = Math.round(rr.width); q.fh = Math.round(rr.height); tPosSet(q); } }); d._ro.observe(d); }
+}
+window.addEventListener('resize', () => { const d = document.getElementById('tutor'); if (d && TUTOR.open) tutorPlace(d); });
 function mdLite(s){
   const lines = esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>').split('\n');
   let out = '', list = false, para = [];
@@ -646,7 +691,6 @@ function tutorRender(){
   if (!TUTOR.open) return;
   let d = document.getElementById('tutor');
   if (!d) { d = document.createElement('aside'); d.id = 'tutor'; d.className = 'tutor noprint'; d.setAttribute('aria-label', 'Claude tutor'); document.body.appendChild(d); }
-  if (window.matchMedia('(max-width:560px)').matches) document.body.style.overflow = 'hidden';
   tutorFab();
   const c = TUTOR.ctx, viaLink = SAMPLE && SAMPLE.offline && !getKey();
   let body = '';
@@ -656,7 +700,7 @@ function tutorRender(){
       ${items.length ? `<div class="tmist">${items.map((x,i)=>`<button type="button" data-mi="${i}"><div class="small"><b>${esc(x.label)}</b></div><div class="tiny muted">${esc(x.sub)}</div></button>`).join('')}</div>` : '<p class="small">Nothing to go through yet. Cards you get wrong and exam answers under 60% appear here.</p>'}</div>`;
   } else {
     const starters = c ? (c.kind === 'question' ? [['hint','Give me a hint'],['plan','How should I structure this?'],['check','Check my working so far'],['explain','Explain the topic']] : c.kind === 'review' ? [['why','Why was I wrong?'],['teach','Teach me this properly'],['quiz','Quiz me on it']] : [['explain','Explain this simply'],['example','Give me an exam example'],['quiz','Quiz me on it']]) : [['plan','Go through today\'s plan'],['mist','Go through my mistakes']];
-    body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `<img src="${x.img}" alt="Your drawing">` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
+    body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `${x.auto ? '<div class="tiny" style="opacity:.85;margin-top:6px">Your working was sent with this</div>' : ''}<img src="${x.img}" alt="Your drawing"${x.auto ? ' style="max-height:120px;width:auto"' : ''}>` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
       ${!TUTOR.busy ? `<div class="row" style="gap:6px;flex-wrap:wrap">${starters.map(([k,l])=>`<button type="button" class="btn sm" data-ts="${k}">${l}</button>`).join('')}${c ? '<button type="button" class="btn sm ghost" data-ts="mist">My mistakes</button>' : ''}</div>` : ''}
       ${viaLink ? `<p class="tiny muted" style="margin:0">In this version, Send opens Claude in a new tab with everything filled in, which uses your Claude plan for free. ${TUTOR.draw ? 'Drawings cannot be sent that way: press Save image on the pad and attach it in Claude. ' : ''}The Claude version of AAA Lab answers right here and reads your drawings.</p>` : ''}</div>
       <div class="tutor-in">${TUTOR.draw ? padHTML(TUTOR_PAD) : ''}
@@ -664,8 +708,12 @@ function tutorRender(){
         <div class="row between"><button type="button" class="btn sm ${TUTOR.draw?'':'ghost'}" id="tDraw" aria-pressed="${TUTOR.draw}">${TUTOR.draw ? 'Hide drawing' : 'Draw'}</button>
           <div class="row" style="gap:6px">${TUTOR.msgs.length ? '<button type="button" class="btn sm ghost" id="tNew">New chat</button>' : ''}${TUTOR.busy ? '<button type="button" class="btn sm" id="tStop">Stop</button>' : '<button type="button" class="btn sm primary" id="tSend">Send</button>'}</div></div></div>`;
   }
-  d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3><button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>
+  d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3>${tPhone() ? '' : (tPos().mode === 'float' ? `<button type="button" class="btn ghost sm" id="tDock" title="Dock beside the page">Dock</button>` : `<button type="button" class="btn ghost sm" id="tSide" title="Move to the other side">${tPos().side === 'left' ? 'Right →' : '← Left'}</button><button type="button" class="btn ghost sm" id="tFloat" title="Float it, then drag it anywhere and resize from the corner">Float</button>`)}<button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>${!tPhone() && tPos().mode !== 'float' ? '<div class="tutor-grip" title="Drag to resize"></div>' : ''}
     ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>` : ''}${body}`;
+  tutorPlace(d); tutorDrag(d);
+  on(d,'#tFloat','click',()=>{ const q = tPos(); q.mode = 'float'; tPosSet(q); tutorRender(); });
+  on(d,'#tDock','click',()=>{ const q = tPos(); q.mode = 'dock'; tPosSet(q); tutorRender(); });
+  on(d,'#tSide','click',()=>{ const q = tPos(); q.side = q.side === 'left' ? 'right' : 'left'; tPosSet(q); tutorRender(); });
   const log = d.querySelector('#tlog'); if (log) log.scrollTop = log.scrollHeight;
   on(d,'#tClose','click',tutorClose);
   on(d,'#tKnow','change',e=>{ S.settings.tutorKnows = e.target.checked; save(); toast(e.target.checked ? 'Claude now sees your progress, scores and mistakes automatically' : 'Claude only sees the question you are on'); });
@@ -700,15 +748,17 @@ How to tutor:
 ${tutorKnows() ? `
 What you know about their revision so far (from the app, always up to date; use it to personalise. You can see everything else in the app through your tools: every topic, past answers and feedback, wrong cards, past papers, exam timetable, mocks, settings, activity, starred and own questions, and any card. Look things up rather than guessing):
 ${progressBrief()}
-` : ''}${c ? `\nWhat they are looking at now:\n${c.text}` : ''}`;
+` : ''}${c ? `\nWhat they are looking at now:\n${c.text}${c.live ? '\n' + c.live() : ''}` : ''}`;
 }
 async function tutorSend(text, withPad){
   if (TUTOR.busy) return;
   if (TUTOR.here && TUTOR.ctx && TUTOR.here.key === TUTOR.ctx.key) TUTOR.ctx = TUTOR.here;
-  const padKey = withPad === true ? TUTOR_PAD : withPad || null;
+  let padKey = withPad === true ? TUTOR_PAD : withPad || null;
+  const ctxPad = TUTOR.ctx && TUTOR.ctx.padKey && padHasInk(TUTOR.ctx.padKey) ? TUTOR.ctx.padKey : null;
+  let autoPad = false; if (!padKey && ctxPad) { padKey = ctxPad; autoPad = true; } // their working on the question's pad goes along automatically
   const img = padKey && padHasInk(padKey) ? padDataURL(padKey, 700) : '';
   const blob = img ? await padBlob(padKey) : null;
-  TUTOR.msgs.push({ role:'user', content:text, img }); TUTOR.draft = '';
+  TUTOR.msgs.push({ role:'user', content:text, img, auto:autoPad }); TUTOR.draft = '';
   if (padKey === TUTOR_PAD && img) { padClear(TUTOR_PAD); TUTOR.draw = false; }
   const viaLink = SAMPLE.offline && !getKey();
   if (viaLink) {
@@ -721,7 +771,7 @@ async function tutorSend(text, withPad){
   const msgs = TUTOR.msgs.slice(0, -1).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
   msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
   const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
-  if (blob) { if (await claudeImages()) opts.images = [blob]; else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
+  if (blob) { if (await claudeImages()) { opts.images = [blob]; msgs[msgs.length-1].content += '\n[Attached: a picture of my handwritten working on the drawing pad for this question, as it is right now. Read it line by line.]'; } else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
   if (!SAMPLE.offline && tutorKnows()) opts.tools = tutorTools();
   TUTOR.ctrl = new AbortController(); opts.signal = TUTOR.ctrl.signal;
   try { const r = await SAMPLE(SAMPLE.offline ? msgs : msgs, opts); reply.content = asText(r) || reply.content; }
@@ -1447,7 +1497,11 @@ function planTask(a){
 function baseTasks(){
   const d = dayNum(), tasks = [];
   const due = CARDS.filter(c=>cardOn(c) && isDue(c[0])).length;
-  if (due) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(due, 80)} due cards`, sub:'Spaced repetition keeps what you have learned', go:()=>startReview() });
+  if (mockOn()) {
+    const md = dueIds(null, 'mock').length, od = due - md;
+    if (md) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(md, 80)} due ${mockCfg().title} cards`, sub:'Only cards from your mock topics, until the mocks are over', go:()=>startReview(null, 'mock') });
+    if (od) tasks.push({ key:'review-other', s:null, icon:'review', title:`Keep up: ${Math.min(od, 30)} other due cards`, sub:'A short top-up so your other topics don\'t slip', go:()=>startReview(null, 'other', 30) });
+  } else if (due) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(due, 80)} due cards`, sub:'Spaced repetition keeps what you have learned', go:()=>startReview() });
   if (learnedTopics().length >= 2) tasks.push({ key:'mixed', s:null, icon:'shuffle', title:'Mixed practice: 20 questions', sub:'Topics you have already learned, mixed together like the real exam', go:()=>startMixed('mixed') });
   const mockPool = mockOn() && mockTopics().length ? TOPICS.filter(t=>mockTopics().includes(t.id)) : null;
   const subs = mySubj(); if (!subs.length) return tasks;
@@ -1546,7 +1600,7 @@ function vHome(m){
         <div class="ring" style="--p:${Math.min(100, t.c/goal*100)}"><div><div class="mono" style="font-weight:700;font-size:1.2rem">${t.c}</div><div class="tiny muted">of ${goal}</div></div></div>
         <div class="stack" style="gap:6px;min-width:0"><h3>Daily goal</h3><p class="small muted">${t.c>=goal?'Goal hit. Anything more is a bonus.':t.c===0&&streak>0?`Keep your ${streak}-day streak going: even 10 minutes of review counts.`:`${goal - t.c} more cards to hit today's goal.`}</p>
           <p class="small"><b class="mono">${streak}</b> <span class="muted">day streak</span></p>
-          <button class="btn primary sm" id="quickReview">${ic('review')} Start review</button></div>
+          <button class="btn primary sm" id="quickReview">${ic('review')} ${mockOn() && dueIds(null,'mock').length ? 'Start '+esc(mockCfg().title)+' review' : 'Start review'}</button></div>
       </section>
     </div>
     <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
@@ -1570,7 +1624,7 @@ function vHome(m){
   </div>`;
   on(m,'#planTalk','click',()=>tutorOpen({ ctx:null, fresh:true, ask:"Talk me through today's plan: why each thing is on it, and is there anything you would change?" }));
   on(m,'[data-task]','click',e=>tasks[+e.currentTarget.dataset.task].go());
-  on(m,'#quickReview','click',()=>startReview());
+  on(m,'#quickReview','click',()=>mockOn() && dueIds(null,'mock').length ? startReview(null,'mock') : startReview());
   on(m,'#hideTips','click',()=>{ S.settings.tipsHidden = true; save(); render(); });
   on(m,'[data-mockrev]','click',e=>startMockReview(e.currentTarget.dataset.mockrev || null));
   on(m,'[data-mockq]','click',e=>{ const q = nextMockQ(e.currentTarget.dataset.mockq); if (q) openExam(q.id); else toast('No exam questions for these topics yet'); });
@@ -1814,9 +1868,37 @@ function deepenPrompt(c){
   const sib = (BYTOPIC[c[1]] || []).filter(id => id !== c[0]); const other = sib.length ? CARD[sib[h % sib.length]] : null;
   const opts = [['Why?', 'Why is this true? Say the reason out loud before you rate it.'], ['Example', 'Give a real example of this, in your own words.']];
   if (other) opts.push(['Link it', `How does this connect to “${brief(other[2], 80)}”?`]);
-  if (VISUAL_RE.test(c[2] + ' ' + c[3])) opts.push(['Sketch it', 'Sketch a quick diagram, flowchart or timeline of this from memory.'], ['Sketch it', 'Picture it: draw the key steps as boxes and arrows on scrap paper.']);
+  if (VISUAL_RE.test(c[2] + ' ' + c[3])) opts.push(['Sketch it', 'Sketch a quick diagram, flowchart or timeline of this from memory.'], ['Sketch it', 'Picture it: draw the key steps as boxes and arrows.']);
   const [k, txt] = opts[h % opts.length];
-  return `<div class="deepen"><b>${k}</b>${esc(txt)}</div>`;
+  if (k !== 'Sketch it') return `<div class="deepen"><b>${k}</b>${esc(txt)}</div>`;
+  // Sketch it comes with a drawing pad (axes for Economics, squared paper for Maths) and, where Claude can see pictures, a check.
+  const s = TOPIC[c[1]].s, key = sketchKey(c), pp = padGet(key), tpl = s === 'maths' ? 'grid' : s === 'econ' ? 'axes' : '';
+  if (tpl && !pp.strokes.length && !pp.tplSet) pp.tpl = tpl;
+  const fb = SKETCH_FB.key === key ? SKETCH_FB.text : '';
+  return `<div class="deepen sketch"><div><b>${k}</b>${esc(txt)}</div><details class="pad-box" data-padbox="${esc(key)}" ${padHasInk(key) || pp.open ? 'open' : ''}><summary>${ic('write','style="width:15px;height:15px;vertical-align:-2px"')} Draw it here</summary>${padHTML(key)}
+    ${claudeSees() ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-sketchcheck>${ic('spark')} Check my sketch with Claude</button></div><div class="feedback small" data-sketchout ${fb ? '' : 'hidden'} style="margin-top:8px;white-space:pre-wrap">${esc(fb)}</div>` : `<p class="tiny muted" style="margin:6px 0 0">Works with a finger, a stylus or a mouse. In the Claude version, Claude can check your sketch.</p>`}</details></div>`;
+}
+const sketchKey = (c) => 'sketch:' + c[0];
+const SKETCH_FB = { key:null, text:'' };
+function bindDeepen(m, c){
+  const key = sketchKey(c); if (!m.querySelector(`[data-padbox="${CSS.escape(key)}"]`)) return;
+  bindPadBox(m, key);
+  on(m, '[data-sketchcheck]', 'click', () => checkSketch(m, c));
+}
+async function checkSketch(m, c){
+  const key = sketchKey(c), out = m.querySelector('[data-sketchout]'), btn = m.querySelector('[data-sketchcheck]');
+  if (!out || !btn) return;
+  if (!padHasInk(key)) { toast('Draw your sketch first'); return; }
+  const show = (txt) => { SKETCH_FB.key = key; SKETCH_FB.text = txt; out.hidden = false; out.textContent = txt; };
+  btn.disabled = true; show('Claude is looking at your sketch…');
+  try {
+    if (!(await claudeImages())) { show('Claude cannot see pictures here, so it cannot check your sketch. Compare it with the model answer above instead.'); return; }
+    const t = TOPIC[c[1]], sub = SUBJ[t.s] || {};
+    const prompt = `You are an expert A-level ${sub.name || ''} tutor${sub.board ? ` (${sub.board} specification)` : ''}. A student revising this flashcard has sketched it from memory as a diagram, graph, flowchart or timeline. The sketch is attached as an image.\nCard: ${c[2]}\nModel answer: ${c[3]}\n\nIn under 110 words tell them what the sketch gets right, anything missing or wrong (for graphs: labelled axes, curves, shifts, equilibrium points and shaded areas; for flowcharts: the steps and their order), and the one change that would make it exam-ready. Address them as "you". Plain text, no headings, no markdown.`;
+    const r = await SAMPLE(prompt, { modelTier:'default', images:[await padBlob(key)], onText:({text}) => { if (text) show(text); } });
+    const txt = asText(r); if (txt) show(txt);
+  } catch(e){ show('Could not check it just now. Try again in a moment.'); }
+  finally { btn.disabled = false; }
 }
 // Spacing: notice when one topic is being crammed.
 const ROUNDS = {};
@@ -1830,10 +1912,17 @@ function startMode(mode, set, taskKey){
   const fn = { flash:modeFlash, learn:modeLearn, write:modeWrite, match:modeMatch, test:modeTest }[mode];
   STUDY = fn(set, taskKey); window.scrollTo(0,0); render();
 }
-function startReview(filter){
-  const ids = CARDS.filter(c=>cardOn(c) && isDue(c[0]) && (!filter || TOPIC[c[1]].s===filter)).map(c=>c[0]);
+// scope 'mock': only cards from mock topics; 'other': everything else. Until the mocks end, daily review splits in two.
+function dueIds(filter, scope){
+  const mt = scope && mockOn() ? new Set(mockTopics()) : null;
+  return CARDS.filter(c=>cardOn(c) && isDue(c[0]) && (!filter || TOPIC[c[1]].s===filter) && (!mt || (scope==='mock') === mt.has(c[1]))).map(c=>c[0]);
+}
+function startReview(filter, scope, cap){
+  if (scope && !mockOn()) scope = null;
+  const ids = dueIds(filter, scope);
   if (!ids.length) { go('review'); return; }
-  STUDY = reviewSession({ title:'Daily review', s:filter||null, ids: priorityCards(ids, 80), review:true }, 'review'); window.scrollTo(0,0); render();
+  const title = scope==='mock' ? mockCfg().title + ' review' : scope==='other' ? 'Other due cards' : 'Daily review';
+  STUDY = reviewSession({ title, s:filter||null, ids: priorityCards(ids, cap || 80), review:true }, scope==='mock' ? 'review' : scope==='other' ? 'review-other' : 'review'); window.scrollTo(0,0); render();
 }
 function quitHandler(m){ on(m,'#quit','click',()=>{ endStudy(); }); }
 function summaryCard(title, big, sub, s, again){ return `<div class="qbox stack ${s?'s-'+s:''}" style="align-items:center;text-align:center;padding:30px 0"><div class="eyebrow">${esc(title)}</div><div class="result-big mono">${big}</div><p class="muted">${sub}</p><div class="row" style="justify-content:center"><button class="btn" id="done">Done</button>${again?'<button class="btn primary" id="again">Go again</button>':''}</div></div>`; }
@@ -1855,7 +1944,7 @@ function modeFlash(set, taskKey){
       </div></div>
       ${st.flipped ? `${deepenPrompt(c)}<div class="grades">${[['again','Again',0],['hard','Hard',1],['goodb','Good',2],['easy','Easy',3]].map(([cl,l,g])=>`<button class="gbtn ${cl}" data-g="${g}">${l}<small>${ivLabel(previewInterval(c[0],g))} <span class="kbd">${g+1}</span></small></button>`).join('')}</div>${st.i < 2 ? HONEST : ''}` : `<div class="row" style="justify-content:center"><button class="btn primary" id="flipBtn">Show answer</button></div>`}
     `, `${st.i+1}/${st.order.length}`, set.review ? reviewPickHTML() : '');
-    quitHandler(m); if (set.review) bindReviewPick(m, set, taskKey, () => st.order.slice(st.i));
+    quitHandler(m); bindDeepen(m, c); if (set.review) bindReviewPick(m, set, taskKey, () => st.order.slice(st.i));
     const flip = () => { st.flipped = !st.flipped; o.render(m); };
     on(m,'.flash-in','click',e=>{ if(e.target.closest('[data-explain],[data-star],[data-say]')) return; flip(); });
     on(m,'#flipBtn','click',flip);
@@ -1999,7 +2088,7 @@ function modeLearn(set, taskKey){
     }
     const tp = prog();
     m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`, tp ? `<span class="tiny muted">${isTopic ? 'Topic' : 'Set'}: ${tp.k}/${tp.n} learnt</span>` : '');
-    quitHandler(m);
+    quitHandler(m); bindDeepen(m, c);
     on(m,'[data-o]','click',e=>{ st.answered = +e.currentTarget.dataset.o; const ok = st.opts[st.answered][0]===c[0]; if(ok){ st.cur.stage=1; st.doneSteps++; } else { st.cur.wrongs++; recordResult(c[0], false); } o.render(m); });
     on(m,'#next','click',()=>{ st.q.splice(Math.min(st.q.length, st.cur.stage===0?2:st.q.length), 0, st.cur); nextQ(); o.render(m); });
     on(m,'#typed','input',e=>{ st.typed = e.target.value; });
@@ -2009,6 +2098,32 @@ function modeLearn(set, taskKey){
     m.querySelector('#typed')?.focus();
   }, key(e,m){ if (st.cur && st.cur.stage===0 && st.answered==null && '1234'.includes(e.key) && !e.target.closest('textarea,input')) m.querySelector(`[data-o="${+e.key-1}"]`)?.click(); else if (e.key==='Enter' && !e.target.closest('textarea')) m.querySelector('#next')?.click(); } };
   return o;
+}
+
+// After Learn: exam-style questions on the topic just learnt, answered and marked in the app.
+// Added by wrapping modeLearn, so its end screen gains the panel without changes inside Learn itself.
+function practiceQs(tid, n){ return EXAMQ.filter(q => q.t === tid).sort((a,b) => (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
+// Extract-based questions start with the extract, so show their final sentence (the actual task) instead.
+function pxText(q){ const s = /^Extract/.test(q.q) ? q.q.slice(q.q.lastIndexOf('. ', q.q.length - 3) + 2) : q.q; return s.length > 120 ? s.slice(0, 120).replace(/\s\S*$/, '') + '…' : s; }
+function practiceAfterLearnHTML(tid){
+  const t = TOPIC[tid], qs = t ? practiceQs(tid, 3) : []; if (!qs.length) return '';
+  const all = EXAMQ.filter(q => q.t === tid).length;
+  return `<section class="card stack s-${t.s}" id="practiceAfter" style="margin-top:14px;text-align:left"><div><div class="eyebrow">Now try it exam-style</div><p class="small muted" style="margin:4px 0 0">Questions in the style of your ${esc(SUBJ[t.s].board)} papers on ${esc(t.name)}. Write your answer here and mark it against the mark scheme.</p></div>
+    ${qs.map(q => { const b = bestExam(q.id); return `<button class="btn" data-px="${q.id}" style="justify-content:space-between;text-align:left;width:100%;gap:10px"><span style="min-width:0;flex:1">${esc(pxText(q))}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="pill">${q.marks} marks</span>${b!=null?`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">${Math.round(b*100)}%</span>`:''}</span></button>`; }).join('')}
+    ${all > qs.length ? `<button class="btn ghost sm" id="pxAll" style="align-self:flex-start">See all ${all} questions on this topic</button>` : ''}</section>`;
+}
+{ const learn = modeLearn;
+  modeLearn = function(set, taskKey){
+    const o = learn(set, taskKey), render = o.render;
+    o.render = function(m){ render.call(o, m);
+      if (!set.topic || !m.querySelector('.result-big') || !m.querySelector('#done') || m.querySelector('#practiceAfter')) return;
+      const html = practiceAfterLearnHTML(set.topic); if (!html) return;
+      (m.querySelector('.qbox') || m).insertAdjacentHTML('afterend', html);
+      on(m,'[data-px]','click',e=>{ STUDY = null; openExam(e.currentTarget.dataset.px, null); });
+      on(m,'#pxAll','click',()=>{ STUDY = null; EXAM_FILTER = TOPIC[set.topic].s; EXAM_TOPIC = set.topic; go('exam'); });
+    };
+    return o;
+  };
 }
 
 // Write
@@ -2025,7 +2140,7 @@ function modeWrite(set, taskKey){
        ${deepenPrompt(c)}
        <p class="small muted">${st.typed.trim() ? 'Did your answer say the same thing? Mark it as an examiner would.' : 'You left it blank, so this counts as one to relearn.'}</p>
        <div class="row" style="justify-content:flex-end"><button class="btn" data-self="0">${st.typed.trim() ? 'I was wrong' : 'Next'}</button>${st.typed.trim() ? '<button class="btn primary" data-self="1">I was right</button>' : ''}</div>`}</div>`, `${st.i+1}/${order.length}`);
-    quitHandler(m);
+    quitHandler(m); bindDeepen(m, c);
     on(m,'#typed','input',e=>{ st.typed = e.target.value; });
     on(m,'#typed','keydown',e=>{ if (e.key==='Enter' && (e.ctrlKey||e.metaKey)) m.querySelector('#checkBtn').click(); });
     on(m,'#checkBtn','click',()=>{ st.check = checkTyped(st.typed, c[3]); o.render(m); });
@@ -2111,8 +2226,16 @@ function vReview(m){
   const newPool = myTopics().sort((a,b)=>weakness(b)-weakness(a)).flatMap(t=>(BYTOPIC[t.id]||[]).filter(id=>!cs(id))).slice(0, 20);
   const mixReady = learnedTopics();
   const weakCards = CARDS.filter(c=>{ const x = cs(c[0]); return cardOn(c) && x && x[6] > 0; }).sort((a,b)=>(cs(b[0])[6]-cs(b[0])[5]*.3)-(cs(a[0])[6]-cs(a[0])[5]*.3)).slice(0, 25).map(c=>c[0]);
+  const mk = mockOn(), mDue = mk ? dueIds(null, 'mock') : [], oDue = mk ? due.length - mDue.length : 0, mS = mk ? mockSubjs() : [];
+  const mockSec = mk ? `<section class="card pad-lg stack" style="border-color:var(--accent)"><div class="eyebrow" style="color:var(--accent)">Focus until your mocks</div>
+      <div class="row between"><div><h2>${esc(mockCfg().title)}</h2><div class="row" style="gap:10px;align-items:baseline;margin-top:4px"><span class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${mDue.length}</span><span class="muted small">mock cards due now</span></div></div>
+        <button class="btn primary" id="mockAll" ${mDue.length?'':'disabled'}>${ic('review')} Review due mock cards</button></div>
+      <p class="small muted">Only cards from your mock topics. Each subject drops out after its mock day.${mDue.length ? '' : ' Nothing due: a focus review pulls in your weakest mock cards instead.'}</p>
+      <div class="row">${mS.map(s=>{ const n = dueIds(s,'mock').length; return `<button class="btn sm s-${s}" data-ms="${s}" ${n?'':'disabled'}><span class="pill subj">${SUBJ[s].short}</span> ${n} due · ${daysWord(daysTo(mockDate(s)))}</button>`; }).join('')}
+        <button class="btn sm ghost" data-mockrev="">${ic('flash')} 40-card focus review</button></div></section>` : '';
   m.innerHTML = `<div class="stack"><div><div class="eyebrow">Spaced repetition</div><h1>Review</h1><p class="muted" style="margin-top:6px;max-width:62ch">Cards come back just before you would forget them. Rate each one honestly and the schedule adapts. Ten minutes a day here does more than an hour of rereading notes.</p></div>
-    <section class="card pad-lg stack"><div class="row between"><div><div class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${due.length}</div><div class="muted small">cards due now</div></div><button class="btn primary" id="all" ${due.length?'':'disabled'}>${ic('review')} Review all due</button></div>
+    ${mockSec}
+    <section class="card pad-lg stack">${mk ? '<h3>Everything else</h3>' : ''}<div class="row between"><div><div class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${mk ? oDue : due.length}</div><div class="muted small">${mk ? 'other cards due. A short top-up keeps them from slipping.' : 'cards due now'}</div></div><div class="row">${mk ? `<button class="btn" id="other" ${oDue?'':'disabled'}>${ic('review')} Top up 30 other cards</button>` : ''}<button class="btn ${mk?'ghost':'primary'}" id="all" ${due.length?'':'disabled'}>${ic('review')} Review all due${mk ? ' ('+due.length+')' : ''}</button></div></div>
       <div class="stack" style="gap:6px"><span class="small muted">How do you want to review?</span><div class="seg" role="group" aria-label="Review style" style="flex-wrap:wrap;align-self:flex-start">${REVIEW_STYLES.map(([k,l])=>`<button data-rv="${k}" aria-pressed="${reviewStyle()===k}">${l}</button>`).join('')}</div><span class="tiny muted">${{flash:'Flip each card and rate how well you knew it.',mcq:'Pick the right answer from four. Get it right, then say how easy it felt.',type:'Write the answer from memory, compare it with the model answer, then rate yourself.',blank:'Type the missing key word in the answer. Close spellings count.',mix:'A mix of multiple choice, typing and fill the gap.'}[reviewStyle()]} Every style updates your spaced-repetition schedule.</span></div>
       <div class="row">${bySubj.map(([s,n])=>`<button class="btn sm s-${s}" data-s="${s}" ${n?'':'disabled'}><span class="pill subj">${SUBJ[s].short}</span> ${n} due</button>`).join('')}</div></section>
     <div class="grid g2">
@@ -2128,6 +2251,10 @@ function vReview(m){
       <p class="tiny muted">Keyboard: space flips, 1-4 rate (Again, Hard, Good, Easy). In multiple choice, 1-4 picks an answer.</p></section>
   </div>`;
   on(m,'#all','click',()=>startReview());
+  on(m,'#mockAll','click',()=>startReview(null, 'mock'));
+  on(m,'#other','click',()=>startReview(null, 'other', 30));
+  on(m,'[data-ms]','click',e=>startReview(e.currentTarget.dataset.ms, 'mock'));
+  on(m,'[data-mockrev]','click',()=>startMockReview(null));
   on(m,'[data-s]','click',e=>startReview(e.currentTarget.dataset.s));
   on(m,'#new','click',()=>{ STUDY = reviewSession({ title:'New cards', s:null, ids:newPool, review:true }, null); render(); });
   on(m,'#weak','click',()=>startMode('learn', { title:'Most-missed cards', s:null, ids:weakCards }));
@@ -2538,7 +2665,8 @@ function modeDrill(tid, taskKey){
   const o = { render(m){
     if (st.i >= st.n) { markDone(taskKey); m.innerHTML = summaryCard('Drill complete', `${st.right}/${st.n}`, 'correct', 'maths', true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeDrill(tid, taskKey); render(); }); return; }
     const q = st.cur;
-    tutorHere({ key:'d:'+st.i+':'+q.q, kind:'question', padKey:'drill', title:`Drill: ${TOPIC[q.t].name}`, text:`A maths drill question (${TOPIC[q.t].name}).\nQuestion: ${q.q}\nCorrect answer (for you; do not reveal unless they have answered or ask): ${fmt(q.ans, q.dp)}\nWorked solution: ${q.sol}\n${st.res ? 'They answered ' + (st.val || '(revealed)') + ', which was ' + (st.res.ok ? 'right.' : 'wrong.') : st.val ? 'Their answer so far: ' + st.val : ''}` });
+    tutorHere({ key:'d:'+st.i+':'+q.q, kind:'question', padKey:'drill', title:`Drill: ${TOPIC[q.t].name}`, text:`A drill question (${SUBJ[TOPIC[q.t].s] ? SUBJ[TOPIC[q.t].s].name + ', ' : ''}${TOPIC[q.t].name}). The app checks a typed numerical answer.\nQuestion: ${q.q}\nCorrect answer (for you; do not reveal unless they have answered or ask): ${fmt(q.ans, q.dp)}\nWorked solution: ${q.sol}`,
+      live: () => `The number they typed in the answer box: ${st.val.trim() ? st.val.trim() : '(nothing yet)'}${st.res ? (st.res.ok ? ' — marked correct.' : st.val.trim() ? ' — marked wrong.' : ' — they pressed Show solution.') : ' — not checked yet.'}${padHasInk('drill') ? ' Their handwritten working is on the drawing pad and is attached as an image: compare it with the worked solution step by step and point to the exact line where it first goes wrong.' : ' They have not written any working on the drawing pad.'}` });
     m.innerHTML = studyShell(`Drill · ${tid==='mixed'?'Mixed':tid==='mock'?mockCfg().title:TOPIC[tid].name}`, 'maths', st.i/st.n*100, `<div class="qbox stack"><span class="pill subj s-maths" style="align-self:flex-start">${esc(TOPIC[q.t].name)}</span><div class="prompt" style="font-family:var(--f-body);font-weight:600;font-size:1.15rem">${esc(q.q)}</div>
       <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="decimal" id="val" placeholder="Your answer" value="${esc(st.val)}" ${st.res?'disabled':''} autocomplete="off"><button class="btn primary" id="chk" ${st.res?'hidden':''}>Check</button></div>
       ${padBoxHTML('drill', 'Working out (scrap paper)', 'grid')}
