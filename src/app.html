@@ -1457,6 +1457,32 @@ function modeLearn(set, taskKey){
   return o;
 }
 
+// After Learn: exam-style questions on the topic just learnt, answered and marked in the app.
+// Added by wrapping modeLearn, so its end screen gains the panel without changes inside Learn itself.
+function practiceQs(tid, n){ return EXAMQ.filter(q => q.t === tid).sort((a,b) => (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
+// Extract-based questions start with the extract, so show their final sentence (the actual task) instead.
+function pxText(q){ const s = /^Extract/.test(q.q) ? q.q.slice(q.q.lastIndexOf('. ', q.q.length - 3) + 2) : q.q; return s.length > 120 ? s.slice(0, 120).replace(/\s\S*$/, '') + '…' : s; }
+function practiceAfterLearnHTML(tid){
+  const t = TOPIC[tid], qs = t ? practiceQs(tid, 3) : []; if (!qs.length) return '';
+  const all = EXAMQ.filter(q => q.t === tid).length;
+  return `<section class="card stack s-${t.s}" id="practiceAfter" style="margin-top:14px;text-align:left"><div><div class="eyebrow">Now try it exam-style</div><p class="small muted" style="margin:4px 0 0">Questions in the style of your ${esc(SUBJ[t.s].board)} papers on ${esc(t.name)}. Write your answer here and mark it against the mark scheme.</p></div>
+    ${qs.map(q => { const b = bestExam(q.id); return `<button class="btn" data-px="${q.id}" style="justify-content:space-between;text-align:left;width:100%;gap:10px"><span style="min-width:0;flex:1">${esc(pxText(q))}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="pill">${q.marks} marks</span>${b!=null?`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">${Math.round(b*100)}%</span>`:''}</span></button>`; }).join('')}
+    ${all > qs.length ? `<button class="btn ghost sm" id="pxAll" style="align-self:flex-start">See all ${all} questions on this topic</button>` : ''}</section>`;
+}
+{ const learn = modeLearn;
+  modeLearn = function(set, taskKey){
+    const o = learn(set, taskKey), render = o.render;
+    o.render = function(m){ render.call(o, m);
+      if (!set.topic || !m.querySelector('.result-big') || !m.querySelector('#done') || m.querySelector('#practiceAfter')) return;
+      const html = practiceAfterLearnHTML(set.topic); if (!html) return;
+      (m.querySelector('.qbox') || m).insertAdjacentHTML('afterend', html);
+      on(m,'[data-px]','click',e=>{ STUDY = null; openExam(e.currentTarget.dataset.px, null); });
+      on(m,'#pxAll','click',()=>{ STUDY = null; EXAM_FILTER = TOPIC[set.topic].s; EXAM_TOPIC = set.topic; go('exam'); });
+    };
+    return o;
+  };
+}
+
 // Write
 function modeWrite(set, taskKey){
   const order = priorityCards(set.ids, Math.min(set.ids.length, 12));
