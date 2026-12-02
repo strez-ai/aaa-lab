@@ -1479,7 +1479,7 @@ function baseTasks(){
 function markDone(key){ if (!key) return; const d = dayNum(); const a = S.done[d] ||= []; if (!a.includes(key)) a.push(key); save(); }
 const isDone = (key) => (S.done[dayNum()]||[]).includes(key);
 // Learn progress through a whole topic, kept across sessions so a plan task is only ticked once every card is learnt.
-function learnProg(tid){ const ids = BYTOPIC[tid] || [], p = (S.learnProg||{})[tid], got = new Set(p && p.ids || []); const left = ids.filter(id => !got.has(id)); return { n: ids.length, k: ids.length - left.length, left }; }
+function learnProg(tid, idsIn){ const ids = idsIn || BYTOPIC[tid] || [], p = (S.learnProg||{})[tid], got = new Set(p && p.ids || []); const left = ids.filter(id => !got.has(id)); return { n: ids.length, k: ids.length - left.length, left }; }
 const learnStarted = (tid) => { const p = learnProg(tid); return p.k > 0 && p.k < p.n; };
 function noteLearnt(tid, id){ const p = ((S.learnProg ||= {})[tid] ||= { ids:[], at:0 }); if (!p.ids.includes(id)) p.ids.push(id); p.at = Date.now(); save(); }
 function resetLearn(tid){ (S.learnProg ||= {})[tid] = { ids:[], at: Date.now() }; save(); }
@@ -1960,10 +1960,11 @@ function kwHTML(r){ return r.keys.map(k=>`<span class="kw ${r.hits.includes(k)?'
 
 // Learn
 function modeLearn(set, taskKey){
-  // From Today's plan, Learn works through the whole topic in rounds of 8, skipping cards already learnt, and resumes where it stopped.
-  const whole = !!(set.topic && taskKey && taskKey.startsWith('learn-'));
-  if (whole && !learnProg(set.topic).left.length) resetLearn(set.topic);
-  const src = whole ? learnProg(set.topic).left : set.ids;
+  // Learn works through the whole set in rounds of 8, skipping cards already learnt, and resumes where it stopped.
+  // Progress is kept per topic (or per set for other sets); a Today's plan task is ticked only once the whole topic is learnt.
+  const pk = set.topic || 'set:' + set.title, prog = () => learnProg(pk, set.ids), isTopic = !!set.topic;
+  if (!prog().left.length) resetLearn(pk);
+  const src = prog().left;
   const pool = priorityCards(src, Math.min(src.length, 8));
   const items = pool.map(id=>({ id, stage:0, wrongs:0 })); // stage 0 = mcq, 1 = written, 2 = done
   const st = { q:[...items], cur:null, answered:null, typed:'', check:null, total: items.length*2, doneSteps:0 };
@@ -1971,14 +1972,15 @@ function modeLearn(set, taskKey){
   nextQ();
   const o = { render(m){
     if (!st.cur) {
-      const lp = whole ? learnProg(set.topic) : null;
+      const lp = prog();
       if (lp && lp.left.length) {
-        m.innerHTML = summaryCard('Round complete', `${lp.k}/${lp.n}`, `cards in ${esc(set.title)} learnt so far · ${items.filter(i=>i.wrongs===0).length} of this round with no mistakes<br><span class="small">${plural(lp.left.length,'card')} to go. Your progress is saved, so you can stop now and resume from Today's plan later.</span>`, set.s, false);
+        m.innerHTML = summaryCard('Round complete', `${lp.k}/${lp.n}`, `cards in ${esc(set.title)} learnt so far · ${items.filter(i=>i.wrongs===0).length} of this round with no mistakes<br><span class="small">${plural(lp.left.length,'card')} to go. Your progress is saved, so you can stop now and pick up from here ${taskKey ? "from Today's plan" : 'next time you press Learn'}.</span>`, set.s, false);
         m.querySelector('#done').textContent = 'Stop for now';
         m.querySelector('#done').insertAdjacentHTML('afterend', `<button class="btn primary" id="again">Next ${Math.min(8, lp.left.length)} cards</button>`);
       } else {
-        markDone(taskKey); if (whole) resetLearn(set.topic);
-        m.innerHTML = summaryCard(whole ? 'Topic learnt' : 'Round complete', whole ? lp.n : items.length, whole ? `cards learnt: you have worked through all of ${esc(set.title)}${roundTip(set)}` : `cards learned · ${items.filter(i=>i.wrongs===0).length} with no mistakes${roundTip(set)}`, set.s, true);
+        markDone(taskKey); resetLearn(pk);
+        m.innerHTML = summaryCard(isTopic ? 'Topic learnt' : 'Set learnt', lp.n, `cards learnt: you have worked through all of ${esc(set.title)}. Learn starts from the beginning again next time.${roundTip(set)}`, set.s, true);
+        m.querySelector('#again').textContent = 'Start again';
       }
       on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeLearn(set, taskKey); render(); }); return; }
     const c = CARD[st.cur.id]; const t = TOPIC[c[1]];
@@ -1995,15 +1997,15 @@ function modeLearn(set, taskKey){
         <p class="small muted">${st.dunno ? 'No problem. It comes back again shortly so you can try it from memory.' : st.check.ratio>=.5?'Looks like you got the main ideas. Be honest: did you know it?':st.check.ratio<.25?`You used ${st.check.hits.length} of ${st.check.keys.length} key terms. If this would lose marks in the exam, choose Not yet.`:'You may have missed some key ideas. Be honest: did you know it?'}</p>
         <div class="row" style="justify-content:flex-end">${st.dunno ? `<button class="btn primary" data-self="0">Show me again</button>` : `<button class="btn" data-self="0">Not yet</button><button class="btn primary" data-self="1">I knew it</button>`}</div>`}</div>`;
     }
-    const tp = whole ? learnProg(set.topic) : null;
-    m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`, tp ? `<span class="tiny muted">Topic: ${tp.k}/${tp.n} learnt</span>` : '');
+    const tp = prog();
+    m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`, tp ? `<span class="tiny muted">${isTopic ? 'Topic' : 'Set'}: ${tp.k}/${tp.n} learnt</span>` : '');
     quitHandler(m);
     on(m,'[data-o]','click',e=>{ st.answered = +e.currentTarget.dataset.o; const ok = st.opts[st.answered][0]===c[0]; if(ok){ st.cur.stage=1; st.doneSteps++; } else { st.cur.wrongs++; recordResult(c[0], false); } o.render(m); });
     on(m,'#next','click',()=>{ st.q.splice(Math.min(st.q.length, st.cur.stage===0?2:st.q.length), 0, st.cur); nextQ(); o.render(m); });
     on(m,'#typed','input',e=>{ st.typed = e.target.value; });
     on(m,'#checkBtn','click',()=>{ st.check = checkTyped(st.typed, c[3]); o.render(m); });
     on(m,'#dunno','click',()=>{ st.typed=''; st.dunno = true; st.check = checkTyped('', c[3]); o.render(m); });
-    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; if (ok) { st.cur.stage=2; st.doneSteps++; recordResult(c[0], st.cur.wrongs===0); if (set.topic) noteLearnt(set.topic, c[0]); nextQ(); } else { st.cur.wrongs++; recordResult(c[0], false); st.cur.stage=0; st.doneSteps--; st.q.splice(Math.min(st.q.length,2),0,st.cur); nextQ(); } o.render(m); });
+    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; if (ok) { st.cur.stage=2; st.doneSteps++; recordResult(c[0], st.cur.wrongs===0); noteLearnt(pk, c[0]); if (c[1] !== pk && TOPIC[c[1]]) noteLearnt(c[1], c[0]); nextQ(); } else { st.cur.wrongs++; recordResult(c[0], false); st.cur.stage=0; st.doneSteps--; st.q.splice(Math.min(st.q.length,2),0,st.cur); nextQ(); } o.render(m); });
     m.querySelector('#typed')?.focus();
   }, key(e,m){ if (st.cur && st.cur.stage===0 && st.answered==null && '1234'.includes(e.key) && !e.target.closest('textarea,input')) m.querySelector(`[data-o="${+e.key-1}"]`)?.click(); else if (e.key==='Enter' && !e.target.closest('textarea')) m.querySelector('#next')?.click(); } };
   return o;
