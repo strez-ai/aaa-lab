@@ -527,7 +527,13 @@ function mockSubjs(){ return mySubj().filter(s => mockTopics(s).length).sort((a,
 function nextMockSubj(){ return mockSubjs()[0] || null; }
 const daysWord = (n) => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
 function mockCards(s){ return mockTopics(s).flatMap(id => BYTOPIC[id] || []); }
-function mockExamQs(s){ const ts = mockTopics(s); return EXAMQ.filter(q => (!s || q.s === s) && ts.includes(q.t)).sort((a,b) => (a.s==='econ' && b.s==='econ' ? (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
+// Economics Paper 3 December mock: extract-based questions worth 5, 8, 12 and 25 marks.
+const P3_MARKS = [5, 8, 12, 25];
+// Questions marked focus cover the teacher's list for the mock: aid; costs, revenue and profit; negative externalities;
+// inflation; monetary policy; supply-side policy. Other mock topics still come up now and then.
+function p3Mock(q){ return q.s === 'econ' && q.paper === 'Paper 3' && /^Extract/.test(q.q) && P3_MARKS.includes(q.marks); }
+function econMockOn(){ return mockOn() && mockTopics('econ').length > 0; }
+function mockExamQs(s){ const ts = mockTopics(s); return EXAMQ.filter(q => (!s || q.s === s) && ts.includes(q.t)).sort((a,b) => (a.s==='econ' && b.s==='econ' ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus || (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
 function startMockReview(s){ const ids = mockCards(s); if (!ids.length) { toast('No cards in your mock topics'); return; } STUDY = reviewSession({ title: mockCfg().title + ' review', s: s||null, ids: priorityCards(ids, 40), review:true }, 'mock-review'); window.scrollTo(0,0); render(); }
 function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]))[0]; }
 const EXAMS = [
@@ -1505,9 +1511,9 @@ function modeLearn(set, taskKey){
 
 // After Learn: exam-style questions on the topic just learnt, answered and marked in the app.
 // Added by wrapping modeLearn, so its end screen gains the panel without changes inside Learn itself.
-function practiceQs(tid, n){ return EXAMQ.filter(q => q.t === tid).sort((a,b) => (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
+function practiceQs(tid, n){ const p3 = econMockOn() && mockTopics('econ').includes(tid); return EXAMQ.filter(q => q.t === tid).sort((a,b) => (p3 ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus : 0) || (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
 // Extract-based questions start with the extract, so show their final sentence (the actual task) instead.
-function pxText(q){ const s = /^Extract/.test(q.q) ? q.q.slice(q.q.lastIndexOf('. ', q.q.length - 3) + 2) : q.q; return s.length > 120 ? s.slice(0, 120).replace(/\s\S*$/, '') + '…' : s; }
+function pxText(q){ const s = q.q.includes('\n\n') ? q.q.slice(q.q.lastIndexOf('\n\n') + 2) : /^Extract/.test(q.q) ? q.q.slice(q.q.lastIndexOf('. ', q.q.length - 3) + 2) : q.q; return s.length > 120 ? s.slice(0, 120).replace(/\s\S*$/, '') + '…' : s; }
 function practiceAfterLearnHTML(tid){
   const t = TOPIC[tid], qs = t ? practiceQs(tid, 3) : []; if (!qs.length) return '';
   const all = EXAMQ.filter(q => q.t === tid).length;
@@ -1551,10 +1557,14 @@ function examLearnt(){
 // Every question ready today. Until the mocks are over, only mock topics (tiers 0 and 1: due again, then new).
 function examReviewPool(){
   const learnt = examLearnt(), now = dayNum(), mk = mockOn(), mt = mk ? new Set(mockTopics()) : null;
-  return EXAMQ.filter(q => learnt.has(q.t) && TOPIC[q.t] && topicOn(TOPIC[q.t]) && mySubj().includes(q.s) && (!mt || mt.has(q.t))).map(q => {
+  let qs = EXAMQ.filter(q => learnt.has(q.t) && TOPIC[q.t] && topicOn(TOPIC[q.t]) && mySubj().includes(q.s) && (!mt || mt.has(q.t)));
+  // Before the Economics mock, its questions are in the mock's format (extracts; 5, 8, 12 and 25 marks) whenever there are some.
+  if (econMockOn() && qs.some(p3Mock)) qs = qs.filter(q => q.s !== 'econ' || p3Mock(q));
+  return qs.map(q => {
     const sc = examSched(q.id); if (sc && sc.due > now) return null;
     const mock = !!(mt && mt.has(q.t));
-    return { q, sc, mock, tier: (mock ? 0 : 2) + (sc ? 0 : 1), pri: sc ? (now - sc.due) * .02 + (1 - sc.last) : weakness(TOPIC[q.t]) - q.marks * .002 };
+    const fx = econMockOn() && q.s === 'econ' ? (q.focus ? 2 : -1) : 0;
+    return { q, sc, mock, tier: (mock ? 0 : 2) + (sc ? 0 : 1), pri: fx + (sc ? (now - sc.due) * .02 + (1 - sc.last) : weakness(TOPIC[q.t]) - q.marks * .002) };
   }).filter(Boolean);
 }
 // Today's questions: best tier first, taking turns between subjects (nearest mock first) and one question per topic where possible.
@@ -2076,7 +2086,7 @@ function modeExam(q, taskKey){
     const mins = minsFor(q);
     tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).\nQuestion: ${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad shows it.' : ''}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
-      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${esc(q.q)}</div>${sayBtn(q.q)}</div><div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
+      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${q.q.includes('\n\n') ? `<div style="min-width:0;flex:1"><div class="feedback small" style="white-space:pre-line;line-height:1.55;margin-bottom:10px">${esc(q.q.slice(0, q.q.lastIndexOf('\n\n')))}</div><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${esc(q.q.slice(q.q.lastIndexOf('\n\n') + 2))}</div></div>` : `<div style="font-size:1.08rem;font-weight:600;line-height:1.5">${esc(q.q)}</div>`}${sayBtn(q.q)}</div><div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
     if (st.phase==='write') {
       inner += drawNeedHTML(q);
       inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper. Or draw it below.':'Write your answer here.'}">${esc(st.answer)}</textarea>
