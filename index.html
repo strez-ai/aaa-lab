@@ -1495,7 +1495,11 @@ function planTask(a){
 function baseTasks(){
   const d = dayNum(), tasks = [];
   const due = CARDS.filter(c=>cardOn(c) && isDue(c[0])).length;
-  if (due) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(due, 80)} due cards`, sub:'Spaced repetition keeps what you have learned', go:()=>startReview() });
+  if (mockOn()) {
+    const md = dueIds(null, 'mock').length, od = due - md;
+    if (md) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(md, 80)} due ${mockCfg().title} cards`, sub:'Only cards from your mock topics, until the mocks are over', go:()=>startReview(null, 'mock') });
+    if (od) tasks.push({ key:'review-other', s:null, icon:'review', title:`Keep up: ${Math.min(od, 30)} other due cards`, sub:'A short top-up so your other topics don\'t slip', go:()=>startReview(null, 'other', 30) });
+  } else if (due) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(due, 80)} due cards`, sub:'Spaced repetition keeps what you have learned', go:()=>startReview() });
   if (learnedTopics().length >= 2) tasks.push({ key:'mixed', s:null, icon:'shuffle', title:'Mixed practice: 20 questions', sub:'Topics you have already learned, mixed together like the real exam', go:()=>startMixed('mixed') });
   const mockPool = mockOn() && mockTopics().length ? TOPICS.filter(t=>mockTopics().includes(t.id)) : null;
   const subs = mySubj(); if (!subs.length) return tasks;
@@ -1594,7 +1598,7 @@ function vHome(m){
         <div class="ring" style="--p:${Math.min(100, t.c/goal*100)}"><div><div class="mono" style="font-weight:700;font-size:1.2rem">${t.c}</div><div class="tiny muted">of ${goal}</div></div></div>
         <div class="stack" style="gap:6px;min-width:0"><h3>Daily goal</h3><p class="small muted">${t.c>=goal?'Goal hit. Anything more is a bonus.':t.c===0&&streak>0?`Keep your ${streak}-day streak going: even 10 minutes of review counts.`:`${goal - t.c} more cards to hit today's goal.`}</p>
           <p class="small"><b class="mono">${streak}</b> <span class="muted">day streak</span></p>
-          <button class="btn primary sm" id="quickReview">${ic('review')} Start review</button></div>
+          <button class="btn primary sm" id="quickReview">${ic('review')} ${mockOn() && dueIds(null,'mock').length ? 'Start '+esc(mockCfg().title)+' review' : 'Start review'}</button></div>
       </section>
     </div>
     <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
@@ -1618,7 +1622,7 @@ function vHome(m){
   </div>`;
   on(m,'#planTalk','click',()=>tutorOpen({ ctx:null, fresh:true, ask:"Talk me through today's plan: why each thing is on it, and is there anything you would change?" }));
   on(m,'[data-task]','click',e=>tasks[+e.currentTarget.dataset.task].go());
-  on(m,'#quickReview','click',()=>startReview());
+  on(m,'#quickReview','click',()=>mockOn() && dueIds(null,'mock').length ? startReview(null,'mock') : startReview());
   on(m,'#hideTips','click',()=>{ S.settings.tipsHidden = true; save(); render(); });
   on(m,'[data-mockrev]','click',e=>startMockReview(e.currentTarget.dataset.mockrev || null));
   on(m,'[data-mockq]','click',e=>{ const q = nextMockQ(e.currentTarget.dataset.mockq); if (q) openExam(q.id); else toast('No exam questions for these topics yet'); });
@@ -1878,10 +1882,17 @@ function startMode(mode, set, taskKey){
   const fn = { flash:modeFlash, learn:modeLearn, write:modeWrite, match:modeMatch, test:modeTest }[mode];
   STUDY = fn(set, taskKey); window.scrollTo(0,0); render();
 }
-function startReview(filter){
-  const ids = CARDS.filter(c=>cardOn(c) && isDue(c[0]) && (!filter || TOPIC[c[1]].s===filter)).map(c=>c[0]);
+// scope 'mock': only cards from mock topics; 'other': everything else. Until the mocks end, daily review splits in two.
+function dueIds(filter, scope){
+  const mt = scope && mockOn() ? new Set(mockTopics()) : null;
+  return CARDS.filter(c=>cardOn(c) && isDue(c[0]) && (!filter || TOPIC[c[1]].s===filter) && (!mt || (scope==='mock') === mt.has(c[1]))).map(c=>c[0]);
+}
+function startReview(filter, scope, cap){
+  if (scope && !mockOn()) scope = null;
+  const ids = dueIds(filter, scope);
   if (!ids.length) { go('review'); return; }
-  STUDY = reviewSession({ title:'Daily review', s:filter||null, ids: priorityCards(ids, 80), review:true }, 'review'); window.scrollTo(0,0); render();
+  const title = scope==='mock' ? mockCfg().title + ' review' : scope==='other' ? 'Other due cards' : 'Daily review';
+  STUDY = reviewSession({ title, s:filter||null, ids: priorityCards(ids, cap || 80), review:true }, scope==='mock' ? 'review' : scope==='other' ? 'review-other' : 'review'); window.scrollTo(0,0); render();
 }
 function quitHandler(m){ on(m,'#quit','click',()=>{ endStudy(); }); }
 function summaryCard(title, big, sub, s, again){ return `<div class="qbox stack ${s?'s-'+s:''}" style="align-items:center;text-align:center;padding:30px 0"><div class="eyebrow">${esc(title)}</div><div class="result-big mono">${big}</div><p class="muted">${sub}</p><div class="row" style="justify-content:center"><button class="btn" id="done">Done</button>${again?'<button class="btn primary" id="again">Go again</button>':''}</div></div>`; }
@@ -2157,8 +2168,16 @@ function vReview(m){
   const newPool = myTopics().sort((a,b)=>weakness(b)-weakness(a)).flatMap(t=>(BYTOPIC[t.id]||[]).filter(id=>!cs(id))).slice(0, 20);
   const mixReady = learnedTopics();
   const weakCards = CARDS.filter(c=>{ const x = cs(c[0]); return cardOn(c) && x && x[6] > 0; }).sort((a,b)=>(cs(b[0])[6]-cs(b[0])[5]*.3)-(cs(a[0])[6]-cs(a[0])[5]*.3)).slice(0, 25).map(c=>c[0]);
+  const mk = mockOn(), mDue = mk ? dueIds(null, 'mock') : [], oDue = mk ? due.length - mDue.length : 0, mS = mk ? mockSubjs() : [];
+  const mockSec = mk ? `<section class="card pad-lg stack" style="border-color:var(--accent)"><div class="eyebrow" style="color:var(--accent)">Focus until your mocks</div>
+      <div class="row between"><div><h2>${esc(mockCfg().title)}</h2><div class="row" style="gap:10px;align-items:baseline;margin-top:4px"><span class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${mDue.length}</span><span class="muted small">mock cards due now</span></div></div>
+        <button class="btn primary" id="mockAll" ${mDue.length?'':'disabled'}>${ic('review')} Review due mock cards</button></div>
+      <p class="small muted">Only cards from your mock topics. Each subject drops out after its mock day.${mDue.length ? '' : ' Nothing due: a focus review pulls in your weakest mock cards instead.'}</p>
+      <div class="row">${mS.map(s=>{ const n = dueIds(s,'mock').length; return `<button class="btn sm s-${s}" data-ms="${s}" ${n?'':'disabled'}><span class="pill subj">${SUBJ[s].short}</span> ${n} due · ${daysWord(daysTo(mockDate(s)))}</button>`; }).join('')}
+        <button class="btn sm ghost" data-mockrev="">${ic('flash')} 40-card focus review</button></div></section>` : '';
   m.innerHTML = `<div class="stack"><div><div class="eyebrow">Spaced repetition</div><h1>Review</h1><p class="muted" style="margin-top:6px;max-width:62ch">Cards come back just before you would forget them. Rate each one honestly and the schedule adapts. Ten minutes a day here does more than an hour of rereading notes.</p></div>
-    <section class="card pad-lg stack"><div class="row between"><div><div class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${due.length}</div><div class="muted small">cards due now</div></div><button class="btn primary" id="all" ${due.length?'':'disabled'}>${ic('review')} Review all due</button></div>
+    ${mockSec}
+    <section class="card pad-lg stack">${mk ? '<h3>Everything else</h3>' : ''}<div class="row between"><div><div class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${mk ? oDue : due.length}</div><div class="muted small">${mk ? 'other cards due. A short top-up keeps them from slipping.' : 'cards due now'}</div></div><div class="row">${mk ? `<button class="btn" id="other" ${oDue?'':'disabled'}>${ic('review')} Top up 30 other cards</button>` : ''}<button class="btn ${mk?'ghost':'primary'}" id="all" ${due.length?'':'disabled'}>${ic('review')} Review all due${mk ? ' ('+due.length+')' : ''}</button></div></div>
       <div class="stack" style="gap:6px"><span class="small muted">How do you want to review?</span><div class="seg" role="group" aria-label="Review style" style="flex-wrap:wrap;align-self:flex-start">${REVIEW_STYLES.map(([k,l])=>`<button data-rv="${k}" aria-pressed="${reviewStyle()===k}">${l}</button>`).join('')}</div><span class="tiny muted">${{flash:'Flip each card and rate how well you knew it.',mcq:'Pick the right answer from four. Get it right, then say how easy it felt.',type:'Write the answer from memory, compare it with the model answer, then rate yourself.',blank:'Type the missing key word in the answer. Close spellings count.',mix:'A mix of multiple choice, typing and fill the gap.'}[reviewStyle()]} Every style updates your spaced-repetition schedule.</span></div>
       <div class="row">${bySubj.map(([s,n])=>`<button class="btn sm s-${s}" data-s="${s}" ${n?'':'disabled'}><span class="pill subj">${SUBJ[s].short}</span> ${n} due</button>`).join('')}</div></section>
     <div class="grid g2">
@@ -2174,6 +2193,10 @@ function vReview(m){
       <p class="tiny muted">Keyboard: space flips, 1-4 rate (Again, Hard, Good, Easy). In multiple choice, 1-4 picks an answer.</p></section>
   </div>`;
   on(m,'#all','click',()=>startReview());
+  on(m,'#mockAll','click',()=>startReview(null, 'mock'));
+  on(m,'#other','click',()=>startReview(null, 'other', 30));
+  on(m,'[data-ms]','click',e=>startReview(e.currentTarget.dataset.ms, 'mock'));
+  on(m,'[data-mockrev]','click',()=>startMockReview(null));
   on(m,'[data-s]','click',e=>startReview(e.currentTarget.dataset.s));
   on(m,'#new','click',()=>{ STUDY = reviewSession({ title:'New cards', s:null, ids:newPool, review:true }, null); render(); });
   on(m,'#weak','click',()=>startMode('learn', { title:'Most-missed cards', s:null, ids:weakCards }));
