@@ -1548,10 +1548,10 @@ function examLearnt(){
   myTopics().forEach(t => { const p = learnProg(t.id); if ((p.n && p.k >= p.n) || EXAMQ.some(q => q.t === t.id && (S.exam[q.id] || []).length)) ids.add(t.id); });
   return ids;
 }
-// Every question ready today. Tiers: mock topics due again, mock topics new, other topics due again, other topics new.
+// Every question ready today. Until the mocks are over, only mock topics (tiers 0 and 1: due again, then new).
 function examReviewPool(){
   const learnt = examLearnt(), now = dayNum(), mk = mockOn(), mt = mk ? new Set(mockTopics()) : null;
-  return EXAMQ.filter(q => learnt.has(q.t) && TOPIC[q.t] && topicOn(TOPIC[q.t]) && mySubj().includes(q.s)).map(q => {
+  return EXAMQ.filter(q => learnt.has(q.t) && TOPIC[q.t] && topicOn(TOPIC[q.t]) && mySubj().includes(q.s) && (!mt || mt.has(q.t))).map(q => {
     const sc = examSched(q.id); if (sc && sc.due > now) return null;
     const mock = !!(mt && mt.has(q.t));
     return { q, sc, mock, tier: (mock ? 0 : 2) + (sc ? 0 : 1), pri: sc ? (now - sc.due) * .02 + (1 - sc.last) : weakness(TOPIC[q.t]) - q.marks * .002 };
@@ -1573,11 +1573,8 @@ function examReviewQs(n, pool){
   return out;
 }
 function xrWhy(x){ return (x.mock ? mockCfg().title + ' topic · ' : '') + (x.sc ? `back again, you got ${Math.round(x.sc.last * 100)}% last time` : 'new, on a topic you have learnt'); }
-// Warm-up cards: due mock cards first, then the other due cards so they don't slip.
-function examWarmIds(){
-  if (!mockOn()) return priorityCards(dueIds(), XR_WARM);
-  const w = priorityCards(dueIds(null, 'mock'), 8); return w.concat(priorityCards(dueIds(null, 'other'), XR_WARM - w.length));
-}
+// Warm-up cards: due cards, and only from mock topics until the mocks are over.
+function examWarmIds(){ return priorityCards(mockOn() ? dueIds(null, 'mock') : dueIds(), XR_WARM); }
 function startExamReview(taskKey){
   const qs = examReviewQs(xrN()), warm = examWarmIds();
   if (!qs.length) { if (warm.length) { toast('Learn a topic first to get exam questions. Cards for now.'); startReview(); } else { toast('Nothing due. Learn a topic and its exam questions join your review.'); go('review'); } return; }
