@@ -887,7 +887,7 @@ function dailyTasks(){
 }
 function planTask(a){
   const t = TOPIC[a.topic];
-  if (a.type === 'review') return { key:'review', s:null, icon:'review', title:'Review due cards', sub:'Added with Claude', go:()=>startReview() };
+  if (a.type === 'review') return { key:'review', s:null, icon:'review', title:'Daily review', sub:'Added with Claude', go:()=>startExamReview('review') };
   if (!t) return null;
   if (a.type === 'learn') return { key:'learn-'+t.id, s:t.s, icon:'learn', title:`Learn: ${t.name}`, sub:`${SUBJ[t.s].short} · added with Claude`, go:()=>startMode('learn', setFromTopic(t.id), 'learn-'+t.id) };
   if (a.type === 'drill' && GEN[t.id] && GEN[t.id].length) return { key:'drill-'+t.id, s:'maths', icon:'drills', title:`Maths drill: ${t.name}`, sub:'Added with Claude', go:()=>startDrill(t.id, 'drill-'+t.id) };
@@ -897,7 +897,10 @@ function planTask(a){
 function baseTasks(){
   const d = dayNum(), tasks = [];
   const due = CARDS.filter(c=>cardOn(c) && isDue(c[0])).length;
-  if (mockOn()) {
+  // Daily review is exam-style once a topic is learnt: questions spaced by your marks, after a short card warm-up.
+  const xr = examReviewQs(xrN()), xw = xr.length ? examWarmIds().length : 0;
+  if (xr.length) tasks.push({ key:'review', s:null, icon:'exam', title:`Daily review: ${plural(xr.length, 'exam question')}${xw ? ` after a ${xw}-card warm-up` : ''}`, sub: xr.some(x=>x.mock) ? `${mockCfg().title} topics first, from what you have learnt` : 'On topics you have learnt, spaced by how you did last time', go:()=>startExamReview('review') });
+  else if (mockOn()) {
     const md = dueIds(null, 'mock').length, od = due - md;
     if (md) tasks.push({ key:'review', s:null, icon:'review', title:`Review ${Math.min(md, 80)} due ${mockCfg().title} cards`, sub:'Only cards from your mock topics, until the mocks are over', go:()=>startReview(null, 'mock') });
     if (od) tasks.push({ key:'review-other', s:null, icon:'review', title:`Keep up: ${Math.min(od, 30)} other due cards`, sub:'A short top-up so your other topics don\'t slip', go:()=>startReview(null, 'other', 30) });
@@ -927,7 +930,7 @@ function baseTasks(){
   if (mt) tasks.push({ key:'drill-'+mt.id, s:'maths', icon:'drills', title:`Maths drill: ${mt.name}`, sub:'10 fresh questions with worked solutions', go:()=>startDrill(mt.id, 'drill-'+mt.id) });
   const xsl = (ph >= 2 ? ['psych','econ','maths'] : ['psych','econ']).filter(x=>subs.includes(x)), xs = ms && mockExamQs(ms).length ? ms : xsl.length ? xsl[d % xsl.length] : subs[0];
   const xq = (mockPool && mockExamQs(xs).length ? mockExamQs(xs) : EXAMQ.filter(q=>q.s===xs && topicOn(TOPIC[q.t]))).slice().sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]))[0];
-  if (xq) tasks.push({ key:'exam-'+xq.id, s:xs, icon:'exam', title:`Exam question: ${xq.marks}-marker`, sub:`${SUBJ[xs].short} · ${TOPIC[xq.t].name}`, go:()=>openExam(xq.id, 'exam-'+xq.id) });
+  if (xq && !xr.length) tasks.push({ key:'exam-'+xq.id, s:xs, icon:'exam', title:`Exam question: ${xq.marks}-marker`, sub:`${SUBJ[xs].short} · ${TOPIC[xq.t].name}`, go:()=>openExam(xq.id, 'exam-'+xq.id) });
   return tasks;
 }
 function markDone(key){ if (!key) return; const d = dayNum(); const a = S.done[d] ||= []; if (!a.includes(key)) a.push(key); save(); }
@@ -1000,7 +1003,7 @@ function vHome(m){
         <div class="ring" style="--p:${Math.min(100, t.c/goal*100)}"><div><div class="mono" style="font-weight:700;font-size:1.2rem">${t.c}</div><div class="tiny muted">of ${goal}</div></div></div>
         <div class="stack" style="gap:6px;min-width:0"><h3>Daily goal</h3><p class="small muted">${t.c>=goal?'Goal hit. Anything more is a bonus.':t.c===0&&streak>0?`Keep your ${streak}-day streak going: even 10 minutes of review counts.`:`${goal - t.c} more cards to hit today's goal.`}</p>
           <p class="small"><b class="mono">${streak}</b> <span class="muted">day streak</span></p>
-          <button class="btn primary sm" id="quickReview">${ic('review')} ${mockOn() && dueIds(null,'mock').length ? 'Start '+esc(mockCfg().title)+' review' : 'Start review'}</button></div>
+          <button class="btn primary sm" id="quickReview">${ic('review')} Start daily review</button></div>
       </section>
     </div>
     <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
@@ -1024,7 +1027,7 @@ function vHome(m){
   </div>`;
   on(m,'#planTalk','click',()=>tutorOpen({ ctx:null, fresh:true, ask:"Talk me through today's plan: why each thing is on it, and is there anything you would change?" }));
   on(m,'[data-task]','click',e=>tasks[+e.currentTarget.dataset.task].go());
-  on(m,'#quickReview','click',()=>mockOn() && dueIds(null,'mock').length ? startReview(null,'mock') : startReview());
+  on(m,'#quickReview','click',()=>examReviewQs(1).length ? startExamReview('review') : mockOn() && dueIds(null,'mock').length ? startReview(null,'mock') : startReview());
   on(m,'#hideTips','click',()=>{ S.settings.tipsHidden = true; save(); render(); });
   on(m,'[data-mockrev]','click',e=>startMockReview(e.currentTarget.dataset.mockrev || null));
   on(m,'[data-mockq]','click',e=>{ const q = nextMockQ(e.currentTarget.dataset.mockq); if (q) openExam(q.id); else toast('No exam questions for these topics yet'); });
@@ -1524,6 +1527,105 @@ function practiceAfterLearnHTML(tid){
   };
 }
 
+// ---------- exam-style daily review ----------
+// Daily review is mainly exam questions from topics already learnt, each one spaced by how well it was answered last time,
+// after a short flashcard warm-up so quick facts and definitions don't slip. Mock topics come first until each mock.
+const XR_SIZES = [3, 5, 8], XR_WARM = 12;
+function xrN(){ const n = S.settings.xrN; return XR_SIZES.includes(n) ? n : 3; }
+// When a question is next due, from its saved marks: under half comes back the next day, part marks in a few days,
+// and a strong answer waits a week, then longer each time it is answered well again.
+function examSched(qid){
+  const a = (S.exam[qid] || []).filter(x => x && x.max && x.at).slice().sort((x, y) => x.at - y.at); if (!a.length) return null;
+  let iv = 0;
+  for (const x of a) { const f = x.score / x.max; iv = f < .5 ? 1 : f < .75 ? (iv < 3 ? 3 : Math.round(iv * 1.5)) : (iv < 3 ? 7 : Math.round(iv * 2.5)); iv = Math.min(iv, 60); }
+  const last = a[a.length - 1]; return { iv, due: dayNum(new Date(last.at)) + iv, last: last.score / last.max };
+}
+// Learnt enough for exam questions: half its cards seen, Learn finished, or questions already tried on it.
+function examLearnt(){
+  const ids = new Set(learnedTopics().map(t => t.id));
+  myTopics().forEach(t => { const p = learnProg(t.id); if ((p.n && p.k >= p.n) || EXAMQ.some(q => q.t === t.id && (S.exam[q.id] || []).length)) ids.add(t.id); });
+  return ids;
+}
+// Every question ready today. Tiers: mock topics due again, mock topics new, other topics due again, other topics new.
+function examReviewPool(){
+  const learnt = examLearnt(), now = dayNum(), mk = mockOn(), mt = mk ? new Set(mockTopics()) : null;
+  return EXAMQ.filter(q => learnt.has(q.t) && TOPIC[q.t] && topicOn(TOPIC[q.t]) && mySubj().includes(q.s)).map(q => {
+    const sc = examSched(q.id); if (sc && sc.due > now) return null;
+    const mock = !!(mt && mt.has(q.t));
+    return { q, sc, mock, tier: (mock ? 0 : 2) + (sc ? 0 : 1), pri: sc ? (now - sc.due) * .02 + (1 - sc.last) : weakness(TOPIC[q.t]) - q.marks * .002 };
+  }).filter(Boolean);
+}
+// Today's questions: best tier first, taking turns between subjects (nearest mock first) and one question per topic where possible.
+function examReviewQs(n, pool){
+  pool = pool || examReviewPool();
+  const ms = mockOn() ? mockSubjs() : [], rank = (s) => { const i = ms.indexOf(s); return i < 0 ? 99 : i; };
+  const out = [], usedT = new Set(), usedQ = new Set();
+  for (const sameTopic of [false, true]) for (let tier = 0; tier < 4 && out.length < n; tier++) {
+    const by = {}; pool.filter(x => x.tier === tier && !usedQ.has(x.q.id)).sort((a, b) => b.pri - a.pri).forEach(x => (by[x.q.s] ||= []).push(x));
+    const subs = Object.keys(by).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    let added = true;
+    while (out.length < n && added) { added = false;
+      for (const s of subs) { if (out.length >= n) break; const k = by[s].findIndex(x => sameTopic || !usedT.has(x.q.t)); if (k < 0) continue;
+        const x = by[s].splice(k, 1)[0]; usedT.add(x.q.t); usedQ.add(x.q.id); out.push(x); added = true; } }
+  }
+  return out;
+}
+function xrWhy(x){ return (x.mock ? mockCfg().title + ' topic · ' : '') + (x.sc ? `back again, you got ${Math.round(x.sc.last * 100)}% last time` : 'new, on a topic you have learnt'); }
+// Warm-up cards: due mock cards first, then the other due cards so they don't slip.
+function examWarmIds(){
+  if (!mockOn()) return priorityCards(dueIds(), XR_WARM);
+  const w = priorityCards(dueIds(null, 'mock'), 8); return w.concat(priorityCards(dueIds(null, 'other'), XR_WARM - w.length));
+}
+function startExamReview(taskKey){
+  const qs = examReviewQs(xrN()), warm = examWarmIds();
+  if (!qs.length) { if (warm.length) { toast('Learn a topic first to get exam questions. Cards for now.'); startReview(); } else { toast('Nothing due. Learn a topic and its exam questions join your review.'); go('review'); } return; }
+  STUDY = modeExamReview(qs, warm, taskKey || 'review'); window.scrollTo(0,0); render();
+}
+function modeExamReview(qs, warm, taskKey){
+  const st = { phase: warm.length ? 'warm' : 'q', i:0, inner:null, start: Date.now() };
+  const title = qs.some(x => x.mock) ? mockCfg().title + ' daily review' : 'Daily review';
+  const wrap = (inner, after) => { const r = inner.render; inner.render = function(m){ r.call(inner, m); after(m); }; return inner; };
+  const next = (m) => { st.i++; st.inner = null; o.render(m); window.scrollTo(0,0); };
+  const afterWarm = (m) => {
+    if (m.querySelector('.result-big')) { st.inner = null; st.phase = 'break'; o.render(m); return; }
+    m.querySelector('#rvStyle')?.closest('label')?.remove(); // the style is picked on the Review page; switching here would leave the review
+    const ey = m.querySelector('.eyebrow'); if (ey) ey.textContent = `${title} · warm-up`;
+  };
+  const afterQ = (m) => {
+    const x = qs[st.i], box = m.querySelector('.qbox'); if (!box) return;
+    const saved = (m.querySelector('#saveScore')?.textContent || '').trim() === 'Saved', last = st.i === qs.length - 1;
+    const ey = m.querySelector('.eyebrow'); if (ey) ey.textContent = `${title} · question ${st.i + 1} of ${qs.length}`;
+    const pl = m.querySelector('.progress-line i'); if (pl) pl.style.width = ((st.i + (saved ? 1 : 0)) / qs.length * 100) + '%';
+    box.insertAdjacentHTML('afterbegin', `<div class="row between" style="gap:8px"><span class="tiny muted">${esc(xrWhy(x))}</span>${saved ? '' : `<button class="btn ghost sm" id="xrSkip">${last ? 'Skip and finish' : 'Skip'}</button>`}</div>`);
+    const row = m.querySelector('#saveScore')?.parentElement;
+    if (saved && row) row.insertAdjacentHTML('afterend', `<div class="row" style="justify-content:flex-end"><button class="btn primary" id="xrNext">${last ? 'Finish review' : 'Next question'}</button></div>`);
+    else if (row) row.insertAdjacentHTML('afterend', `<p class="tiny muted" style="margin:0;text-align:right">Save your mark to schedule this question: low marks bring it back sooner.</p>`);
+    on(m, '#xrSkip', 'click', () => { if (!leaveOK()) return; next(m); });
+    on(m, '#xrNext', 'click', () => next(m));
+  };
+  const o = {
+    guard(){ const a = document.querySelector('#ans'); return !!(st.inner && (st.inner.guard ? st.inner.guard() : a && a.value.trim().length > 20)); },
+    leaveMsg: 'Leave this question? Your answer will be lost.',
+    render(m){
+      if (st.phase === 'warm') { if (!st.inner) st.inner = wrap(reviewSession({ title: title + ' · warm-up', s:null, ids: warm, review:true, noRequeue:true }, null), afterWarm); st.inner.render(m); return; }
+      if (st.phase === 'break') {
+        m.innerHTML = studyShell(title, null, 0, `<div class="qbox stack" style="align-items:center;text-align:center;padding:30px 0"><div class="eyebrow">Warm-up done</div><div class="result-big mono">${warm.length}</div><p class="muted">cards reviewed. Now ${plural(qs.length, 'exam question')} on what you have learnt${qs.some(x => x.mock) ? ', ' + esc(mockCfg().title) + ' topics first' : ''}.</p>
+          <div class="row" style="justify-content:center"><button class="btn" id="done">Finish here</button><button class="btn primary" id="xrGo">${ic('exam')} Start the questions</button></div></div>`, '');
+        quitHandler(m); on(m, '#done', 'click', endStudy); on(m, '#xrGo', 'click', () => { st.phase = 'q'; o.render(m); }); return;
+      }
+      if (st.i < qs.length) { if (!st.inner) st.inner = wrap(modeExam(qs[st.i].q, null), afterQ); st.inner.render(m); return; }
+      st.inner = null; markDone(taskKey);
+      const got = qs.map(x => (S.exam[x.q.id] || []).filter(r => r.at >= st.start).pop()).filter(Boolean);
+      const sc = got.reduce((a, r) => a + r.score, 0), mx = got.reduce((a, r) => a + r.max, 0);
+      m.innerHTML = summaryCard(title + ' complete', mx ? `${sc}/${mx}` : '0', `${got.length ? `marks across ${plural(got.length, 'exam question')}` : 'no questions marked'}${warm.length ? ` · ${warm.length}-card warm-up` : ''}<br><span class="small">Questions where you dropped marks come back in a day or two. Strong answers wait longer each time.</span>`, null, true);
+      on(m, '#done', 'click', () => { STUDY = null; render(); });
+      on(m, '#again', 'click', () => startExamReview(null));
+    },
+    key(e, m){ if (st.inner && st.inner.key) st.inner.key(e, m); else if (st.phase === 'break' && e.key === 'Enter') m.querySelector('#xrGo')?.click(); }
+  };
+  return o;
+}
+
 // Write
 function modeWrite(set, taskKey){
   const order = priorityCards(set.ids, Math.min(set.ids.length, 12));
@@ -1625,15 +1727,25 @@ function vReview(m){
   const mixReady = learnedTopics();
   const weakCards = CARDS.filter(c=>{ const x = cs(c[0]); return cardOn(c) && x && x[6] > 0; }).sort((a,b)=>(cs(b[0])[6]-cs(b[0])[5]*.3)-(cs(a[0])[6]-cs(a[0])[5]*.3)).slice(0, 25).map(c=>c[0]);
   const mk = mockOn(), mDue = mk ? dueIds(null, 'mock') : [], oDue = mk ? due.length - mDue.length : 0, mS = mk ? mockSubjs() : [];
+  const xp = examReviewPool(), xDue = xp.filter(x=>x.sc).length, xq = examReviewQs(xrN(), xp), wn = examWarmIds().length;
+  const xrSec = `<section class="card pad-lg stack" style="border-color:var(--accent)"><div class="eyebrow" style="color:var(--accent)">Daily review · exam-style</div>
+      <div class="row between"><div><div class="row" style="gap:10px;align-items:baseline"><span class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${xq.length}</span><span class="muted small">exam questions today${xq.length && wn ? `, after a ${wn}-card warm-up` : ''}</span></div>
+        <div class="tiny muted" style="margin-top:4px">${xDue} due again · ${xp.length - xDue} new from topics you have learnt${mk && xq.some(x=>x.mock) ? ` · ${esc(mockCfg().title)} topics first` : ''}</div></div>
+        <button class="btn primary" id="xrGo" ${xq.length || wn ? '' : 'disabled'}>${ic('exam')} Start daily review</button></div>
+      <p class="small muted">A quick card warm-up for facts and definitions, then questions written like your real papers on what you have already learnt. Write your answer, mark it against the mark scheme (or with Claude) and save the mark. Under half comes back tomorrow, part marks in a few days, and strong answers wait longer each time.</p>
+      <div class="row"><span class="small muted">Questions a day</span><div class="seg" role="group" aria-label="Questions a day">${XR_SIZES.map(n=>`<button data-xrn="${n}" aria-pressed="${xrN()===n}">${n}</button>`).join('')}</div></div>
+      ${xq.length ? `<div class="stack" style="gap:6px">${xq.map(x=>`<div class="row small s-${x.q.s}" style="gap:8px;flex-wrap:nowrap"><span class="pill subj">${esc(SUBJ[x.q.s].short)}</span><span style="min-width:0;flex:1">${esc(TOPIC[x.q.t].name)} · ${x.q.marks} marks</span><span class="tiny muted" style="text-align:right">${x.sc ? `${Math.round(x.sc.last*100)}% last time` : 'new'}</span></div>`).join('')}</div>` : `<p class="small muted">${xp.length || EXAMQ.some(q=>examSched(q.id)) ? 'No exam questions due today. Nice work: the next ones come back when they are due.' : 'No exam questions yet. Learn a topic (Sets, then Learn) and its exam questions join your daily review.'}</p>`}</section>`;
   const mockSec = mk ? `<section class="card pad-lg stack" style="border-color:var(--accent)"><div class="eyebrow" style="color:var(--accent)">Focus until your mocks</div>
       <div class="row between"><div><h2>${esc(mockCfg().title)}</h2><div class="row" style="gap:10px;align-items:baseline;margin-top:4px"><span class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${mDue.length}</span><span class="muted small">mock cards due now</span></div></div>
-        <button class="btn primary" id="mockAll" ${mDue.length?'':'disabled'}>${ic('review')} Review due mock cards</button></div>
+        <button class="btn" id="mockAll" ${mDue.length?'':'disabled'}>${ic('review')} Review due mock cards</button></div>
       <p class="small muted">Only cards from your mock topics. Each subject drops out after its mock day.${mDue.length ? '' : ' Nothing due: a focus review pulls in your weakest mock cards instead.'}</p>
       <div class="row">${mS.map(s=>{ const n = dueIds(s,'mock').length; return `<button class="btn sm s-${s}" data-ms="${s}" ${n?'':'disabled'}><span class="pill subj">${SUBJ[s].short}</span> ${n} due · ${daysWord(daysTo(mockDate(s)))}</button>`; }).join('')}
         <button class="btn sm ghost" data-mockrev="">${ic('flash')} 40-card focus review</button></div></section>` : '';
-  m.innerHTML = `<div class="stack"><div><div class="eyebrow">Spaced repetition</div><h1>Review</h1><p class="muted" style="margin-top:6px;max-width:62ch">Cards come back just before you would forget them. Rate each one honestly and the schedule adapts. Ten minutes a day here does more than an hour of rereading notes.</p></div>
+  m.innerHTML = `<div class="stack"><div><div class="eyebrow">Spaced repetition</div><h1>Review</h1><p class="muted" style="margin-top:6px;max-width:62ch">Your daily review is exam questions on what you have learnt, each one coming back sooner if you dropped marks. Flashcards for quick facts are further down.</p></div>
+    ${xrSec}
+    <h2 style="margin-top:6px">Flashcards</h2>
     ${mockSec}
-    <section class="card pad-lg stack">${mk ? '<h3>Everything else</h3>' : ''}<div class="row between"><div><div class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${mk ? oDue : due.length}</div><div class="muted small">${mk ? 'other cards due. A short top-up keeps them from slipping.' : 'cards due now'}</div></div><div class="row">${mk ? `<button class="btn" id="other" ${oDue?'':'disabled'}>${ic('review')} Top up 30 other cards</button>` : ''}<button class="btn ${mk?'ghost':'primary'}" id="all" ${due.length?'':'disabled'}>${ic('review')} Review all due${mk ? ' ('+due.length+')' : ''}</button></div></div>
+    <section class="card pad-lg stack">${mk ? '<h3>Everything else</h3>' : ''}<div class="row between"><div><div class="mono" style="font-size:2.4rem;font-weight:700;line-height:1">${mk ? oDue : due.length}</div><div class="muted small">${mk ? 'other cards due. A short top-up keeps them from slipping.' : 'cards due now'}</div></div><div class="row">${mk ? `<button class="btn" id="other" ${oDue?'':'disabled'}>${ic('review')} Top up 30 other cards</button>` : ''}<button class="btn ${mk?'ghost':''}" id="all" ${due.length?'':'disabled'}>${ic('review')} Review all due${mk ? ' ('+due.length+')' : ''}</button></div></div>
       <div class="stack" style="gap:6px"><span class="small muted">How do you want to review?</span><div class="seg" role="group" aria-label="Review style" style="flex-wrap:wrap;align-self:flex-start">${REVIEW_STYLES.map(([k,l])=>`<button data-rv="${k}" aria-pressed="${reviewStyle()===k}">${l}</button>`).join('')}</div><span class="tiny muted">${{flash:'Flip each card and rate how well you knew it.',mcq:'Pick the right answer from four. Get it right, then say how easy it felt.',type:'Write the answer from memory, compare it with the model answer, then rate yourself.',blank:'Type the missing key word in the answer. Close spellings count.',mix:'A mix of multiple choice, typing and fill the gap.'}[reviewStyle()]} Every style updates your spaced-repetition schedule.</span></div>
       <div class="row">${bySubj.map(([s,n])=>`<button class="btn sm s-${s}" data-s="${s}" ${n?'':'disabled'}><span class="pill subj">${SUBJ[s].short}</span> ${n} due</button>`).join('')}</div></section>
     <div class="grid g2">
@@ -1649,6 +1761,8 @@ function vReview(m){
       <p class="tiny muted">Keyboard: space flips, 1-4 rate (Again, Hard, Good, Easy). In multiple choice, 1-4 picks an answer.</p></section>
   </div>`;
   on(m,'#all','click',()=>startReview());
+  on(m,'#xrGo','click',()=>startExamReview('review'));
+  on(m,'[data-xrn]','click',e=>{ S.settings.xrN = +e.currentTarget.dataset.xrn; save(); render(); });
   on(m,'#mockAll','click',()=>startReview(null, 'mock'));
   on(m,'#other','click',()=>startReview(null, 'other', 30));
   on(m,'[data-ms]','click',e=>startReview(e.currentTarget.dataset.ms, 'mock'));
