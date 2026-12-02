@@ -10,7 +10,7 @@ select.pad-b{width:auto;min-height:40px}
 .pad-dot{width:18px;height:18px;border-radius:50%;display:block}
 .pad-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#fff;touch-action:none}
 .pad-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-.pad.full{position:fixed;inset:0;z-index:80;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.pad.full{position:fixed;inset:0 var(--tutor-r,0px) var(--tutor-b,0px) var(--tutor-l,0px);z-index:80;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .pad.full .pad-wrap{flex:1;aspect-ratio:auto;display:grid;place-items:center;background:var(--surface-2)}
 .pad.full .pad-wrap canvas{position:static;width:min(100%,calc((100vh - 140px) * 4 / 3));height:auto;aspect-ratio:4/3;background:#fff}
 .pad-box>summary{cursor:pointer;font-weight:600;font-size:.92rem;padding:8px 0;list-style-position:inside}
@@ -20,9 +20,19 @@ select.pad-b{width:auto;min-height:40px}
 @media (min-width:821px){.tutor-fab{bottom:24px}}
 @media (max-width:560px){.tutor-fab{padding:13px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}.tutor-fab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tutor-fab svg{width:22px;height:22px}}
 body.setup .tutor-fab{display:none}
-.tutor{position:fixed;z-index:70;right:0;top:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,24,40,.12);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (max-width:560px){.tutor{width:100vw;border-left:0}}
-.tutor-hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.tutor{position:fixed;z-index:85;right:0;top:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,24,40,.12);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+
+.tutor-hd{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:grab;touch-action:none;user-select:none}
+.tutor-hd button{cursor:pointer}
+.tutor.float{border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(20,24,40,.28);resize:both;overflow:hidden;min-width:300px;min-height:260px;padding:0}
+.tutor.sheet{top:auto;left:0;right:0;width:100vw;border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(20,24,40,.18)}
+.tutor.sheet .tutor-hd{cursor:ns-resize}
+.tutor.sheet .tutor-hd::before{content:"";position:absolute;left:50%;top:5px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line)}
+.tutor.sheet .tutor-hd{position:relative;padding-top:14px}
+.tutor-grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;touch-action:none}
+.tutor.left .tutor-grip{left:auto;right:-4px}
+.tutor.left{right:auto;left:0;border-left:0;border-right:1px solid var(--line)}
+.tutor-in textarea{min-height:52px}
 .tutor-hd h3{margin:0;flex:1}
 .tutor-ctx{padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:.82rem;color:var(--muted)}
 .tutor-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -165,7 +175,40 @@ function tutorOpen(opts = {}){
   TUTOR.view = opts.view || 'chat'; TUTOR.open = true; tutorRender();
   if (opts.ask) tutorSend(opts.ask, opts.withPad);
 }
-function tutorClose(){ TUTOR.open = false; if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} const d = document.getElementById('tutor'); if (d) d.remove(); document.body.style.overflow = ''; tutorFab(); }
+function tutorClose(){ TUTOR.open = false; if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} const d = document.getElementById('tutor'); if (d) d.remove(); document.body.style.overflow = ''; document.body.style.paddingRight = ''; document.body.style.paddingLeft = ''; document.body.style.paddingBottom = ''; ['--tutor-r','--tutor-l','--tutor-b'].forEach(k => document.body.style.removeProperty(k)); tutorFab(); }
+// Where the tutor sits. Wide screens: docked beside the page (the page shrinks so nothing is hidden) or a floating window you can drag and resize.
+// Phones: a sheet at the bottom; drag its top bar to make it taller or shorter, and the page scrolls above it.
+const TPOS_KEY = 'aaalab.tutorPos';
+function tPos(){ let p = {}; try { p = JSON.parse(localStorage.getItem(TPOS_KEY) || '{}'); } catch(e){} return Object.assign({ mode:'dock', side:'right', w:420, x:null, y:80, fw:420, fh:560, sh:0.5 }, p); }
+function tPosSet(p){ try { localStorage.setItem(TPOS_KEY, JSON.stringify(p)); } catch(e){} }
+const tPhone = () => window.innerWidth < 760;
+function tutorPlace(d){
+  const p = tPos(), b = document.body, W = window.innerWidth, H = window.innerHeight;
+  d.classList.remove('float','sheet','left'); d.style.cssText = ''; b.style.paddingRight = ''; b.style.paddingLeft = ''; b.style.paddingBottom = ''; ['--tutor-r','--tutor-l','--tutor-b'].forEach(k => b.style.removeProperty(k));
+  if (tPhone()) { const h = Math.round(Math.min(.92, Math.max(.3, p.sh)) * H); d.classList.add('sheet'); d.style.height = h + 'px'; b.style.paddingBottom = h + 'px'; b.style.setProperty('--tutor-b', h + 'px'); return; }
+  if (p.mode === 'float') { const w = Math.min(p.fw, W - 20), h = Math.min(p.fh, H - 20); const x = p.x == null ? W - w - 24 : Math.max(0, Math.min(W - 80, p.x)), y = Math.max(0, Math.min(H - 60, p.y)); d.classList.add('float'); Object.assign(d.style, { left:x+'px', top:y+'px', right:'auto', bottom:'auto', width:w+'px', height:h+'px' }); return; }
+  const w = Math.max(320, Math.min(p.w, Math.round(W * .6))); d.style.width = w + 'px';
+  if (p.side === 'left') { d.classList.add('left'); b.style.paddingLeft = w + 'px'; b.style.setProperty('--tutor-l', w + 'px'); } else { b.style.paddingRight = w + 'px'; b.style.setProperty('--tutor-r', w + 'px'); }
+}
+function tutorDrag(d){
+  const hd = d.querySelector('.tutor-hd'); if (!hd) return;
+  hd.addEventListener('pointerdown', e => {
+    if (e.target.closest('button,input,label')) return;
+    const p = tPos(); if (!tPhone() && p.mode !== 'float') return;
+    e.preventDefault(); hd.setPointerCapture(e.pointerId);
+    const r = d.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    const mv = ev => { if (tPhone()) { const h = Math.min(innerHeight * .92, Math.max(innerHeight * .3, r.height - (ev.clientY - sy))); d.style.height = h + 'px'; document.body.style.paddingBottom = h + 'px'; } else { d.style.left = Math.max(0, Math.min(innerWidth - 80, r.left + ev.clientX - sx)) + 'px'; d.style.top = Math.max(0, Math.min(innerHeight - 50, r.top + ev.clientY - sy)) + 'px'; } };
+    const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); const q = tPos(), rr = d.getBoundingClientRect(); if (tPhone()) q.sh = rr.height / innerHeight; else { q.x = rr.left; q.y = rr.top; } tPosSet(q); };
+    hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+  });
+  const g = d.querySelector('.tutor-grip'); if (g) g.addEventListener('pointerdown', e => { e.preventDefault(); g.setPointerCapture(e.pointerId); const left = tPos().side === 'left';
+    const mv = ev => { const w = Math.max(320, Math.min(innerWidth * .6, left ? ev.clientX : innerWidth - ev.clientX)); d.style.width = w + 'px'; document.body.style[left ? 'paddingLeft' : 'paddingRight'] = w + 'px'; };
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); const q = tPos(); q.w = d.getBoundingClientRect().width; tPosSet(q); };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); });
+  // Remember a floating window's size after the corner handle is used.
+  if (d.classList.contains('float') && !d._ro) { d._ro = new ResizeObserver(() => { if (!d.classList.contains('float')) return; const q = tPos(), rr = d.getBoundingClientRect(); if (Math.abs(rr.width - q.fw) > 4 || Math.abs(rr.height - q.fh) > 4) { q.fw = Math.round(rr.width); q.fh = Math.round(rr.height); tPosSet(q); } }); d._ro.observe(d); }
+}
+window.addEventListener('resize', () => { const d = document.getElementById('tutor'); if (d && TUTOR.open) tutorPlace(d); });
 function mdLite(s){
   const lines = esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>').split('\n');
   let out = '', list = false, para = [];
@@ -184,7 +227,6 @@ function tutorRender(){
   if (!TUTOR.open) return;
   let d = document.getElementById('tutor');
   if (!d) { d = document.createElement('aside'); d.id = 'tutor'; d.className = 'tutor noprint'; d.setAttribute('aria-label', 'Claude tutor'); document.body.appendChild(d); }
-  if (window.matchMedia('(max-width:560px)').matches) document.body.style.overflow = 'hidden';
   tutorFab();
   const c = TUTOR.ctx, viaLink = SAMPLE && SAMPLE.offline && !getKey();
   let body = '';
@@ -194,7 +236,7 @@ function tutorRender(){
       ${items.length ? `<div class="tmist">${items.map((x,i)=>`<button type="button" data-mi="${i}"><div class="small"><b>${esc(x.label)}</b></div><div class="tiny muted">${esc(x.sub)}</div></button>`).join('')}</div>` : '<p class="small">Nothing to go through yet. Cards you get wrong and exam answers under 60% appear here.</p>'}</div>`;
   } else {
     const starters = c ? (c.kind === 'question' ? [['hint','Give me a hint'],['plan','How should I structure this?'],['check','Check my working so far'],['explain','Explain the topic']] : c.kind === 'review' ? [['why','Why was I wrong?'],['teach','Teach me this properly'],['quiz','Quiz me on it']] : [['explain','Explain this simply'],['example','Give me an exam example'],['quiz','Quiz me on it']]) : [['plan','Go through today\'s plan'],['mist','Go through my mistakes']];
-    body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `<img src="${x.img}" alt="Your drawing">` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
+    body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `${x.auto ? '<div class="tiny" style="opacity:.85;margin-top:6px">Your working was sent with this</div>' : ''}<img src="${x.img}" alt="Your drawing"${x.auto ? ' style="max-height:120px;width:auto"' : ''}>` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
       ${!TUTOR.busy ? `<div class="row" style="gap:6px;flex-wrap:wrap">${starters.map(([k,l])=>`<button type="button" class="btn sm" data-ts="${k}">${l}</button>`).join('')}${c ? '<button type="button" class="btn sm ghost" data-ts="mist">My mistakes</button>' : ''}</div>` : ''}
       ${viaLink ? `<p class="tiny muted" style="margin:0">In this version, Send opens Claude in a new tab with everything filled in, which uses your Claude plan for free. ${TUTOR.draw ? 'Drawings cannot be sent that way: press Save image on the pad and attach it in Claude. ' : ''}The Claude version of AAA Lab answers right here and reads your drawings.</p>` : ''}</div>
       <div class="tutor-in">${TUTOR.draw ? padHTML(TUTOR_PAD) : ''}
@@ -202,8 +244,12 @@ function tutorRender(){
         <div class="row between"><button type="button" class="btn sm ${TUTOR.draw?'':'ghost'}" id="tDraw" aria-pressed="${TUTOR.draw}">${TUTOR.draw ? 'Hide drawing' : 'Draw'}</button>
           <div class="row" style="gap:6px">${TUTOR.msgs.length ? '<button type="button" class="btn sm ghost" id="tNew">New chat</button>' : ''}${TUTOR.busy ? '<button type="button" class="btn sm" id="tStop">Stop</button>' : '<button type="button" class="btn sm primary" id="tSend">Send</button>'}</div></div></div>`;
   }
-  d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3><button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>
+  d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3>${tPhone() ? '' : (tPos().mode === 'float' ? `<button type="button" class="btn ghost sm" id="tDock" title="Dock beside the page">Dock</button>` : `<button type="button" class="btn ghost sm" id="tSide" title="Move to the other side">${tPos().side === 'left' ? 'Right →' : '← Left'}</button><button type="button" class="btn ghost sm" id="tFloat" title="Float it, then drag it anywhere and resize from the corner">Float</button>`)}<button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>${!tPhone() && tPos().mode !== 'float' ? '<div class="tutor-grip" title="Drag to resize"></div>' : ''}
     ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>` : ''}${body}`;
+  tutorPlace(d); tutorDrag(d);
+  on(d,'#tFloat','click',()=>{ const q = tPos(); q.mode = 'float'; tPosSet(q); tutorRender(); });
+  on(d,'#tDock','click',()=>{ const q = tPos(); q.mode = 'dock'; tPosSet(q); tutorRender(); });
+  on(d,'#tSide','click',()=>{ const q = tPos(); q.side = q.side === 'left' ? 'right' : 'left'; tPosSet(q); tutorRender(); });
   const log = d.querySelector('#tlog'); if (log) log.scrollTop = log.scrollHeight;
   on(d,'#tClose','click',tutorClose);
   on(d,'#tKnow','change',e=>{ S.settings.tutorKnows = e.target.checked; save(); toast(e.target.checked ? 'Claude now sees your progress, scores and mistakes automatically' : 'Claude only sees the question you are on'); });
@@ -238,15 +284,17 @@ How to tutor:
 ${tutorKnows() ? `
 What you know about their revision so far (from the app, always up to date; use it to personalise. You can see everything else in the app through your tools: every topic, past answers and feedback, wrong cards, past papers, exam timetable, mocks, settings, activity, starred and own questions, and any card. Look things up rather than guessing):
 ${progressBrief()}
-` : ''}${c ? `\nWhat they are looking at now:\n${c.text}` : ''}`;
+` : ''}${c ? `\nWhat they are looking at now:\n${c.text}${c.live ? '\n' + c.live() : ''}` : ''}`;
 }
 async function tutorSend(text, withPad){
   if (TUTOR.busy) return;
   if (TUTOR.here && TUTOR.ctx && TUTOR.here.key === TUTOR.ctx.key) TUTOR.ctx = TUTOR.here;
-  const padKey = withPad === true ? TUTOR_PAD : withPad || null;
+  let padKey = withPad === true ? TUTOR_PAD : withPad || null;
+  const ctxPad = TUTOR.ctx && TUTOR.ctx.padKey && padHasInk(TUTOR.ctx.padKey) ? TUTOR.ctx.padKey : null;
+  let autoPad = false; if (!padKey && ctxPad) { padKey = ctxPad; autoPad = true; } // their working on the question's pad goes along automatically
   const img = padKey && padHasInk(padKey) ? padDataURL(padKey, 700) : '';
   const blob = img ? await padBlob(padKey) : null;
-  TUTOR.msgs.push({ role:'user', content:text, img }); TUTOR.draft = '';
+  TUTOR.msgs.push({ role:'user', content:text, img, auto:autoPad }); TUTOR.draft = '';
   if (padKey === TUTOR_PAD && img) { padClear(TUTOR_PAD); TUTOR.draw = false; }
   const viaLink = SAMPLE.offline && !getKey();
   if (viaLink) {
@@ -259,7 +307,7 @@ async function tutorSend(text, withPad){
   const msgs = TUTOR.msgs.slice(0, -1).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
   msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
   const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
-  if (blob) { if (await claudeImages()) opts.images = [blob]; else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
+  if (blob) { if (await claudeImages()) { opts.images = [blob]; msgs[msgs.length-1].content += '\n[Attached: a picture of my handwritten working on the drawing pad for this question, as it is right now. Read it line by line.]'; } else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
   if (!SAMPLE.offline && tutorKnows()) opts.tools = tutorTools();
   TUTOR.ctrl = new AbortController(); opts.signal = TUTOR.ctrl.signal;
   try { const r = await SAMPLE(SAMPLE.offline ? msgs : msgs, opts); reply.content = asText(r) || reply.content; }
