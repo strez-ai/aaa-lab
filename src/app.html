@@ -1511,9 +1511,10 @@ function modeLearn(set, taskKey){
   return o;
 }
 
+// Questions marked hard (full exam-standard, multi-part) come before shorter warm-up ones on the same topic.
 // After Learn: exam-style questions on the topic just learnt, answered and marked in the app.
 // Added by wrapping modeLearn, so its end screen gains the panel without changes inside Learn itself.
-function practiceQs(tid, n){ const p3 = econMockOn() && mockTopics('econ').includes(tid); return EXAMQ.filter(q => q.t === tid).sort((a,b) => (p3 ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus : 0) || (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
+function practiceQs(tid, n){ const p3 = econMockOn() && mockTopics('econ').includes(tid); return EXAMQ.filter(q => q.t === tid).sort((a,b) => (p3 ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus : 0) || (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || !!b.hard - !!a.hard || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
 // Extract-based questions start with the extract, so show their final sentence (the actual task) instead.
 function pxText(q){ const s = q.q.includes('\n\n') ? q.q.slice(q.q.lastIndexOf('\n\n') + 2) : /^Extract/.test(q.q) ? q.q.slice(q.q.lastIndexOf('. ', q.q.length - 3) + 2) : q.q; return s.length > 120 ? s.slice(0, 120).replace(/\s\S*$/, '') + '…' : s; }
 function practiceAfterLearnHTML(tid){
@@ -1937,7 +1938,7 @@ function vExam(m){
   if (isCustom(EXAM_FILTER)) return vCustomExam(m, EXAM_FILTER);
   const useMock = EXAM_MOCK && mockOn() && !EXAM_TOPIC && mockExamQs(EXAM_FILTER).length;
   const lenOk = (q) => EXAM_LEN==='all' || (EXAM_LEN==='d' ? !!q.draw : EXAM_LEN==='s' ? q.marks<=5 : EXAM_LEN==='m' ? q.marks>5 && q.marks<=10 : EXAM_LEN==='l' ? q.marks>10 : bestExam(q.id)==null);
-  const list = (useMock ? mockExamQs(EXAM_FILTER) : EXAMQ.filter(q=>q.s===EXAM_FILTER && topicOn(TOPIC[q.t]) && (!EXAM_TOPIC || q.t===EXAM_TOPIC))).filter(lenOk);
+  const list = (useMock ? mockExamQs(EXAM_FILTER) : EXAMQ.filter(q=>q.s===EXAM_FILTER && topicOn(TOPIC[q.t]) && (!EXAM_TOPIC || q.t===EXAM_TOPIC))).filter(lenOk).sort((a,b) => EXAM_TOPIC ? !!b.hard - !!a.hard : 0);
   const papers = [...new Set(EXAMQ.filter(q=>q.s===EXAM_FILTER).map(q=>q.paper.slice(0,7)))].sort();
   m.innerHTML = `<div class="stack"><div class="row between"><div><div class="eyebrow">Exam-style practice</div><h1>Exam questions</h1></div>
       <div class="seg" role="group" aria-label="Subject" style="flex-wrap:wrap">${mySubj().map(k=>`<button aria-pressed="${k===EXAM_FILTER}" data-s="${k}">${esc(SUBJ[k].short)}</button>`).join('')}</div></div>
