@@ -10,12 +10,19 @@
 select.pad-b{width:auto;min-height:40px}
 .pad-dot{width:18px;height:18px;border-radius:50%;display:block}
 .pad-wrap{position:relative;width:100%;background:#fff}
-.pad-wrap canvas{display:block;width:100%;touch-action:none;cursor:crosshair}
+.pad-view{display:flex;background:#fff}
+.pad-scroll{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;position:relative;scrollbar-width:none}
+.pad-scroll::-webkit-scrollbar{display:none}
+.pad-scroll canvas{position:sticky;top:0;display:block;width:100%;touch-action:none;cursor:crosshair}
+.pad-rail{flex:none;width:26px;position:relative;background:var(--surface-2);border-left:1px solid var(--line);touch-action:none;cursor:grab;user-select:none}
+.pad-thumb{position:absolute;left:4px;right:4px;top:0;min-height:40px;border-radius:9px;background:var(--accent);opacity:.5}
+.pad-rail.drag .pad-thumb,.pad-rail:hover .pad-thumb{opacity:.8}
 .pad-more{display:flex;gap:6px;align-items:center;justify-content:center;padding:6px;border-top:1px dashed var(--line);background:var(--surface-2)}
-.pad-more .tiny{flex:1;text-align:left;padding-left:4px}
+.pad-more .tiny{flex:1;text-align:center}
 .pad.full{position:fixed;inset:0 var(--tutor-r,0px) var(--tutor-b,0px) var(--tutor-l,0px);z-index:80;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-.pad.full .pad-wrap{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--surface-2)}
-.pad.full .pad-wrap canvas{margin:0 auto;max-width:1100px;background:#fff}
+.pad.full .pad-wrap{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface-2)}
+.pad.full .pad-view{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto}
+.pad.full .pad-scroll{overscroll-behavior:contain}
 .pad-box>summary{cursor:pointer;font-weight:600;font-size:.92rem;padding:8px 0;list-style-position:inside}
 .pad-img{width:100%;max-width:640px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .tutor-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-ink);font:700 .92rem var(--f-body);box-shadow:0 6px 20px rgba(20,24,60,.25);cursor:pointer}
@@ -53,19 +60,21 @@ body.setup .tutor-fab{display:none}
 
 // ----- drawing pad -----
 // Strokes are stored in coordinates relative to the pad width (0..1 across, 0..h down), so the drawing survives resizing.
-// h is the page height as a fraction of its width: taller on phones, and it grows when you add space or draw near the bottom.
+// The pad is a window onto a long page, like an exercise book: you write in the window and scroll the page inside it
+// (two fingers, the bar on the right, the arrows, or a mouse wheel). h is how far down the page reaches, as a fraction of its width;
+// the page always runs at least a screen past your lowest ink and grows as you scroll towards the end.
 const PAD_KEY = 'aaalab.pads', PAD_COLORS = [['#16181f','Black'],['#1f4fd6','Blue'],['#d02b2b','Red'],['#11834a','Green']];
 const PADS = {};
 function padStore(){ try { return JSON.parse(localStorage.getItem(PAD_KEY) || '{}'); } catch(e){ return {}; } }
 function padGet(key){ if (!PADS[key]) { const saved = padStore()[key]; PADS[key] = { strokes: saved ? saved.s : [], tpl: saved ? saved.t : 'blank', h: saved && saved.h || 0, tool:'pen', color:PAD_COLORS[0][0], size:'m', undo:[], full:false, penSeen:false }; } return PADS[key]; }
 function padPersist(key){ const p = PADS[key]; if (!p) return; try { const all = padStore(); if (p.strokes.length) all[key] = { s:p.strokes, t:p.tpl, h:p.h || undefined, at:Date.now() }; else delete all[key]; const keys = Object.keys(all).sort((a,b)=>(all[b].at||0)-(all[a].at||0)); keys.slice(25).forEach(k=>delete all[k]); localStorage.setItem(PAD_KEY, JSON.stringify(all)); } catch(e){} }
 function padHasInk(key){ const p = PADS[key] || (padStore()[key] ? padGet(key) : null); return !!(p && p.strokes.length); }
-function padClear(key){ const p = padGet(key); p.strokes = []; p.undo = []; p.tplSet = false; p.open = false; p.h = 0; if (p.full) { p.full = false; document.body.style.overflow = ""; } padPersist(key); }
-const PAD_MAXH = 6, PAD_STEP = 0.6;
+function padClear(key){ const p = padGet(key); p.strokes = []; p.undo = []; p.tplSet = false; p.open = false; p.h = 0; p.sy = 0; if (p.full) { p.full = false; document.body.style.overflow = ""; } padPersist(key); }
+const PAD_MAXH = 40;
 const padDefH = () => (window.innerWidth || 800) < 700 ? 1.35 : 0.9;
 // Lowest point with ink on it, in pad units.
 function padInkBottom(p){ let b = 0; for (const s of p.strokes) for (let i = 1; i < s.p.length; i += 2) b = Math.max(b, s.p[i] + s.w); return b; }
-// The page height to show: the saved height, at least the default, and always below the lowest ink.
+// The page height with ink on it: at least the default, and always below the lowest ink.
 function padH(p){ return Math.min(PAD_MAXH + 0.5, Math.max(p.h || 0, padDefH(), padInkBottom(p) + 0.1)); }
 const PAD_TPL = [['blank','Plain'],['grid','Squared'],['axes','Axes']];
 const PAD_SVG = {
@@ -90,15 +99,20 @@ function padHTML(key){
     <span style="flex:1"></span>
     ${!(window.claude && window.claude.use) ? `<button type="button" class="pad-b" data-psave title="Save as a picture">Save image</button>` : ''}
     <button type="button" class="pad-b" data-pf title="${p.full?'Exit full screen':'Full screen'}" aria-label="${p.full?'Exit full screen':'Full screen'}">${padIc(p.full?'shrink':'full')}</button>
-  </div><div class="pad-wrap"><canvas aria-label="Drawing area. Draw with your finger, a stylus or a mouse."></canvas><div class="pad-more"><span class="tiny muted">Two fingers to scroll.${p.full ? '' : ' Full screen gives you the most room.'}</span><button type="button" class="pad-b" data-pmore>+ More space</button></div></div></div>`;
+  </div><div class="pad-wrap"><div class="pad-view"><div class="pad-scroll"><canvas aria-label="Drawing area. Draw with your finger, a stylus or a mouse. Scroll the page with two fingers or the bar on the right."></canvas><div class="pad-sp"></div></div><div class="pad-rail" title="Drag to move down the page"><div class="pad-thumb"></div></div></div>
+    <div class="pad-more"><button type="button" class="pad-b" data-pup title="Up the page" aria-label="Up the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><span class="tiny muted" data-pinfo>Scroll with two fingers or the bar on the right</span><button type="button" class="pad-b" data-pdown title="Down the page" aria-label="Down the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div>`;
 }
-function padPaint(ctx, p, W, H){
+// Paints the page from y0 to y1 (in pixels; the whole page when left out). The pad on screen paints only the part in view.
+const PAD_BOX = new WeakMap();
+function padBox(s){ let b = PAD_BOX.get(s); if (!b) { let lo = Infinity, hi = -Infinity; for (let i = 1; i < s.p.length; i += 2) { lo = Math.min(lo, s.p[i]); hi = Math.max(hi, s.p[i]); } b = [lo - s.w, hi + s.w]; PAD_BOX.set(s, b); } return b; }
+function padPaint(ctx, p, W, H, y0, y1){
   H = H || W * padH(p); const A = Math.min(H, W * 0.75); // the axes keep their usual size at the top of a tall page
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
-  if (p.tpl === 'grid') { ctx.strokeStyle = '#d5def0'; ctx.lineWidth = Math.max(1, W/1000); const g = W/24; ctx.beginPath(); for (let x = g; x < W; x += g) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } for (let y = g; y < H; y += g) { ctx.moveTo(0, y); ctx.lineTo(W, y); } ctx.stroke(); }
-  if (p.tpl === 'axes') { const ox = W*0.1, oy = A*0.88, tx = W*0.94, ty = A*0.07, a = W*0.015; ctx.strokeStyle = '#2b2f3a'; ctx.lineWidth = W/450; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ox, ty); ctx.lineTo(ox, oy); ctx.lineTo(tx, oy); ctx.moveTo(ox-a, ty+a*1.4); ctx.lineTo(ox, ty); ctx.lineTo(ox+a, ty+a*1.4); ctx.moveTo(tx-a*1.4, oy-a); ctx.lineTo(tx, oy); ctx.lineTo(tx-a*1.4, oy+a); ctx.stroke(); ctx.fillStyle = '#2b2f3a'; ctx.font = `${Math.round(W/40)}px Inter, sans-serif`; ctx.fillText('O', ox - W*0.035, oy + W*0.03); }
+  y0 = Math.max(0, y0 || 0); y1 = Math.min(H, y1 == null ? H : y1);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, y0, W, y1 - y0);
+  if (p.tpl === 'grid') { ctx.strokeStyle = '#d5def0'; ctx.lineWidth = Math.max(1, W/1000); const g = W/24; ctx.beginPath(); for (let x = g; x < W; x += g) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); } for (let y = Math.max(g, Math.floor(y0 / g) * g); y < y1 + g; y += g) { ctx.moveTo(0, y); ctx.lineTo(W, y); } ctx.stroke(); }
+  if (p.tpl === 'axes' && y0 < A) { const ox = W*0.1, oy = A*0.88, tx = W*0.94, ty = A*0.07, a = W*0.015; ctx.strokeStyle = '#2b2f3a'; ctx.lineWidth = W/450; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ox, ty); ctx.lineTo(ox, oy); ctx.lineTo(tx, oy); ctx.moveTo(ox-a, ty+a*1.4); ctx.lineTo(ox, ty); ctx.lineTo(ox+a, ty+a*1.4); ctx.moveTo(tx-a*1.4, oy-a); ctx.lineTo(tx, oy); ctx.lineTo(tx-a*1.4, oy+a); ctx.stroke(); ctx.fillStyle = '#2b2f3a'; ctx.font = `${Math.round(W/40)}px Inter, sans-serif`; ctx.fillText('O', ox - W*0.035, oy + W*0.03); }
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const s of p.strokes) padStroke(ctx, s, W);
+  for (const s of p.strokes) { const b = padBox(s); if (b[1] * W < y0 || b[0] * W > y1) continue; padStroke(ctx, s, W); }
 }
 function padStroke(ctx, s, W){
   const pts = s.p; if (!pts.length) return;
@@ -111,20 +125,47 @@ function padStroke(ctx, s, W){
 function bindPad(root, key, onChange){
   const el = root.querySelector(`.pad[data-pad="${CSS.escape(key)}"]`); if (!el) return;
   const p = padGet(key), cv = el.querySelector('canvas'), ctx = cv.getContext('2d');
-  let W = 0, cur = null;
-  const wrap = el.querySelector('.pad-wrap');
-  // In full screen the page always reaches at least the bottom of the screen.
-  const pageH = (w) => { let h = padH(p); if (p.full && wrap.clientHeight && w) h = Math.max(h, (wrap.clientHeight - (el.querySelector('.pad-more').offsetHeight || 0)) / w); return h; };
-  let lastH = 0;
-  const size = () => { const r = cv.getBoundingClientRect(); if (!r.width) return; W = r.width; const h = pageH(W); lastH = h; cv.style.height = (W * h) + 'px'; const d = Math.min(W * h > 2500 ? 2 : 3, window.devicePixelRatio || 1); cv.width = Math.round(W * d); cv.height = Math.round(W * h * d); ctx.setTransform(d, 0, 0, d, 0, 0); draw(); };
-  const draw = () => { if (!W) return; padPaint(ctx, p, W, W * lastH); if (cur && !cur.erase) { ctx.lineCap = 'round'; ctx.lineJoin = 'round'; padStroke(ctx, cur, W); } };
-  const ro = new ResizeObserver(size); ro.observe(cv); if (p.full) ro.observe(wrap);
-  const grow = (by) => { const before = padH(p); p.h = Math.min(PAD_MAXH, Math.max(p.h || 0, before) + by); if (padH(p) <= before && !p.full) { toast('That is as long as the page goes'); return false; } size(); padPersist(key); return true; };
-  // Touch: one finger draws, two fingers scroll. After a stylus has been used, a finger scrolls.
+  const sc = el.querySelector('.pad-scroll'), sp = el.querySelector('.pad-sp'), rail = el.querySelector('.pad-rail'), thumb = el.querySelector('.pad-thumb');
+  // W: page width in pixels. V: height of the window onto the page. page: page height in pad units. dpr: canvas pixels per CSS pixel.
+  let W = 0, V = 0, page = 0, dpr = 1, cur = null, raf = 0;
+  const inTutor = !!el.closest('.tutor');
+  const winH = (w) => { if (p.full) return sc.clientHeight; const ih = window.innerHeight || 700; return Math.round(Math.max(220, Math.min(w * padDefH(), ih * (inTutor ? 0.42 : 0.62)))); };
+  // The page always runs at least most of a window past the lowest ink, and is at least three windows long.
+  const pageNeed = () => Math.min(PAD_MAXH, Math.max(p.h || 0, padInkBottom(p) + (V / W) * 0.9, (V / W) * 3));
+  const thumbPos = () => { const H = page * W, r = rail.clientHeight; if (!H || !r) return; const th = Math.max(40, r * Math.min(1, V / H)); thumb.style.height = th + 'px'; thumb.style.transform = `translateY(${(r - th) * (H > V ? sc.scrollTop / (H - V) : 0)}px)`; };
+  const draw = () => { raf = 0; if (!W) return; const y = sc.scrollTop; ctx.setTransform(dpr, 0, 0, dpr, 0, -y * dpr); padPaint(ctx, p, W, page * W, y, y + V); if (cur && !cur.erase) { ctx.lineCap = 'round'; ctx.lineJoin = 'round'; padStroke(ctx, cur, W); } thumbPos(); };
+  const later = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  // Sizes the window and the page. Keeps your place on the page (in pad units, so it survives resizing and redraws of the toolbar).
+  const layout = () => { const w = sc.clientWidth; if (!w) return; W = w; if (!p.full) sc.style.height = winH(W) + 'px'; V = sc.clientHeight || winH(W); page = Math.max(pageNeed(), V / W);
+    sp.style.height = Math.max(0, page * W - V) + 'px'; cv.style.height = V + 'px';
+    dpr = Math.min(3, window.devicePixelRatio || 1); const cw = Math.round(W * dpr), ch = Math.round(V * dpr); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch;
+    sc.scrollTop = (p.sy || 0) * W; draw(); };
+  // How far scrolling can stretch the page: four windows past your lowest ink, so the bar on the right stays useful.
+  const reach = () => Math.min(PAD_MAXH, Math.max(padInkBottom(p), 0) + (V / W) * 4);
+  const regrow = () => { const need = Math.max(pageNeed(), V / W); if (Math.abs(need - page) > 0.001) { page = need; sp.style.height = Math.max(0, page * W - V) + 'px'; } };
+  let lastW = 0, lastHt = 0;
+  const ro = new ResizeObserver(() => { const w = sc.clientWidth, h = p.full ? sc.clientHeight : window.innerHeight; if (w === lastW && h === lastHt) return; lastW = w; lastHt = h; layout(); });
+  ro.observe(sc); if (p.full) ro.observe(el);
+  sc.addEventListener('scroll', () => { if (!W) return; p.sy = sc.scrollTop / W;
+    // Near the end of the page, more page appears underneath, so it never runs out.
+    if (sc.scrollTop + V > page * W - V * 0.6 && page < reach()) { p.h = Math.min(reach(), page + (V / W) * 2); regrow(); padPersist(key); }
+    later(); }, { passive:true });
+  const scrollBy = (dy, smooth) => { sc.scrollBy({ top: dy, behavior: smooth ? 'smooth' : 'auto' }); };
+  // The page outside the pad, so two fingers keep scrolling it once the pad reaches its top or bottom.
+  const outer = () => { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement || document.documentElement; };
+  // The bar on the right: drag it (or tap where you want to go) to move down the page with one finger.
+  rail.addEventListener('pointerdown', e => { e.preventDefault(); rail.setPointerCapture(e.pointerId); rail.classList.add('drag');
+    const r = rail.getBoundingClientRect(), th = thumb.offsetHeight, H = page * W;
+    const top = (cy) => { const f = Math.max(0, Math.min(1, (cy - r.top - th / 2) / Math.max(1, r.height - th))); sc.scrollTop = f * Math.max(0, H - V); };
+    const tb = thumb.getBoundingClientRect(); let grab = (e.clientY >= tb.top && e.clientY <= tb.bottom) ? e.clientY - (tb.top + th / 2) : 0; if (!grab) top(e.clientY);
+    const mv = ev => top(ev.clientY - grab); const up = () => { rail.classList.remove('drag'); rail.removeEventListener('pointermove', mv); rail.removeEventListener('pointerup', up); rail.removeEventListener('pointercancel', up); };
+    rail.addEventListener('pointermove', mv); rail.addEventListener('pointerup', up); rail.addEventListener('pointercancel', up); });
+  el.querySelector('[data-pup]').addEventListener('click', () => scrollBy(-V * 0.8, true));
+  el.querySelector('[data-pdown]').addEventListener('click', () => { if (sc.scrollTop + V >= page * W - 2) { if (page >= PAD_MAXH) { toast('That is as long as the page goes'); return; } p.h = Math.min(PAD_MAXH, page + (V / W) * 2); regrow(); padPersist(key); } scrollBy(V * 0.8, true); });
+  // Touch: one finger draws, two fingers scroll the page. After a stylus has been used, a finger scrolls.
   const touches = new Map(); let pan = null;
-  const scroller = () => { if (p.full) return wrap; for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement || document.documentElement; };
   cv.style.touchAction = p.penSeen ? 'pan-y' : 'none';
-  const pos = (e) => { const r = cv.getBoundingClientRect(); return [ (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.width ]; };
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [ (e.clientX - r.left) / r.width, (e.clientY - r.top + sc.scrollTop) / r.width ]; };
   const widths = { s:0.0028, m:0.0045, l:0.008 };
   const snap = () => { p.undo.push(JSON.stringify(p.strokes)); if (p.undo.length > 60) p.undo.shift(); };
   const eraseAt = ([x, y]) => { const rad = 0.018; const keep = p.strokes.filter(s => { for (let i = 0; i < s.p.length; i += 2) if (Math.hypot(s.p[i]-x, s.p[i+1]-y) < rad + s.w) return false; if (s.l) { const [x1,y1,x2,y2] = s.p; const dx = x2-x1, dy = y2-y1, L = dx*dx+dy*dy || 1; const t = Math.max(0, Math.min(1, ((x-x1)*dx+(y-y1)*dy)/L)); if (Math.hypot(x1+t*dx-x, y1+t*dy-y) < rad + s.w) return false; } return true; }); if (keep.length !== p.strokes.length) { p.strokes = keep; draw(); } };
@@ -148,7 +189,8 @@ function bindPad(root, key, onChange){
   });
   cv.addEventListener('pointermove', e => {
     if (touches.has(e.pointerId)) touches.set(e.pointerId, e.clientY);
-    if (pan) { e.preventDefault(); const y = [...touches.values()].reduce((a,b)=>a+b,0) / touches.size; scroller().scrollTop -= (y - pan.y); pan.y = y; return; }
+    if (pan) { e.preventDefault(); const y = [...touches.values()].reduce((a,b)=>a+b,0) / touches.size, dy = y - pan.y; pan.y = y;
+      const before = sc.scrollTop; sc.scrollTop = before - dy; if (sc.scrollTop === before && !p.full) outer().scrollTop -= dy; return; }
     if (!cur) return; e.preventDefault();
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     if (cur.erase) { evs.forEach(ev => eraseAt(pos(ev))); return; }
@@ -156,11 +198,12 @@ function bindPad(root, key, onChange){
     for (const ev of evs) { const pt = pos(ev); const n = cur.p.length; if (Math.hypot(pt[0]-cur.p[n-2], pt[1]-cur.p[n-1]) > 0.0015) cur.p.push(pt[0], pt[1]); }
     draw();
   });
+  // Mouse wheel and trackpad scroll the page natively; this keeps the page from jumping while you are mid-stroke.
+  sc.addEventListener('wheel', e => { if (cur) e.preventDefault(); }, { passive:false });
   const end = (e) => {
     if (e && touches.has(e.pointerId)) { touches.delete(e.pointerId); if (pan) { if (!touches.size) pan = null; else pan.y = [...touches.values()].reduce((a,b)=>a+b,0) / touches.size; return; } }
-    if (!cur) return; if (!cur.erase) { cur.p = cur.p.map(v => Math.round(v * 10000) / 10000); cur.w = Math.round(cur.w * 100000) / 100000; p.strokes.push(cur); } else if (p.undo.length && p.undo[p.undo.length-1] === JSON.stringify(p.strokes)) p.undo.pop(); const wasInk = !cur.erase; cur = null;
-    // Drawing near the bottom adds more page underneath.
-    if (wasInk && padInkBottom(p) > padH(p) - 0.15 && (p.h || 0) < PAD_MAXH) grow(PAD_STEP * 0.6); else draw();
+    if (!cur) return; if (!cur.erase) { cur.p = cur.p.map(v => Math.round(v * 10000) / 10000); cur.w = Math.round(cur.w * 100000) / 100000; p.strokes.push(cur); } else if (p.undo.length && p.undo[p.undo.length-1] === JSON.stringify(p.strokes)) p.undo.pop(); cur = null;
+    regrow(); draw(); // writing further down makes more page underneath
     padPersist(key); onChange && onChange(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('lostpointercapture', end);
   const rerender = () => { const box = document.createElement('div'); box.innerHTML = padHTML(key); const fresh = box.firstElementChild; ro.disconnect(); el.replaceWith(fresh); bindPad(fresh.parentElement, key, onChange); };
@@ -168,9 +211,8 @@ function bindPad(root, key, onChange){
   el.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { p.color = b.dataset.pc; if (p.tool === 'erase') p.tool = 'pen'; rerender(); }));
   el.querySelector('[data-ps]').addEventListener('click', () => { p.size = p.size === 's' ? 'm' : p.size === 'm' ? 'l' : 's'; rerender(); });
   el.querySelector('[data-ptpl]').addEventListener('change', e => { p.tpl = e.target.value; p.tplSet = true; draw(); padPersist(key); });
-  el.querySelector('[data-pu]').addEventListener('click', () => { if (!p.undo.length) return; p.strokes = JSON.parse(p.undo.pop()); size(); padPersist(key); onChange && onChange(); });
-  el.querySelector('[data-pclr]').addEventListener('click', () => { if (!p.strokes.length) return; snap(); p.strokes = []; p.h = 0; size(); padPersist(key); onChange && onChange(); toast('Page cleared. Undo brings it back.'); });
-  el.querySelectorAll('[data-pmore]').forEach(b => b.addEventListener('click', () => { if (grow(PAD_STEP)) { const sc = scroller(); setTimeout(() => { if (p.full) sc.scrollTop = sc.scrollHeight; else cv.scrollIntoView({ block:'end', behavior:'smooth' }); }, 30); } }));
+  el.querySelector('[data-pu]').addEventListener('click', () => { if (!p.undo.length) return; p.strokes = JSON.parse(p.undo.pop()); regrow(); draw(); padPersist(key); onChange && onChange(); });
+  el.querySelector('[data-pclr]').addEventListener('click', () => { if (!p.strokes.length) return; snap(); p.strokes = []; p.h = 0; p.sy = 0; layout(); padPersist(key); onChange && onChange(); toast('Page cleared. Undo brings it back.'); });
   el.querySelector('[data-pf]').addEventListener('click', () => { p.full = !p.full; document.body.style.overflow = p.full ? 'hidden' : ''; rerender(); });
   const sv = el.querySelector('[data-psave]'); if (sv) sv.addEventListener('click', async () => { const b = await padBlob(key); if (!b) { toast('Draw something first'); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'aaa-lab-drawing.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); });
 }
