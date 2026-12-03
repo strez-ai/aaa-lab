@@ -2,7 +2,7 @@
 (function(){ const css = `
 .pad{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
 .pad-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--line);background:var(--surface-2)}
-@media (max-width:560px){.pad-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.pad-bar::-webkit-scrollbar{display:none}.pad-bar>*{flex:none}.pad-bar [data-pf]{order:-1}}
+@media (max-width:560px){.pad-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.pad-bar::-webkit-scrollbar{display:none}.pad-bar>*{flex:none}.pad-bar [data-pf],.pad-bar [data-pscr]{order:-1}}
 .pad-bar .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .pad-b{min-width:40px;min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 .8rem var(--f-body);display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 9px;cursor:pointer}
 .pad-b[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);color:var(--accent)}
@@ -11,9 +11,9 @@ select.pad-b{width:auto;min-height:40px}
 .pad-dot{width:18px;height:18px;border-radius:50%;display:block}
 .pad-wrap{position:relative;width:100%;background:#fff}
 .pad-view{display:flex;background:#fff}
-.pad-scroll{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;position:relative;scrollbar-width:none}
-.pad-scroll::-webkit-scrollbar{display:none}
-.pad-scroll canvas{position:sticky;top:0;display:block;width:100%;touch-action:none;cursor:crosshair}
+.pad-scroll{flex:1;min-width:0;overflow:hidden;position:relative;touch-action:none;overscroll-behavior:contain}
+.pad-scroll canvas{display:block;width:100%;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pad.scrolling .pad-scroll canvas{cursor:grab}
 .pad-rail{flex:none;width:26px;position:relative;background:var(--surface-2);border-left:1px solid var(--line);touch-action:none;cursor:grab;user-select:none}
 .pad-thumb{position:absolute;left:4px;right:4px;top:0;min-height:40px;border-radius:9px;background:var(--accent);opacity:.5}
 .pad-rail.drag .pad-thumb,.pad-rail:hover .pad-thumb{opacity:.8}
@@ -22,7 +22,6 @@ select.pad-b{width:auto;min-height:40px}
 .pad.full{position:fixed;inset:0 var(--tutor-r,0px) var(--tutor-b,0px) var(--tutor-l,0px);z-index:80;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .pad.full .pad-wrap{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface-2)}
 .pad.full .pad-view{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto}
-.pad.full .pad-scroll{overscroll-behavior:contain}
 .pad-box>summary{cursor:pointer;font-weight:600;font-size:.92rem;padding:8px 0;list-style-position:inside}
 .pad-img{width:100%;max-width:640px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .tutor-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-ink);font:700 .92rem var(--f-body);box-shadow:0 6px 20px rgba(20,24,60,.25);cursor:pointer}
@@ -80,12 +79,12 @@ const PAD_TPL = [['blank','Plain'],['grid','Squared'],['axes','Axes']];
 const PAD_SVG = {
   pen:'<path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/>', line:'<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/>',
   erase:'<path d="M8 20h12M5 15l8-8 6 6-6 6H9z"/>', undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
-  full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', shrink:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
+  hand:'<path d="M12 3v18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3"/>', full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', shrink:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
 };
 const padIc = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PAD_SVG[k]}</svg>`;
 function padHTML(key){
   const p = padGet(key);
-  return `<div class="pad${p.full?' full':''}" data-pad="${esc(key)}"><div class="pad-bar" role="toolbar" aria-label="Drawing tools">
+  return `<div class="pad${p.full?' full':''}${p.scrollMode?' scrolling':''}" data-pad="${esc(key)}"><div class="pad-bar" role="toolbar" aria-label="Drawing tools">
     <button type="button" class="pad-b" data-pt="pen" aria-pressed="${p.tool==='pen'}" title="Pen">${padIc('pen')}</button>
     <button type="button" class="pad-b" data-pt="line" aria-pressed="${p.tool==='line'}" title="Straight line">${padIc('line')}</button>
     <button type="button" class="pad-b" data-pt="erase" aria-pressed="${p.tool==='erase'}" title="Eraser">${padIc('erase')}</button>
@@ -98,9 +97,10 @@ function padHTML(key){
     <button type="button" class="pad-b" data-pclr title="Clear the page">Clear</button>
     <span style="flex:1"></span>
     ${!(window.claude && window.claude.use) ? `<button type="button" class="pad-b" data-psave title="Save as a picture">Save image</button>` : ''}
+    <button type="button" class="pad-b" data-pscr aria-pressed="${!!p.scrollMode}" title="Scroll mode: one finger moves the page instead of drawing">${padIc('hand')} Scroll</button>
     <button type="button" class="pad-b" data-pf title="${p.full?'Exit full screen':'Full screen'}" aria-label="${p.full?'Exit full screen':'Full screen'}">${padIc(p.full?'shrink':'full')}</button>
-  </div><div class="pad-wrap"><div class="pad-view"><div class="pad-scroll"><canvas aria-label="Drawing area. Draw with your finger, a stylus or a mouse. Scroll the page with two fingers or the bar on the right."></canvas><div class="pad-sp"></div></div><div class="pad-rail" title="Drag to move down the page"><div class="pad-thumb"></div></div></div>
-    <div class="pad-more"><button type="button" class="pad-b" data-pup title="Up the page" aria-label="Up the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><span class="tiny muted" data-pinfo>Two fingers or the side bar to scroll</span><button type="button" class="pad-b" data-pdown title="Down the page" aria-label="Down the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div>`;
+  </div><div class="pad-wrap"><div class="pad-view"><div class="pad-scroll"><canvas aria-label="Drawing area. Draw with your finger, a stylus or a mouse. Move down the page with two fingers, the Scroll button or the bar on the right."></canvas></div><div class="pad-rail" title="Drag to move down the page"><div class="pad-thumb"></div></div></div>
+    <div class="pad-more"><button type="button" class="pad-b" data-pup title="Up the page" aria-label="Up the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><span class="tiny muted" data-pinfo>Two fingers, Scroll or the side bar move the page</span><button type="button" class="pad-b" data-pdown title="Down the page" aria-label="Down the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div>`;
 }
 // Paints the page from y0 to y1 (in pixels; the whole page when left out). The pad on screen paints only the part in view.
 const PAD_BOX = new WeakMap();
@@ -125,9 +125,10 @@ function padStroke(ctx, s, W){
 function bindPad(root, key, onChange){
   const el = root.querySelector(`.pad[data-pad="${CSS.escape(key)}"]`); if (!el) return;
   const p = padGet(key), cv = el.querySelector('canvas'), ctx = cv.getContext('2d');
-  const sc = el.querySelector('.pad-scroll'), sp = el.querySelector('.pad-sp'), rail = el.querySelector('.pad-rail'), thumb = el.querySelector('.pad-thumb');
-  // W: page width in pixels. V: height of the window onto the page. page: page height in pad units. dpr: canvas pixels per CSS pixel.
-  let W = 0, V = 0, page = 0, dpr = 1, cur = null, raf = 0;
+  const sc = el.querySelector('.pad-scroll'), rail = el.querySelector('.pad-rail'), thumb = el.querySelector('.pad-thumb');
+  // The pad scrolls itself (no browser scrolling inside it), so it behaves the same on iPhone, Android and desktop.
+  // W: page width in pixels. V: height of the window onto the page. page: page height in pad units. oy: how far down the page the window is, in pixels.
+  let W = 0, V = 0, page = 0, dpr = 1, oy = 0, cur = null, raf = 0, glide = 0;
   const inTutor = !!el.closest('.tutor');
   // On a phone the window fills nearly the whole screen below the toolbar, so you write on a full page and scroll on down.
   const winH = (w) => { if (p.full) return sc.clientHeight; const ih = window.innerHeight || 700;
@@ -136,80 +137,87 @@ function bindPad(root, key, onChange){
     return Math.round(Math.max(260, Math.min(w * 0.9, ih * 0.7))); };
   // The page always runs at least most of a window past the lowest ink, and is at least three windows long.
   const pageNeed = () => Math.min(PAD_MAXH, Math.max(p.h || 0, padInkBottom(p) + (V / W) * 0.9, (V / W) * 3));
-  const thumbPos = () => { const H = page * W, r = rail.clientHeight; if (!H || !r) return; const th = Math.max(40, r * Math.min(1, V / H)); thumb.style.height = th + 'px'; thumb.style.transform = `translateY(${(r - th) * (H > V ? sc.scrollTop / (H - V) : 0)}px)`; };
-  const draw = () => { raf = 0; if (!W) return; const y = sc.scrollTop; ctx.setTransform(dpr, 0, 0, dpr, 0, -y * dpr); padPaint(ctx, p, W, page * W, y, y + V); if (cur && !cur.erase) { ctx.lineCap = 'round'; ctx.lineJoin = 'round'; padStroke(ctx, cur, W); } thumbPos(); };
-  const later = () => { if (!raf) raf = requestAnimationFrame(draw); };
-  // Sizes the window and the page. Keeps your place on the page (in pad units, so it survives resizing and redraws of the toolbar).
-  const layout = () => { const w = sc.clientWidth; if (!w) return; W = w; if (!p.full) sc.style.height = winH(W) + 'px'; V = sc.clientHeight || winH(W); page = Math.max(pageNeed(), V / W);
-    sp.style.height = Math.max(0, page * W - V) + 'px'; cv.style.height = V + 'px';
-    dpr = Math.min(3, window.devicePixelRatio || 1); const cw = Math.round(W * dpr), ch = Math.round(V * dpr); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch;
-    sc.scrollTop = (p.sy || 0) * W; draw(); };
   // How far scrolling can stretch the page: four windows past your lowest ink, so the bar on the right stays useful.
   const reach = () => Math.min(PAD_MAXH, Math.max(padInkBottom(p), 0) + (V / W) * 4);
-  const regrow = () => { const need = Math.max(pageNeed(), V / W); if (Math.abs(need - page) > 0.001) { page = need; sp.style.height = Math.max(0, page * W - V) + 'px'; } };
+  const maxY = () => Math.max(0, page * W - V);
+  const thumbPos = () => { const H = page * W, r = rail.clientHeight; if (!H || !r) return; const th = Math.max(40, r * Math.min(1, V / H)); thumb.style.height = th + 'px'; thumb.style.transform = `translateY(${(r - th) * (H > V ? oy / (H - V) : 0)}px)`; };
+  const draw = () => { raf = 0; if (!W) return; ctx.setTransform(dpr, 0, 0, dpr, 0, -oy * dpr); padPaint(ctx, p, W, page * W, oy, oy + V); if (cur && !cur.erase) { ctx.lineCap = 'round'; ctx.lineJoin = 'round'; padStroke(ctx, cur, W); } thumbPos(); };
+  const later = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  const regrow = () => { page = Math.max(pageNeed(), V / W); };
+  // Moves the window to y (pixels down the page). Returns how much of the move could not happen (at the top or bottom).
+  const scrollTo = (y) => { if (!W) return 0;
+    if (y + V > page * W - V * 0.6 && page < reach()) { p.h = Math.min(reach(), Math.max(page, (y + V) / W) + (V / W) * 2); regrow(); padPersist(key); } // more page appears as you near the end
+    const ny = Math.max(0, Math.min(maxY(), y)), left = y - ny; if (ny !== oy) { oy = ny; p.sy = oy / W; later(); } return left; };
+  const layout = () => { const w = sc.clientWidth; if (!w) return; W = w; if (!p.full) sc.style.height = winH(W) + 'px'; V = sc.clientHeight || winH(W); regrow();
+    cv.style.height = V + 'px'; dpr = Math.min(3, window.devicePixelRatio || 1); const cw = Math.round(W * dpr), ch = Math.round(V * dpr); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch;
+    oy = Math.max(0, Math.min(maxY(), (p.sy || 0) * W)); draw(); };
   let lastW = 0, lastHt = 0;
   const ro = new ResizeObserver(() => { const w = sc.clientWidth, h = p.full ? sc.clientHeight : window.innerHeight; if (w === lastW && h === lastHt) return; lastW = w; lastHt = h; layout(); });
   ro.observe(sc); if (p.full) ro.observe(el);
-  sc.addEventListener('scroll', () => { if (!W) return; p.sy = sc.scrollTop / W;
-    // Near the end of the page, more page appears underneath, so it never runs out.
-    if (sc.scrollTop + V > page * W - V * 0.6 && page < reach()) { p.h = Math.min(reach(), page + (V / W) * 2); regrow(); padPersist(key); }
-    later(); }, { passive:true });
-  const scrollBy = (dy, smooth) => { sc.scrollBy({ top: dy, behavior: smooth ? 'smooth' : 'auto' }); };
-  // The page outside the pad, so two fingers keep scrolling it once the pad reaches its top or bottom.
+  // The page around the pad, so a scroll that reaches the pad's top or bottom carries on moving the page.
   const outer = () => { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement || document.documentElement; };
-  // The bar on the right: drag it (or tap where you want to go) to move down the page with one finger.
-  rail.addEventListener('pointerdown', e => { e.preventDefault(); rail.setPointerCapture(e.pointerId); rail.classList.add('drag');
-    const r = rail.getBoundingClientRect(), th = thumb.offsetHeight, H = page * W;
-    const top = (cy) => { const f = Math.max(0, Math.min(1, (cy - r.top - th / 2) / Math.max(1, r.height - th))); sc.scrollTop = f * Math.max(0, H - V); };
-    const tb = thumb.getBoundingClientRect(); let grab = (e.clientY >= tb.top && e.clientY <= tb.bottom) ? e.clientY - (tb.top + th / 2) : 0; if (!grab) top(e.clientY);
-    const mv = ev => top(ev.clientY - grab); const up = () => { rail.classList.remove('drag'); rail.removeEventListener('pointermove', mv); rail.removeEventListener('pointerup', up); rail.removeEventListener('pointercancel', up); };
-    rail.addEventListener('pointermove', mv); rail.addEventListener('pointerup', up); rail.addEventListener('pointercancel', up); });
-  el.querySelector('[data-pup]').addEventListener('click', () => scrollBy(-V * 0.8, true));
-  el.querySelector('[data-pdown]').addEventListener('click', () => { if (sc.scrollTop + V >= page * W - 2) { if (page >= PAD_MAXH) { toast('That is as long as the page goes'); return; } p.h = Math.min(PAD_MAXH, page + (V / W) * 2); regrow(); padPersist(key); } scrollBy(V * 0.8, true); });
-  // Touch: one finger draws, two fingers scroll the page. After a stylus has been used, a finger scrolls.
-  const touches = new Map(); let pan = null;
-  cv.style.touchAction = p.penSeen ? 'pan-y' : 'none';
-  const pos = (e) => { const r = cv.getBoundingClientRect(); return [ (e.clientX - r.left) / r.width, (e.clientY - r.top + sc.scrollTop) / r.width ]; };
+  const spill = (d) => { if (!d || p.full) return; const o = outer(); o.scrollTop += d; };
+  const stopGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
+  const animateTo = (y) => { stopGlide(); const from = oy, t0 = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - k, 3); scrollTo(from + (y - from) * e); glide = k < 1 ? requestAnimationFrame(step) : 0; }; glide = requestAnimationFrame(step); };
+  const fling = (v) => { stopGlide(); let last = performance.now(); const step = (t) => { const dt = t - last; last = t; v *= Math.pow(0.95, dt / 16); if (Math.abs(v) < 0.05) { glide = 0; return; } scrollTo(oy + v * dt); glide = requestAnimationFrame(step); }; glide = requestAnimationFrame(step); };
+  // Mouse wheel and trackpad.
+  sc.addEventListener('wheel', e => { if (cur) { e.preventDefault(); return; } const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * V : e.deltaY; const left = scrollTo(oy + d); if (Math.abs(left) < Math.abs(d)) e.preventDefault(); }, { passive:false });
+  // The bar on the right: drag it, or tap where you want to go.
+  let railDrag = null;
+  const railTo = (cy) => { const r = rail.getBoundingClientRect(), th = thumb.offsetHeight; const f = Math.max(0, Math.min(1, (cy - r.top - railDrag.grab - th / 2) / Math.max(1, r.height - th))); scrollTo(f * maxY()); };
+  const railStart = (cy) => { stopGlide(); rail.classList.add('drag'); const tb = thumb.getBoundingClientRect(); railDrag = { grab: (cy >= tb.top && cy <= tb.bottom) ? cy - (tb.top + tb.height / 2) : 0 }; if (!railDrag.grab) railTo(cy); };
+  const railEnd = () => { railDrag = null; rail.classList.remove('drag'); };
+  rail.addEventListener('touchstart', e => { e.preventDefault(); railStart(e.touches[0].clientY); }, { passive:false });
+  rail.addEventListener('touchmove', e => { e.preventDefault(); if (railDrag) railTo(e.touches[0].clientY); }, { passive:false });
+  rail.addEventListener('touchend', railEnd); rail.addEventListener('touchcancel', railEnd);
+  rail.addEventListener('mousedown', e => { e.preventDefault(); railStart(e.clientY); const mv = ev => railDrag && railTo(ev.clientY); const up = () => { railEnd(); removeEventListener('mousemove', mv); removeEventListener('mouseup', up); }; addEventListener('mousemove', mv); addEventListener('mouseup', up); });
+  el.querySelector('[data-pup]').addEventListener('click', () => animateTo(oy - V * 0.8));
+  el.querySelector('[data-pdown]').addEventListener('click', () => { if (oy >= maxY() - 2) { if (page >= PAD_MAXH) { toast('That is as long as the page goes'); return; } p.h = Math.min(PAD_MAXH, page + (V / W) * 2); regrow(); padPersist(key); } animateTo(oy + V * 0.8); });
+  const pos = (cx, cy) => { const r = cv.getBoundingClientRect(); return [ (cx - r.left) / r.width, (cy - r.top + oy) / r.width ]; };
   const widths = { s:0.0028, m:0.0045, l:0.008 };
   const snap = () => { p.undo.push(JSON.stringify(p.strokes)); if (p.undo.length > 60) p.undo.shift(); };
   const eraseAt = ([x, y]) => { const rad = 0.018; const keep = p.strokes.filter(s => { for (let i = 0; i < s.p.length; i += 2) if (Math.hypot(s.p[i]-x, s.p[i+1]-y) < rad + s.w) return false; if (s.l) { const [x1,y1,x2,y2] = s.p; const dx = x2-x1, dy = y2-y1, L = dx*dx+dy*dy || 1; const t = Math.max(0, Math.min(1, ((x-x1)*dx+(y-y1)*dy)/L)); if (Math.hypot(x1+t*dx-x, y1+t*dy-y) < rad + s.w) return false; } return true; }); if (keep.length !== p.strokes.length) { p.strokes = keep; draw(); } };
+  // A stroke: begin, add points, finish. Used by fingers (touch events) and by a stylus or mouse (pointer events).
+  const begin = (pt, pen, pressure) => { stopGlide(); snap(); if (p.tool === 'erase') { cur = { erase:true }; eraseAt(pt); return; }
+    cur = { c:p.color, w:widths[p.size] * (pen && pressure ? 0.6 + pressure * 0.8 : 1), p:[pt[0], pt[1]], l: p.tool === 'line' }; draw(); };
+  const extend = (pts) => { if (!cur) return; if (cur.erase) { pts.forEach(eraseAt); return; } if (cur.l) { const pt = pts[pts.length-1]; cur.p = [cur.p[0], cur.p[1], pt[0], pt[1]]; draw(); return; }
+    for (const pt of pts) { const n = cur.p.length; if (Math.hypot(pt[0]-cur.p[n-2], pt[1]-cur.p[n-1]) > 0.0015) cur.p.push(pt[0], pt[1]); } draw(); };
+  const finish = () => { if (!cur) return; if (!cur.erase) { cur.p = cur.p.map(v => Math.round(v * 10000) / 10000); cur.w = Math.round(cur.w * 100000) / 100000; p.strokes.push(cur); } else if (p.undo.length && p.undo[p.undo.length-1] === JSON.stringify(p.strokes)) p.undo.pop(); cur = null;
+    regrow(); draw(); padPersist(key); onChange && onChange(); };
+  const abandon = () => { if (!cur) return; if (p.undo.length) p.strokes = JSON.parse(p.undo.pop()); cur = null; draw(); };
+  // Fingers. One finger draws (or scrolls, in Scroll mode or once a stylus has been used); two fingers always scroll.
+  let pan = null, penUntil = 0; // some phones also send a stylus as touches: ignore those while the stylus is down
+  const avgY = (ts) => { let y = 0; for (const t of ts) y += t.clientY; return y / ts.length; };
+  const fingers = (e) => [...e.touches].filter(t => t.touchType !== 'stylus');
+  sc.addEventListener('touchstart', e => {
+    if ([...e.changedTouches].some(t => t.touchType === 'stylus') || performance.now() < penUntil) return; // the stylus draws through pointer events
+    const fs = fingers(e); if (!fs.length) return; e.preventDefault(); stopGlide();
+    if (fs.length >= 2 || p.scrollMode || p.penSeen) { abandon(); pan = { y: avgY(fs), n: fs.length, v: 0, t: performance.now() }; return; }
+    pan = null; const t = fs[0]; begin(pos(t.clientX, t.clientY), false, 0);
+  }, { passive:false });
+  sc.addEventListener('touchmove', e => {
+    if (performance.now() < penUntil) { e.preventDefault(); return; }
+    const fs = fingers(e); if (!fs.length) return; e.preventDefault();
+    if (pan) { if (fs.length !== pan.n) { pan.y = avgY(fs); pan.n = fs.length; return; } const y = avgY(fs), dy = y - pan.y, now = performance.now(); pan.y = y;
+      const left = scrollTo(oy - dy); spill(left); pan.v = pan.v * 0.6 + (-dy / Math.max(1, now - pan.t)) * 0.4; pan.t = now; return; }
+    if (fs.length === 1) extend([...e.changedTouches].filter(t => t.touchType !== 'stylus').map(t => pos(t.clientX, t.clientY)));
+  }, { passive:false });
+  const touchEnd = (e) => { if (performance.now() < penUntil) return; const fs = fingers(e);
+    if (pan) { if (!fs.length) { const v = pan.v, fresh = performance.now() - pan.t < 80; pan = null; if (fresh && Math.abs(v) > 0.3) fling(v); } else { pan.y = avgY(fs); pan.n = fs.length; } return; }
+    if (!fs.length) finish(); };
+  sc.addEventListener('touchend', touchEnd); sc.addEventListener('touchcancel', e => { if (pan) { if (!fingers(e).length) pan = null; return; } finish(); });
+  // Stylus and mouse.
   cv.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'pen' && !p.penSeen) { p.penSeen = true; cv.style.touchAction = 'pan-y'; }
-    if (p.penSeen && e.pointerType === 'touch') return; // palm rejection once a stylus has been used
+    if (e.pointerType === 'touch') return; // fingers are handled above
+    if (e.pointerType === 'pen') { p.penSeen = true; penUntil = Infinity; }
     if (e.button > 0) return;
-    if (e.pointerType === 'touch') {
-      touches.set(e.pointerId, e.clientY);
-      if (touches.size >= 2) { // second finger: drop the stroke the first finger started and scroll instead
-        if (cur) { if (p.undo.length) p.strokes = JSON.parse(p.undo.pop()); cur = null; draw(); }
-        pan = { y: [...touches.values()].reduce((a,b)=>a+b,0) / touches.size }; e.preventDefault(); return;
-      }
-    }
-    if (pan) return;
-    e.preventDefault(); cv.setPointerCapture(e.pointerId); snap();
-    const pt = pos(e);
-    if (p.tool === 'erase') { cur = { erase:true }; eraseAt(pt); return; }
-    cur = { c:p.color, w:widths[p.size] * (e.pointerType === 'pen' && e.pressure ? 0.6 + e.pressure * 0.8 : 1), p:[pt[0], pt[1]], l: p.tool === 'line' };
-    draw();
+    if (p.scrollMode && e.pointerType === 'mouse') { e.preventDefault(); stopGlide(); const sy = e.clientY, so = oy; const mv = ev => scrollTo(so - (ev.clientY - sy)); const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); return; }
+    e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch(_){}
+    begin(pos(e.clientX, e.clientY), e.pointerType === 'pen', e.pressure);
   });
-  cv.addEventListener('pointermove', e => {
-    if (touches.has(e.pointerId)) touches.set(e.pointerId, e.clientY);
-    if (pan) { e.preventDefault(); const y = [...touches.values()].reduce((a,b)=>a+b,0) / touches.size, dy = y - pan.y; pan.y = y;
-      const before = sc.scrollTop; sc.scrollTop = before - dy; if (sc.scrollTop === before && !p.full) outer().scrollTop -= dy; return; }
-    if (!cur) return; e.preventDefault();
-    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    if (cur.erase) { evs.forEach(ev => eraseAt(pos(ev))); return; }
-    if (cur.l) { const pt = pos(e); cur.p = [cur.p[0], cur.p[1], pt[0], pt[1]]; draw(); return; }
-    for (const ev of evs) { const pt = pos(ev); const n = cur.p.length; if (Math.hypot(pt[0]-cur.p[n-2], pt[1]-cur.p[n-1]) > 0.0015) cur.p.push(pt[0], pt[1]); }
-    draw();
-  });
-  // Mouse wheel and trackpad scroll the page natively; this keeps the page from jumping while you are mid-stroke.
-  sc.addEventListener('wheel', e => { if (cur) e.preventDefault(); }, { passive:false });
-  const end = (e) => {
-    if (e && touches.has(e.pointerId)) { touches.delete(e.pointerId); if (pan) { if (!touches.size) pan = null; else pan.y = [...touches.values()].reduce((a,b)=>a+b,0) / touches.size; return; } }
-    if (!cur) return; if (!cur.erase) { cur.p = cur.p.map(v => Math.round(v * 10000) / 10000); cur.w = Math.round(cur.w * 100000) / 100000; p.strokes.push(cur); } else if (p.undo.length && p.undo[p.undo.length-1] === JSON.stringify(p.strokes)) p.undo.pop(); cur = null;
-    regrow(); draw(); // writing further down makes more page underneath
-    padPersist(key); onChange && onChange(); };
-  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('lostpointercapture', end);
+  cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch' || !cur) return; e.preventDefault(); const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; extend((evs.length ? evs : [e]).map(ev => pos(ev.clientX, ev.clientY))); });
+  const pend = (e) => { if (e.pointerType === 'touch') return; if (e.pointerType === 'pen') penUntil = performance.now() + 300; finish(); };
+  cv.addEventListener('pointerup', pend); cv.addEventListener('pointercancel', pend); cv.addEventListener('lostpointercapture', pend);
   const rerender = () => { const box = document.createElement('div'); box.innerHTML = padHTML(key); const fresh = box.firstElementChild; ro.disconnect(); el.replaceWith(fresh); bindPad(fresh.parentElement, key, onChange); };
   el.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => { p.tool = b.dataset.pt; rerender(); }));
   el.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { p.color = b.dataset.pc; if (p.tool === 'erase') p.tool = 'pen'; rerender(); }));
@@ -217,6 +225,7 @@ function bindPad(root, key, onChange){
   el.querySelector('[data-ptpl]').addEventListener('change', e => { p.tpl = e.target.value; p.tplSet = true; draw(); padPersist(key); });
   el.querySelector('[data-pu]').addEventListener('click', () => { if (!p.undo.length) return; p.strokes = JSON.parse(p.undo.pop()); regrow(); draw(); padPersist(key); onChange && onChange(); });
   el.querySelector('[data-pclr]').addEventListener('click', () => { if (!p.strokes.length) return; snap(); p.strokes = []; p.h = 0; p.sy = 0; layout(); padPersist(key); onChange && onChange(); toast('Page cleared. Undo brings it back.'); });
+  el.querySelector('[data-pscr]').addEventListener('click', () => { p.scrollMode = !p.scrollMode; rerender(); toast(p.scrollMode ? 'Scroll mode: one finger moves the page. Tap Scroll again to write.' : 'Writing mode'); });
   el.querySelector('[data-pf]').addEventListener('click', () => { p.full = !p.full; document.body.style.overflow = p.full ? 'hidden' : ''; rerender(); });
   const sv = el.querySelector('[data-psave]'); if (sv) sv.addEventListener('click', async () => { const b = await padBlob(key); if (!b) { toast('Draw something first'); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'aaa-lab-drawing.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); });
 }

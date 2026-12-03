@@ -2369,7 +2369,7 @@ async function boot(){
   if (syncIn) await applySyncCode(syncIn);
   render();
   initSync(); initSample();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(r => r.update()).catch(()=>{}); // always check for a newer version, so updates reach the installed app
 }
 boot();
 </script>
