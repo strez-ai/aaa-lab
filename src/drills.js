@@ -16,6 +16,8 @@ function erf(x) { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.
 const Phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
 const fmt = (x, dp) => Number(x.toFixed(dp)).toString();
 const G = 9.8;
+// Slope (inclined plane) questions: the December maths mock's forces questions are mainly on slopes.
+const slope = (f) => (f.slope = true, f);
 
 const GEN = {
   'm-diff': [
@@ -165,8 +167,22 @@ const GEN = {
     () => { const m = R(2, 12), P = R(20, 80), mu = pick([0.1, 0.2, 0.25, 0.3, 0.4]); const Fr = mu * m * G; const ans = (P - Fr) / m;
       if (ans <= 0) return GEN['m-force'][1]();
       return { q: `A box of mass ${m} kg is pulled along rough horizontal ground by a horizontal force of ${P} N. μ = ${mu}. Find the acceleration in m s⁻² to 2 d.p. (g = 9.8).`, ans, dp: 2, sol: `R = ${m}g = ${fmt(m * G, 2)} N. F = μR = ${fmt(Fr, 3)} N. ${P} − ${fmt(Fr, 3)} = ${m}a, a = ${fmt(ans, 3)} m s⁻².` }; },
-    () => { const th = pick([10, 15, 20, 25, 30, 35]); const ans = G * Math.sin(th * Math.PI / 180);
-      return { q: `A particle slides down a smooth slope inclined at ${th}° to the horizontal. Find its acceleration in m s⁻² to 2 d.p. (g = 9.8).`, ans, dp: 2, sol: `Resolving down the slope: mg sin ${th}° = ma, so a = 9.8 sin ${th}° = ${fmt(ans, 3)} m s⁻².` }; },
+    slope(() => { const th = pick([10, 15, 20, 25, 30, 35]); const ans = G * Math.sin(th * Math.PI / 180);
+      return { q: `A particle slides down a smooth slope inclined at ${th}° to the horizontal. Find its acceleration in m s⁻² to 2 d.p. (g = 9.8).`, ans, dp: 2, sol: `Resolving down the slope: mg sin ${th}° = ma, so a = 9.8 sin ${th}° = ${fmt(ans, 3)} m s⁻².` }; }),
+    slope(() => { const m = R(2, 10), th = pick([20, 25, 30, 35, 40]), mu = pick([0.1, 0.15, 0.2, 0.25, 0.3]); const r = th * Math.PI / 180; const ans = G * (Math.sin(r) - mu * Math.cos(r));
+      return { q: `A particle of mass ${m} kg is released from rest on a rough plane inclined at ${th}° to the horizontal. μ = ${mu}. Find its acceleration down the plane in m s⁻² to 2 d.p. (g = 9.8).`, ans, dp: 2, sol: `R = ${m}g cos ${th}° = ${fmt(m * G * Math.cos(r), 3)} N. F = μR = ${fmt(mu * m * G * Math.cos(r), 3)} N up the plane. Down the plane: ${m}g sin ${th}° − F = ${m}a, so a = 9.8(sin ${th}° − ${mu} cos ${th}°) = ${fmt(ans, 3)} m s⁻².` }; }),
+    slope(() => { const th = pick([15, 20, 25, 30, 35, 40]); const ans = Math.tan(th * Math.PI / 180);
+      return { q: `A block rests on a rough plane inclined at ${th}° to the horizontal and is on the point of sliding down. Find the coefficient of friction to 3 d.p.`, ans, dp: 3, sol: `Perpendicular: R = mg cos ${th}°. Parallel (friction up the plane, limiting): μR = mg sin ${th}°. So μ = tan ${th}° = ${fmt(ans, 4)}.` }; }),
+    slope(() => { const m = R(2, 15), th = pick([15, 20, 25, 30]), mu = pick([0.2, 0.25, 0.3, 0.4, 0.5]); const r = th * Math.PI / 180; const ans = m * G * (Math.sin(r) + mu * Math.cos(r));
+      return { q: `A crate of mass ${m} kg is pulled up a rough plane inclined at ${th}° at constant speed by a force acting parallel to the plane. μ = ${mu}. Find the force in N to 1 d.p. (g = 9.8).`, ans, dp: 1, sol: `Constant speed, so equilibrium. R = ${m}g cos ${th}° = ${fmt(m * G * Math.cos(r), 3)} N, F = μR = ${fmt(mu * m * G * Math.cos(r), 3)} N down the plane. P = ${m}g sin ${th}° + F = ${fmt(ans, 3)} N.` }; }),
+    slope(() => { let m, th, mu, r; do { m = R(2, 12); th = pick([30, 35, 40, 45]); mu = pick([0.1, 0.2, 0.25, 0.3]); r = th * Math.PI / 180; } while (mu >= Math.tan(r)); const ans = m * G * (Math.sin(r) - mu * Math.cos(r));
+      return { q: `A particle of mass ${m} kg rests on a rough plane inclined at ${th}°, μ = ${mu}. Find the smallest force acting up the plane, parallel to a line of greatest slope, that stops it sliding down. Give your answer in N to 1 d.p. (g = 9.8).`, ans, dp: 1, sol: `On the point of sliding down, friction acts up the plane and is limiting. R = ${m}g cos ${th}°, so μR = ${fmt(mu * m * G * Math.cos(r), 3)} N. P + μR = ${m}g sin ${th}°, so P = ${fmt(m * G * Math.sin(r), 3)} − ${fmt(mu * m * G * Math.cos(r), 3)} = ${fmt(ans, 3)} N.` }; }),
+    slope(() => { const m = R(2, 10), th = pick([15, 20, 25, 30, 35]); const r = th * Math.PI / 180; const ans = m * G * Math.tan(r);
+      return { q: `A particle of mass ${m} kg is held at rest on a smooth plane inclined at ${th}° by a horizontal force P. Find P in N to 1 d.p. (g = 9.8).`, ans, dp: 1, sol: `Parallel to the plane: P cos ${th}° = ${m}g sin ${th}°, so P = ${m}g tan ${th}° = ${fmt(ans, 3)} N.` }; }),
+    slope(() => { let mA, mB, th, mu, r, a; do { mA = R(2, 8); mB = R(2, 8); th = pick([20, 25, 30]); mu = pick([0.1, 0.2, 0.25, 0.3]); r = th * Math.PI / 180; a = (mB * G - mA * G * Math.sin(r) - mu * mA * G * Math.cos(r)) / (mA + mB); } while (a < 0.3);
+      return { q: `Particle A (${mA} kg) is on a rough plane inclined at ${th}°, μ = ${mu}. A light inextensible string from A runs up the plane over a smooth pulley at the top to particle B (${mB} kg), which hangs freely. The system is released from rest. Find the acceleration in m s⁻² to 2 d.p. (g = 9.8).`, ans: a, dp: 2, sol: `B: ${mB}g − T = ${mB}a. A: T − ${mA}g sin ${th}° − μ(${mA}g cos ${th}°) = ${mA}a. Adding: ${fmt(mB * G, 2)} − ${fmt(mA * G * Math.sin(r), 3)} − ${fmt(mu * mA * G * Math.cos(r), 3)} = ${mA + mB}a, so a = ${fmt(a, 3)} m s⁻².` }; }),
+    slope(() => { const u = R(4, 12), th = pick([15, 20, 25, 30]), mu = pick([0.1, 0.2, 0.25, 0.3]); const r = th * Math.PI / 180; const d = G * (Math.sin(r) + mu * Math.cos(r)); const ans = u * u / (2 * d);
+      return { q: `A particle is projected at ${u} m s⁻¹ up a line of greatest slope of a rough plane inclined at ${th}°, μ = ${mu}. Find how far it travels up the plane before coming to rest, in m to 2 d.p. (g = 9.8).`, ans, dp: 2, sol: `Going up, weight component and friction both act down the plane: deceleration = 9.8(sin ${th}° + ${mu} cos ${th}°) = ${fmt(d, 4)} m s⁻². 0 = ${u}² − 2(${fmt(d, 4)})s, so s = ${fmt(ans, 3)} m.` }; }),
     () => { const m1 = R(2, 8), m2 = m1 + R(1, 6); const a = (m2 - m1) * G / (m1 + m2); const T = m1 * (G + a);
       return { q: `Particles of mass ${m1} kg and ${m2} kg hang either side of a smooth pulley on a light inextensible string. Find the tension in the string in N to 2 d.p. (g = 9.8).`, ans: T, dp: 2, sol: `a = (${m2} − ${m1})g/(${m1 + m2}) = ${fmt(a, 4)}. For the ${m1} kg mass: T − ${m1}g = ${m1}a, so T = ${fmt(T, 3)} N.` }; },
   ],

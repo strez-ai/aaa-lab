@@ -184,6 +184,16 @@ Resolving forces :: Split each force into components, e.g. parallel and perpendi
 Equilibrium :: An object in equilibrium has zero resultant force: the components in every direction sum to zero.
 Connected particles :: Write F = ma for each particle separately (the tension appears in each), or for the whole system when they move together. Over a smooth pulley the tension is the same on both sides.
 Forces as vectors :: Resultant force R = F₁ + F₂ + … Then a = R/m (vector form). Magnitude of acceleration = |R|/m.
+Slope: setting up the axes :: Resolve parallel and perpendicular to the plane, not horizontally and vertically. Weight mg splits into mg sin θ down the slope and mg cos θ into the slope. Draw the force diagram first: weight, R, friction, plus any applied force.
+Slope: normal reaction :: With only weight perpendicular to the plane, R = mg cos θ. A horizontal push P adds P sin θ (R = mg cos θ + P sin θ). A rope pulling at angle β above the slope takes away T sin β (R = mg cos θ − T sin β).
+Slope: which way does friction act? :: Opposite to the motion, or to the way it WOULD move. On the point of sliding down: friction acts up the slope. On the point of moving up: friction acts down the slope. It flips when a particle projected up the slope turns round.
+Slope: sliding down a rough plane :: Down the slope: mg sin θ − μmg cos θ = ma, so a = g(sin θ − μ cos θ). The mass cancels.
+Slope: on the point of slipping with no other force :: mg sin θ = μmg cos θ, so μ = tan θ. If μ ≥ tan θ the particle stays at rest; if μ < tan θ it slides.
+Slope: tan α = 3/4 (or 5/12) :: Use a right-angled triangle: tan α = 3/4 gives sin α = 3/5 = 0.6, cos α = 4/5 = 0.8. tan α = 5/12 gives sin α = 5/13, cos α = 12/13. Use the exact values, not a rounded angle.
+Slope: horizontal force holding a particle :: Resolve the horizontal force P: P cos θ up the slope and P sin θ into the slope. On a smooth slope in equilibrium, P cos θ = mg sin θ, so P = mg tan θ.
+Slope: projected up a rough plane :: Going up, friction and mg sin θ both act down the slope: deceleration g(sin θ + μ cos θ). At rest, it slides back only if mg sin θ > μmg cos θ (μ < tan θ). Coming down, friction acts up: a = g(sin θ − μ cos θ).
+Slope: connected particles over a pulley :: Particle A on the slope, B hanging. B: mg − T = ma. A: T − mg sin θ − F = ma (if A moves up). Same a and T for both (light inextensible string, smooth pulley). If B hits the ground the string goes slack and A decelerates.
+Slope: constant speed or at rest :: Both mean equilibrium: resolve to get zero resultant in both directions. If it is moving at constant speed, friction is limiting, so F = μR.
 # m-mom
 Moment of a force :: Moment = force × perpendicular distance from the pivot to the line of action of the force. Units: N m. State clockwise or anticlockwise.
 Equilibrium of a rigid body :: Resultant force is zero and the sum of moments about any point is zero (clockwise moments = anticlockwise moments).
