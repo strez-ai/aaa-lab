@@ -491,7 +491,7 @@ function readCourseForm(m, base){
 const MOCK_TIMETABLE = [
   { s:'econ', d:'2026-12-08', p:'P5&6', room:'Sports Hall', dur:'2 hours', covers:'Paper 3: Microeconomics and macroeconomics (every theme)' },
   { s:'psych', d:'2026-12-09', p:'P5&6', room:'Sports Hall', dur:'2 hours', covers:'Y12 and Y13 content: Issues and debates, Research methods, Approaches and Attachment' },
-  { s:'maths', d:'2026-12-17', p:'P5&6', room:'Sports Hall', dur:'2 hours', covers:'Pure book 2 chapters 2 and 3, Stats chapter 1, chapter 9, Mechanics chapter 5' },
+  { s:'maths', d:'2026-12-17', p:'P5&6', room:'Sports Hall', dur:'2 hours', covers:'Pure book 2 chapters 2 and 3, Stats chapter 1, chapter 9, Mechanics chapter 5 (forces and friction, mainly slopes)' },
 ];
 const MOCK_OLD_TOPICS = ['p-id','p-app','p-att','p-rm','m-diff','m-kin','m-exp','m-proof', ...TOPICS.filter(t=>t.s==='econ').map(t=>t.id)];
 // Maths: functions and graphs, sequences and series, regression and correlation (data, hypothesis tests, exponential models),
@@ -535,7 +535,9 @@ function p3Mock(q){ return q.s === 'econ' && q.paper === 'Paper 3' && /^Extract/
 function econMockOn(){ return mockOn() && mockTopics('econ').length > 0; }
 function mockExamQs(s){ const ts = mockTopics(s); return EXAMQ.filter(q => (!s || q.s === s) && ts.includes(q.t)).sort((a,b) => (a.s==='econ' && b.s==='econ' ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus || (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
 function startMockReview(s){ const ids = mockCards(s); if (!ids.length) { toast('No cards in your mock topics'); return; } STUDY = reviewSession({ title: mockCfg().title + ' review', s: s||null, ids: priorityCards(ids, 40), review:true }, 'mock-review'); window.scrollTo(0,0); render(); }
-function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]))[0]; }
+// The maths mock's forces questions are mainly on slopes, so slope questions come first within that topic.
+const slopeFirst = (a,b) => !!b.slope - !!a.slope;
+function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || slopeFirst(a,b))[0]; }
 const EXAMS = [
   {s:'econ',p:'P1',title:'Markets and business behaviour',d:'2027-05-10',t:'AM'},
   {s:'econ',p:'P2',title:'The national and global economy',d:'2027-05-17',t:'PM'},
@@ -935,7 +937,7 @@ function baseTasks(){
   const mt = subs.includes('maths') ? ranked.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length)[0] : null;
   if (mt) tasks.push({ key:'drill-'+mt.id, s:'maths', icon:'drills', title:`Maths drill: ${mt.name}`, sub:'10 fresh questions with worked solutions', go:()=>startDrill(mt.id, 'drill-'+mt.id) });
   const xsl = (ph >= 2 ? ['psych','econ','maths'] : ['psych','econ']).filter(x=>subs.includes(x)), xs = ms && mockExamQs(ms).length ? ms : xsl.length ? xsl[d % xsl.length] : subs[0];
-  const xq = (mockPool && mockExamQs(xs).length ? mockExamQs(xs) : EXAMQ.filter(q=>q.s===xs && topicOn(TOPIC[q.t]))).slice().sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]))[0];
+  const xq = (mockPool && mockExamQs(xs).length ? mockExamQs(xs) : EXAMQ.filter(q=>q.s===xs && topicOn(TOPIC[q.t]))).slice().sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || (mockPool ? slopeFirst(a,b) : 0))[0];
   if (xq && !xr.length) tasks.push({ key:'exam-'+xq.id, s:xs, icon:'exam', title:`Exam question: ${xq.marks}-marker`, sub:`${SUBJ[xs].short} · ${TOPIC[xq.t].name}`, go:()=>openExam(xq.id, 'exam-'+xq.id) });
   return tasks;
 }
@@ -2182,7 +2184,7 @@ function closeEnough(x, ans, dp){ if (!isFinite(x)) return false; const tol = Ma
 function modeDrill(tid, taskKey){
   const pool = tid==='mock' ? mockTopics('maths').filter(id=>GEN[id] && GEN[id].length) : tid==='mixed' ? TOPICS.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length).sort((a,b)=>weakness(b)-weakness(a)).slice(0, 5).map(t=>t.id) : [tid];
   const st = { i:0, n:10, cur:null, val:'', res:null, right:0 };
-  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const g = pick(GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; padClear('drill'); };
+  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const sl = GEN[t].filter(f=>f.slope); const g = pick(tid==='mock' && sl.length && Math.random() < 0.85 ? sl : GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; padClear('drill'); };
   gen();
   const o = { render(m){
     if (st.i >= st.n) { markDone(taskKey); m.innerHTML = summaryCard('Drill complete', `${st.right}/${st.n}`, 'correct', 'maths', true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeDrill(tid, taskKey); render(); }); return; }
