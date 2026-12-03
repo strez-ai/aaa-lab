@@ -100,7 +100,7 @@ function padHTML(key){
     ${!(window.claude && window.claude.use) ? `<button type="button" class="pad-b" data-psave title="Save as a picture">Save image</button>` : ''}
     <button type="button" class="pad-b" data-pf title="${p.full?'Exit full screen':'Full screen'}" aria-label="${p.full?'Exit full screen':'Full screen'}">${padIc(p.full?'shrink':'full')}</button>
   </div><div class="pad-wrap"><div class="pad-view"><div class="pad-scroll"><canvas aria-label="Drawing area. Draw with your finger, a stylus or a mouse. Scroll the page with two fingers or the bar on the right."></canvas><div class="pad-sp"></div></div><div class="pad-rail" title="Drag to move down the page"><div class="pad-thumb"></div></div></div>
-    <div class="pad-more"><button type="button" class="pad-b" data-pup title="Up the page" aria-label="Up the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><span class="tiny muted" data-pinfo>Scroll with two fingers or the bar on the right</span><button type="button" class="pad-b" data-pdown title="Down the page" aria-label="Down the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div>`;
+    <div class="pad-more"><button type="button" class="pad-b" data-pup title="Up the page" aria-label="Up the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><span class="tiny muted" data-pinfo>Two fingers or the side bar to scroll</span><button type="button" class="pad-b" data-pdown title="Down the page" aria-label="Down the page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div>`;
 }
 // Paints the page from y0 to y1 (in pixels; the whole page when left out). The pad on screen paints only the part in view.
 const PAD_BOX = new WeakMap();
@@ -129,7 +129,11 @@ function bindPad(root, key, onChange){
   // W: page width in pixels. V: height of the window onto the page. page: page height in pad units. dpr: canvas pixels per CSS pixel.
   let W = 0, V = 0, page = 0, dpr = 1, cur = null, raf = 0;
   const inTutor = !!el.closest('.tutor');
-  const winH = (w) => { if (p.full) return sc.clientHeight; const ih = window.innerHeight || 700; return Math.round(Math.max(220, Math.min(w * padDefH(), ih * (inTutor ? 0.42 : 0.62)))); };
+  // On a phone the window fills nearly the whole screen below the toolbar, so you write on a full page and scroll on down.
+  const winH = (w) => { if (p.full) return sc.clientHeight; const ih = window.innerHeight || 700;
+    if (inTutor) return Math.round(Math.max(200, ih * 0.42));
+    if ((window.innerWidth || 800) < 700) return Math.round(Math.max(260, ih - 190));
+    return Math.round(Math.max(260, Math.min(w * 0.9, ih * 0.7))); };
   // The page always runs at least most of a window past the lowest ink, and is at least three windows long.
   const pageNeed = () => Math.min(PAD_MAXH, Math.max(p.h || 0, padInkBottom(p) + (V / W) * 0.9, (V / W) * 3));
   const thumbPos = () => { const H = page * W, r = rail.clientHeight; if (!H || !r) return; const th = Math.max(40, r * Math.min(1, V / H)); thumb.style.height = th + 'px'; thumb.style.transform = `translateY(${(r - th) * (H > V ? sc.scrollTop / (H - V) : 0)}px)`; };
