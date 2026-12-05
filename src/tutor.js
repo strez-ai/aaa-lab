@@ -28,6 +28,7 @@ select.pad-b{width:auto;min-height:40px}
 .qimg-wrap{position:relative}.qimg-wrap .qimg-full{display:block}.qimg-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:10px}
 .hlw.on{background:rgba(255,222,40,.6);box-shadow:0 0 0 1px rgba(255,222,40,.6);border-radius:2px;color:inherit}
 .hlx{display:block}
+.qtab-wrap{overflow-x:auto;margin:6px 0}.qtab{border-collapse:collapse;white-space:normal;font-variant-numeric:tabular-nums;background:var(--surface,#fff)}.qtab th,.qtab td{border:1px solid var(--line);padding:5px 10px;text-align:left;vertical-align:top}.qtab th{font-weight:600;background:var(--surface-2,#f3f4f8)}
 body.hl-on .hlx{cursor:text;user-select:none;-webkit-user-select:none;touch-action:pan-y;outline:2px dashed rgba(230,190,0,.55);outline-offset:4px;border-radius:4px}
 body.hl-on .qimg-ink{pointer-events:auto;touch-action:none;cursor:crosshair}
 .hl-tog[aria-pressed=true]{background:#ffe45c;border-color:#e6c200;color:#1a1a1a}.hl-clr{display:none}body.hl-on .hl-clr{display:inline-flex}
@@ -312,6 +313,11 @@ function hlSet(k, d){ try { const all = hlStore(); if (d && (d.length)) all[k] =
 // Question or extract text as highlightable words. Whitespace is kept, so pre-line text looks the same.
 function hlText(k, text){ const on = new Set(hlGet(k) || []); let i = 0; return `<span class="hlx" data-hlx="${esc(k)}">${String(text).split(/(\s+)/).map(p => !p ? '' : /^\s+$/.test(p) ? esc(p) : `<span class="hlw${on.has(i) ? ' on' : ''}" data-w="${i++}">${esc(p)}</span>`).join('')}</span>`; }
 // A screenshot with a highlighter layer on top.
+// The same for an extract that may hold a table (rows of cells separated by " | "): the table is drawn as a real table.
+function hlRich(k, text){ const on = new Set(hlGet(k) || []); let i = 0; const words = t => String(t).split(/(\s+)/).map(p => !p ? '' : /^\s+$/.test(p) ? esc(p) : `<span class="hlw${on.has(i) ? ' on' : ''}" data-w="${i++}">${esc(p)}</span>`).join('');
+  let out = '', tbl = []; const flush = () => { if (!tbl.length) return; out += `<div class="qtab-wrap"><table class="qtab">${tbl.map((r, ri) => `<tr>${r.map(c => ri === 0 ? `<th>${words(c.trim())}</th>` : `<td>${words(c.trim())}</td>`).join('')}</tr>`).join('')}</table></div>`; tbl = []; };
+  for (const L of String(text).split('\n')) { if (/ \| /.test(L)) { tbl.push(L.replace(/^\s*\|\s*|\s*\|\s*$/g, '').split('|')); continue; } flush(); out += words(L) + '\n'; }
+  flush(); return `<div class="hlx" data-hlx="${esc(k)}">${out.replace(/\n$/, '')}</div>`; }
 function hlImg(k, src, alt){ return `<div class="qimg-wrap"><img class="qimg-full" src="${src}" alt="${esc(alt || 'Question picture')}"><canvas class="qimg-ink" data-hli="${esc(k)}"></canvas></div>`; }
 // The Highlight switch (one mode for the whole page) and a Clear for the given keys.
 function hlBtn(keys){ return `<span class="row" style="gap:6px;flex-wrap:nowrap"><button type="button" class="btn ghost sm hl-tog" aria-pressed="${HL.on}" title="Highlight: tap or drag across words, or swipe over a screenshot">${ic('write','style="width:15px;height:15px"')} Highlight</button><button type="button" class="btn ghost sm hl-clr" data-hlclr="${esc(keys.join('|'))}">Clear</button></span>`; }
@@ -323,7 +329,7 @@ function hlPaintOne(cv){ const im = cv.previousElementSibling; if (!im || !im.co
   for (const pts of strokes) { if (!pts.length) continue; g.beginPath(); g.moveTo(pts[0][0] * cv.width, pts[0][1] * cv.height); if (pts.length === 1) g.lineTo(pts[0][0] * cv.width + 0.5, pts[0][1] * cv.height); for (const [x, y] of pts.slice(1)) g.lineTo(x * cv.width, y * cv.height); g.stroke(); } }
 function hlPaint(root){ (root || document).querySelectorAll('canvas[data-hli]').forEach(hlPaintOne); }
 (function(){
-  const wordAt = (x, y, k) => { const el = document.elementFromPoint(x, y); const w = el && el.closest && el.closest('.hlw'); return w && w.parentElement.dataset.hlx === k ? w : null; };
+  const wordAt = (x, y, k) => { const el = document.elementFromPoint(x, y); const w = el && el.closest && el.closest('.hlw'); return w && w.closest('[data-hlx]').dataset.hlx === k ? w : null; };
   const setWord = (w, v) => w.classList.toggle('on', v);
   const saveWords = (box) => hlSet(box.dataset.hlx, [...box.querySelectorAll('.hlw.on')].map(w => +w.dataset.w));
   const pt = (cv, e) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))].map(v => Math.round(v * 1000) / 1000); };
@@ -337,7 +343,7 @@ function hlPaint(root){ (root || document).querySelectorAll('canvas[data-hli]').
     const cv = e.target.closest && e.target.closest('canvas[data-hli]');
     if (cv) { e.preventDefault(); HL.drag = { cv, pts:[pt(cv, e)] }; try { cv.setPointerCapture(e.pointerId); } catch(err){} hlPaintOne(cv); return; }
     const w = e.target.closest && e.target.closest('.hlw'); if (!w) return;
-    const box = w.parentElement; e.preventDefault(); const v = !w.classList.contains('on'); setWord(w, v); HL.drag = { box, v, k: box.dataset.hlx, i0: +w.dataset.w, was: [...box.querySelectorAll('.hlw')].map(x => x.classList.contains('on')) };
+    const box = w.closest('[data-hlx]'); e.preventDefault(); const v = !w.classList.contains('on'); setWord(w, v); HL.drag = { box, v, k: box.dataset.hlx, i0: +w.dataset.w, was: [...box.querySelectorAll('.hlw')].map(x => x.classList.contains('on')) };
   });
   document.addEventListener('pointermove', e => { const d = HL.drag; if (!d) return;
     if (d.cv) { const p = pt(d.cv, e); const l = d.pts[d.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.004) { d.pts.push(p); hlPaintOne(d.cv); } return; }

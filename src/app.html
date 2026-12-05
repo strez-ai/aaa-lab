@@ -2017,7 +2017,7 @@ function ownPrompt(o, answer){
 First, check the question: is it a fair exam-style question for this specification${t ? ' and the topic "' + t.name + '"' : ''}, and are ${o.marks} marks about right? If something is wrong (off-spec content, unclear wording, too many or too few marks), say so briefly and mark as if the question were fixed.
 Then write the mark scheme a real examiner would use for ${o.marks} marks (mark points, and levels for extended answers), and mark the answer against it.
 
-QUESTION (${o.marks} marks):
+${o.ext && o.ext.trim() ? 'EXTRACT / SOURCE:\n' + o.ext.trim() + '\n\n' : ''}QUESTION (${o.marks} marks):
 ${o.imgs && o.imgs.length ? (o.q.trim() ? o.q + '\n(The full question, with any source or data, is in the attached ' + (o.imgs.length > 1 ? 'screenshots' : 'screenshot') + '.)' : '(The question is in the attached ' + (o.imgs.length > 1 ? 'screenshots' : 'screenshot') + '. If they show several questions, mark the one the answer is for.)') : o.q}
 ${o.notes ? '\nTHE STUDENT\'S OWN NOTES ON WHAT A GOOD ANSWER NEEDS (use only if correct):\n' + o.notes + '\n' : ''}${o.s === 'maths' ? '\nFor maths, award method (M) and accuracy (A) marks; an answer with no working can lose method marks.\n' : ''}
 STUDENT ANSWER:
@@ -2030,20 +2030,20 @@ Give 3-8 mark scheme points, 2-4 strengths and 2-4 improvements. Address the stu
 const OWN_HANDOFF = 'First tell me briefly whether my question and its marks suit the specification. Then give the mark scheme you would use, my mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you". Treat this as a real exam board would.';
 function modeOwn(id, s0, files0){
   const old = id && S.own && S.own[id];
-  const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', imgs: [], imgBusy: false, answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null, hk: old ? old.id : rid('q') };
+  const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', ext: old ? (old.ext || '') : '', fig: old ? !!old.fig : false, tx: old ? !!old.tx : false, txBusy: false, imgs: [], imgBusy: false, answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null, hk: old ? old.id : rid('q') };
   const pk = 'own:' + (old ? old.id : 'new'); padClear(pk);
   const ok = () => st.answer.trim().length >= 20 || padHasInk(pk);
   const qReady = () => st.q.trim().length >= 8 || st.imgs.length > 0;
   let mm = null; const rerender = () => { if (mm && STUDY === o && document.body.contains(mm)) o.render(mm); };
   qAssets().then(() => rerender());
   const sig = () => st.imgs.map(u => u.length + ':' + u.slice(-24)).join('|'); st.imgSig = '';
-  if (old && old.img) { st.imgLoad = true; qimgFetch(old).then(u => { st.imgLoad = false; if (u && u.length) st.imgs = u; st.imgSig = sig(); rerender(); }); }
+  if (old && old.img) { st.imgLoad = true; qimgFetch(old).then(u => { st.imgLoad = false; if (u && u.length) st.imgs = u; st.imgSig = sig(); rerender(); if (!st.tx && !st.q.trim()) transcribe(true); }); }
   const saved = () => !!(st.id && S.own && S.own[st.id] && !S.own[st.id].del);
   // Saves the question (and, after answering, this attempt). Pictures are uploaded once, so they reach your other devices.
   const saveOwn = (withTry) => {
     S.own ||= {}; const now = Date.now(); if (!st.id) st.id = st.hk;
     const rec = S.own[st.id] || { id: st.id, at: now, tries: [] };
-    Object.assign(rec, { s: st.s, t: st.t, marks: st.marks, q: st.q.trim(), notes: st.notes.trim() }); // edits to the question are kept
+    Object.assign(rec, { s: st.s, t: st.t, marks: st.marks, q: st.q.trim(), notes: st.notes.trim(), ext: st.ext.trim(), fig: st.fig, tx: st.tx }); // edits to the question are kept
     if (!st.imgLoad && sig() !== st.imgSig) { delete rec.imgu; delete rec.imgr; delete rec.qt; rec.img = st.imgs.length; qimgPut(st.id, st.imgs); st.imgSig = sig(); } // pictures added, removed or changed
     if (st.imgs.length && st.ai && st.ai.question_text) rec.qt = String(st.ai.question_text).slice(0, 1500);
     if (withTry) {
@@ -2056,6 +2056,29 @@ function modeOwn(id, s0, files0){
       .catch(() => toast('Saved, but the screenshot could not sync, so it is only on this device'));
     return rec;
   };
+  // Claude turns the screenshot into a typed question (and any extract), so it reads like a built-in question. The picture stays one tap away.
+  const transcribe = async (auto) => {
+    if (st.txBusy || !st.imgs.length || !SAMPLE || !(await claudeImages())) return;
+    const imgs = st.imgs.map(qimgBlob).filter(Boolean); if (!imgs.length) return;
+    st.txBusy = true; rerender(); const q0 = st.q, e0 = st.ext;
+    const prompt = `These ${imgs.length > 1 ? imgs.length + ' images are screenshots or photos' : 'image is a screenshot or photo'} of an exam question for ${subjLabel(st.s)}. Transcribe it into clean text so it can be shown as a typed question.
+- "extract": any source, extract, case study, data or table that the question refers to, word for word. Keep paragraph breaks. Write a table as rows of cells separated by " | ", one row per line, header first. Leave it empty if there is none.
+- "question": the question itself, word for word, without its question number or its mark total. If there are several parts or several questions, transcribe them all, each on its own line with its label, e.g. (a).
+- "marks": the total marks shown, as an integer, or null if none is shown.
+- "figure": true if the question depends on a graph, diagram, chart or picture that text cannot capture, otherwise false.
+Write maths in plain text with Unicode where it helps (x², √, ≤, π, fractions as a/b). Fix obvious OCR-style errors but never reword. Reply with JSON only: {"extract": "...", "question": "...", "marks": null, "figure": false}`;
+    try {
+      const r = await SAMPLE(prompt, { modelTier:'default', images: imgs }); const mt = asText(r).match(/\{[\s\S]*\}/); if (!mt) throw 0; const j = JSON.parse(mt[0]);
+      if (typeof j.question === 'string' && j.question.trim()) {
+        if (auto && (st.q !== q0 || st.ext !== e0)) { st.txBusy = false; rerender(); return; } // they started typing: leave their words alone
+        st.q = j.question.trim(); st.ext = String(j.extract || '').trim(); st.fig = !!j.figure; st.tx = true;
+        if (Number.isInteger(j.marks) && j.marks > 0 && j.marks <= 40 && (st.phase === 'setup' || !saved())) st.marks = j.marks;
+        if (saved() && st.phase !== 'setup') saveOwn(false);
+        if (!auto) toast('Turned the screenshot into text. Check it, then start answering.');
+      } else if (!auto) toast('Could not read a question in that picture');
+    } catch(e){ if (!auto) toast('Could not turn the screenshot into text just now'); }
+    st.txBusy = false; rerender();
+  };
   const addFiles = async (files) => {
     const pics = [...files].filter(f => f && /^image\//.test(f.type)); if (!pics.length) { toast('That is not a picture'); return; }
     const room = QIMG_MAX - st.imgs.length; if (room <= 0) { toast(`Up to ${QIMG_MAX} pictures per question`); return; }
@@ -2063,13 +2086,14 @@ function modeOwn(id, s0, files0){
     st.imgBusy = true; rerender();
     for (const f of pics.slice(0, room)) { try { st.imgs.push(await qimgFromFile(f)); } catch(e){ toast('Could not read that picture'); } }
     st.imgBusy = false; rerender();
+    if (!st.q.trim()) transcribe(true);
   };
   if (files0 && files0.length) setTimeout(() => addFiles(files0), 0);
   const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && (st.q.trim().length > 20 || st.imgs.length > 0))),
     onPaste(e){ if (st.phase !== 'setup') return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); addFiles(fs); },
     render(m){ mm = m;
     const mins = Math.max(2, Math.round(st.marks * 1.2));
-    if (st.phase !== 'setup') tutorHere({ key:'o:'+(st.id||'new')+':'+st.q.length+':'+st.imgs.length, kind:'question', padKey:pk, qImgs: st.imgs.slice(), title:`Your ${st.marks}-mark question`, text:`A question the student set themselves (${subjLabel(st.s)}, ${st.marks} marks).\nQuestion: ${st.q.trim() || (st.ai && st.ai.question_text) || '(see the screenshot)'}${st.imgs.length ? '\nThe question is in ' + (st.imgs.length > 1 ? st.imgs.length + ' screenshots' : 'a screenshot') + ' attached to the chat; read it, including any source or data.' : ''}\n${st.notes ? 'What a good answer includes: ' + st.notes + '\n' : ''}What they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + st.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
+    if (st.phase !== 'setup') tutorHere({ key:'o:'+(st.id||'new')+':'+st.q.length+':'+st.imgs.length, kind:'question', padKey:pk, qImgs: st.imgs.slice(), title:`Your ${st.marks}-mark question`, text:`A question the student set themselves (${subjLabel(st.s)}, ${st.marks} marks).\n${st.ext.trim() ? 'Extract / source:\n' + st.ext.trim() + '\n' : ''}Question: ${st.q.trim() || (st.ai && st.ai.question_text) || '(see the screenshot)'}${st.imgs.length ? '\nThe question is in ' + (st.imgs.length > 1 ? st.imgs.length + ' screenshots' : 'a screenshot') + ' attached to the chat; read it, including any source or data.' : ''}\n${st.notes ? 'What a good answer includes: ' + st.notes + '\n' : ''}What they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + st.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = '';
     if (st.phase === 'setup') {
       const ts = TOPICS.filter(t => t.s === st.s && topicOn(t));
@@ -2081,13 +2105,18 @@ function modeOwn(id, s0, files0){
           ${st.imgs.length ? `<div class="qimg-grid">${st.imgs.map((u,i)=>`<div class="qimg-th"><img src="${u}" alt="Question picture ${i+1}"><button type="button" class="qimg-x" data-qdel="${i}" aria-label="Remove picture ${i+1}">×</button></div>`).join('')}</div>` : ''}
           ${st.imgs.length < QIMG_MAX ? `<div class="row" style="gap:8px"><label class="btn sm" style="cursor:pointer">${ic('camera')} ${st.imgBusy ? 'Adding…' : st.imgs.length ? 'Add another' : 'Add a screenshot'}<input type="file" id="oImg" accept="image/*" multiple hidden></label>${navigator.clipboard && navigator.clipboard.read ? `<button type="button" class="btn ghost sm" id="oPaste">Paste</button>` : ''}</div>` : ''}
           <p class="tiny muted" style="margin:0">${claudeSees() || !(SAMPLE && SAMPLE.offline) ? 'Claude reads the picture, including any source or data, when it marks your answer.' : 'When Claude opens in a new tab to mark it, attach the same screenshot there.'} ${qimgSyncs() ? 'Press Save for later to answer it on another device: the pictures sync with your progress.' : 'Pictures stay on this device.'}</p></div>
-        <label class="stack" style="gap:4px"><span class="small muted">Question${st.imgs.length ? ' (optional with a screenshot)' : ''}</span><textarea id="oQ" style="min-height:${st.imgs.length ? 70 : 120}px" placeholder="${st.imgs.length ? 'Type anything the screenshot misses, e.g. which part you are answering.' : 'e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.'}">${esc(st.q)}</textarea></label>
+        ${st.txBusy ? `<div class="feedback small">${ic('spark','style="width:15px;height:15px;vertical-align:-2px"')} Claude is turning your screenshot into a typed question…</div>` : st.imgs.length && claudeSees() ? `<div class="row"><button type="button" class="btn ghost sm" id="oTx">${ic('spark')} ${st.tx ? 'Read the screenshot again' : 'Turn the screenshot into text'}</button></div>` : ''}
+        <label class="stack" style="gap:4px"><span class="small muted">${st.tx ? 'Extract or source (from your screenshot; edit if anything is wrong)' : 'Extract or source (optional)'}</span><textarea id="oE" style="min-height:${st.ext.trim() ? 140 : 60}px" placeholder="Any passage, data or table the question refers to.">${esc(st.ext)}</textarea></label>
+        <label class="stack" style="gap:4px"><span class="small muted">${st.tx ? 'Question (from your screenshot)' : 'Question' + (st.imgs.length ? ' (optional with a screenshot)' : '')}</span><textarea id="oQ" style="min-height:${st.imgs.length ? 70 : 120}px" placeholder="${st.imgs.length ? 'Type anything the screenshot misses, e.g. which part you are answering.' : 'e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.'}">${esc(st.q)}</textarea></label>
         <label class="stack" style="gap:4px"><span class="small muted">What should a good answer include? (optional)</span><textarea id="oN" style="min-height:70px" placeholder="Leave blank and Claude writes the mark scheme.">${esc(st.notes)}</textarea></label>
         <div class="row"><button class="btn primary" id="oGo" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Start answering</button><button class="btn" id="oLater" ${!qReady() || st.imgBusy ? 'disabled' : ''}>${saved() ? 'Save changes' : 'Save for later'}</button>${saved() ? '<button class="btn ghost" id="oDel" style="color:var(--bad)">Delete question</button>' : ''}</div></section>`;
     } else {
       inner = `<div class="qbox stack"><section class="card pad-lg stack s-${st.s}"><div class="row between"><span class="pill subj">${esc(SUBJ[st.s].short)} · Your question${st.t && TOPIC[st.t] ? ' · ' + esc(TOPIC[st.t].name) : ''}</span><span class="mono small"><b>${st.marks}</b> marks</span></div>
-        <div class="row" style="justify-content:flex-end">${hlBtn(['o:'+st.hk, ...st.imgs.map((u,i)=>'oi:'+st.hk+':'+i)])}</div>
-        ${st.q.trim() ? `<div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${hlText('o:'+st.hk, st.q)}</div>` : ''}${st.imgs.map((u,i)=>hlImg('oi:'+st.hk+':'+i, u, 'Question picture ' + (i+1))).join('')}${!st.imgs.length && old && old.img ? `<div class="small muted">${st.imgLoad ? 'Loading the screenshot…' : esc((st.q.trim() ? '' : (old.qt ? old.qt + ' ' : '')) + '(The screenshot did not reach this device. Open the question on the device you added it on, or make sure both are signed in to the same account.)')}</div>` : ''}${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
+        <div class="row" style="justify-content:flex-end">${hlBtn(['oe:'+st.hk, 'o:'+st.hk, ...st.imgs.map((u,i)=>'oi:'+st.hk+':'+i)])}</div>
+        ${st.ext.trim() ? `<div class="feedback small" style="white-space:pre-line;line-height:1.55">${hlRich('oe:'+st.hk, st.ext.trim())}</div>` : ''}
+        ${st.q.trim() ? `<div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${hlText('o:'+st.hk, st.q)}</div>` : ''}
+        ${st.txBusy ? `<div class="small muted">${ic('spark','style="width:15px;height:15px;vertical-align:-2px"')} Claude is turning your screenshot into a typed question…</div>` : ''}
+        ${!st.imgs.length ? '' : st.q.trim() ? `<details class="qimg-orig" ${st.fig ? 'open' : ''}><summary class="small muted" style="cursor:pointer">${st.fig ? 'The original screenshot (it has a graph or diagram)' : 'View the original screenshot'}</summary><div class="stack" style="gap:8px;margin-top:8px">${st.imgs.map((u,i)=>hlImg('oi:'+st.hk+':'+i, u, 'Question picture ' + (i+1))).join('')}</div></details>` : st.imgs.map((u,i)=>hlImg('oi:'+st.hk+':'+i, u, 'Question picture ' + (i+1))).join('')}${!st.imgs.length && old && old.img ? `<div class="small muted">${st.imgLoad ? 'Loading the screenshot…' : esc((st.q.trim() ? '' : (old.qt ? old.qt + ' ' : '')) + '(The screenshot did not reach this device. Open the question on the device you added it on, or make sure both are signed in to the same account.)')}</div>` : ''}${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
       if (st.phase === 'write') {
         inner += `<textarea id="ans" style="min-height:${st.marks>=12?320:180}px" placeholder="${st.s==='maths'?'Write your working and answer. Show every step.':'Write your answer here.'}">${esc(st.answer)}</textarea>
           ${padBoxHTML(pk, st.s==='maths' ? 'Write your working by hand' : st.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', st.s==='maths' ? 'grid' : st.s==='econ' ? 'axes' : '')}
@@ -2114,6 +2143,9 @@ function modeOwn(id, s0, files0){
     on(m,'[data-qdel]','click',e=>{ st.imgs.splice(+e.currentTarget.dataset.qdel, 1); o.render(m); });
     on(m,'#oPaste','click',async ()=>{ try { const items = await navigator.clipboard.read(); const fs = []; for (const it of items) { const t = it.types.find(x => /^image\//.test(x)); if (t) { const b = await it.getType(t); fs.push(new File([b], 'pasted', { type: t })); } } if (fs.length) addFiles(fs); else toast('No picture copied. Take a screenshot, copy it, then tap Paste.'); } catch(e){ toast('Could not paste. Use Add a screenshot instead.'); } });
     on(m,'#oN','input',e=>{ st.notes = e.target.value; });
+    on(m,'#oE','input',e=>{ st.ext = e.target.value; });
+    on(m,'#oTx','click',()=>transcribe(false));
+    m.querySelectorAll('details.qimg-orig').forEach(d => d.addEventListener('toggle', () => hlPaint(d)));
     on(m,'#oDel','click',e=>{ const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (document.body.contains(b)) { delete b.dataset.sure; b.textContent = st.phase === 'setup' ? 'Delete question' : 'Delete'; } }, 4000); return; }
       const rec = S.own[st.id]; if (rec) { rec.del = true; rec.upd = Date.now(); save(); } qimgPut(st.id, []); ['o:' + st.hk, ...st.imgs.map((u,i) => 'oi:' + st.hk + ':' + i)].forEach(k => hlSet(k, null));
       st.saved = true; toast('Question deleted'); endStudy(); });
