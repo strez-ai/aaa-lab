@@ -24,6 +24,8 @@ select.pad-b{width:auto;min-height:40px}
 .pad.full .pad-view{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto}
 .pad-box>summary{cursor:pointer;font-weight:600;font-size:.92rem;padding:8px 0;list-style-position:inside}
 .pad-img{width:100%;max-width:640px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.qimg-grid{display:flex;flex-wrap:wrap;gap:8px}.qimg-th{position:relative;width:96px;height:96px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}.qimg-th img{width:100%;height:100%;object-fit:cover;display:block}.qimg-x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:17px;line-height:26px;padding:0;cursor:pointer}
+.qimg-full{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;display:block}
 .tutor-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-ink);font:700 .92rem var(--f-body);box-shadow:0 6px 20px rgba(20,24,60,.25);cursor:pointer}
 .tutor-fab svg{width:18px;height:18px}
 @media (min-width:821px){.tutor-fab{bottom:24px}}
@@ -246,13 +248,29 @@ const asText = (r) => typeof r === 'string' ? r : (r && r.text) || '';
 // Marks with Claude and includes the student's drawing when there is one.
 async function markWithDrawing(prompt, padKey, opts = {}){
   const blob = padKey ? await padBlob(padKey) : null;
-  if (!blob) return SAMPLE.json(prompt, opts);
-  const note = '\n\nThe student also drew part of the answer by hand (a diagram, graph or working). It is attached as an image: mark it as part of the answer, for example correct, labelled axes and curves, shifts and new equilibria, or method steps.';
-  if (SAMPLE.offline && !getKey()) return SAMPLE.json(prompt, Object.assign({}, opts, { handoffText: (opts.handoffText || 'Give me: the mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you".') + ' I drew part of my answer, so I will attach a picture of it.' }));
-  if (!(await claudeImages())) return SAMPLE.json(prompt.replace(/\nReply with JSON only/, '\n(The student also drew a diagram that you cannot see; do not penalise anything that might be in it, and say so in the summary.)\nReply with JSON only'), opts);
-  const r = await SAMPLE(prompt.replace(/\nReply with JSON only/, note + '\nReply with JSON only'), Object.assign({}, opts, { images:[blob] }));
+  const qi = opts.qImages || []; // photos or screenshots of the question itself, sent before the drawing
+  if (!blob && !qi.length) return SAMPLE.json(prompt, opts);
+  const notes = [];
+  if (qi.length) notes.push(`The question itself is attached as ${qi.length > 1 ? qi.length + ' images (screenshots or photos, in order)' : 'an image (a screenshot or photo)'}${blob ? ', before the drawing' : ''}. Read all of it, including any source, extract, data, table or figure, and mark against that.`);
+  if (blob) notes.push(`The student also drew part of the answer by hand (a diagram, graph or working). It is attached as ${qi.length ? 'the last image' : 'an image'}: mark it as part of the answer, for example correct, labelled axes and curves, shifts and new equilibria, or method steps.`);
+  const note = '\n\n' + notes.join('\n');
+  if (SAMPLE.offline && !getKey()) return SAMPLE.json(prompt, Object.assign({}, opts, { handoffText: (opts.handoffText || 'Give me: the mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you".') + (qi.length ? ` The question is in ${qi.length > 1 ? 'some screenshots' : 'a screenshot'}, which I will attach.` : '') + (blob ? ' I drew part of my answer, so I will attach a picture of it.' : '') }));
+  if (!(await claudeImages())) {
+    if (qi.length) throw { code:'no_images' };
+    return SAMPLE.json(prompt.replace(/\nReply with JSON only/, '\n(The student also drew a diagram that you cannot see; do not penalise anything that might be in it, and say so in the summary.)\nReply with JSON only'), opts);
+  }
+  const r = await SAMPLE(prompt.replace(/\nReply with JSON only/, note + '\nReply with JSON only'), Object.assign({}, opts, { images:[...qi, ...(blob ? [blob] : [])] }));
   const m = asText(r).match(/\{[\s\S]*\}/); if (!m) throw { code:'parse' }; return JSON.parse(m[0]);
 }
+
+// ----- question pictures: screenshots or photos of a question, shrunk on the phone and kept in IndexedDB (not synced) -----
+const QIMG_MAX = 4;
+function qimgDB(){ return new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error('no idb')); const r = indexedDB.open('aaalab-img', 1); r.onupgradeneeded = () => r.result.createObjectStore('q'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function qimgGet(id){ try { const db = await qimgDB(); return await new Promise(res => { const t = db.transaction('q').objectStore('q').get(id); t.onsuccess = () => res(t.result || []); t.onerror = () => res([]); }); } catch(e){ return []; } }
+async function qimgPut(id, urls){ try { const db = await qimgDB(); await new Promise((res, rej) => { const tx = db.transaction('q', 'readwrite'); urls && urls.length ? tx.objectStore('q').put(urls, id) : tx.objectStore('q').delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch(e){ return false; } }
+// Any picture file (camera roll, screenshot, paste) becomes a JPEG data URL, at most 2000px on its long side.
+function qimgFromFile(file){ return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); }; im.src = u; }); }
+function qimgBlob(url){ const [h, d] = url.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (h.match(/data:([^;]+)/) || [,'image/jpeg'])[1] }); }
 
 // ----- tutor -----
 // Context: the screen that is open sets TUTOR.here with what Claude should know. Opening the tutor starts a chat about it.
@@ -387,10 +405,11 @@ async function tutorSend(text, withPad){
   const blob = img ? await padBlob(padKey) : null;
   TUTOR.msgs.push({ role:'user', content:text, img, auto:autoPad }); TUTOR.draft = '';
   if (padKey === TUTOR_PAD && img) { padClear(TUTOR_PAD); TUTOR.draw = false; }
+  const qImgs = (TUTOR.ctx && TUTOR.ctx.qImgs) || [];
   const viaLink = SAMPLE.offline && !getKey();
   if (viaLink) {
     const convo = TUTOR.msgs.map(x => (x.role === 'user' ? 'Me: ' : 'You: ') + x.content).join('\n\n');
-    handoff(tutorSystem() + '\n\n' + convo + (img ? '\n\n(I drew my working; I am attaching a picture of it.)' : ''));
+    handoff(tutorSystem() + '\n\n' + convo + (qImgs.length ? '\n\n(The question is in a screenshot; I am attaching it.)' : '') + (img ? '\n\n(I drew my working; I am attaching a picture of it.)' : ''));
     TUTOR.msgs.push({ role:'assistant', content:'Opened Claude in a new tab with this question and everything it needs (also copied, so paste it if the box is empty).' + (img ? ' Press Save image on your drawing and attach it there.' : '') });
     tutorRender(); return;
   }
@@ -398,7 +417,8 @@ async function tutorSend(text, withPad){
   const msgs = TUTOR.msgs.slice(0, -1).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
   msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
   const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
-  if (blob) { if (await claudeImages()) { opts.images = [blob]; msgs[msgs.length-1].content += '\n[Attached: a picture of my handwritten working on the drawing pad for this question, as it is right now. Read it line by line.]'; } else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
+  if (qImgs.length) { if (await claudeImages()) { opts.images = qImgs.map(qimgBlob); msgs[msgs.length-1].content += `\n[Attached first: ${qImgs.length > 1 ? 'the screenshots' : 'a screenshot'} of the question itself.]`; } else msgs[msgs.length-1].content += '\n[The question is in a screenshot that could not be sent.]'; }
+  if (blob) { if (await claudeImages()) { opts.images = [...(opts.images || []), blob]; msgs[msgs.length-1].content += '\n[Attached: a picture of my handwritten working on the drawing pad for this question, as it is right now. Read it line by line.]'; } else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
   if (!SAMPLE.offline && tutorKnows()) opts.tools = tutorTools();
   TUTOR.ctrl = new AbortController(); opts.signal = TUTOR.ctrl.signal;
   try { const r = await SAMPLE(SAMPLE.offline ? msgs : msgs, opts); reply.content = asText(r) || reply.content; }

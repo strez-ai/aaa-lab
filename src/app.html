@@ -592,6 +592,7 @@ const ICON = {
   notes:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
   papers:'<path d="M8 3h9l3 3v13H8z"/><path d="M5 6v15h11"/><path d="M11 9h5M11 13h5"/>',
   shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  camera:'<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
 };
 const ic = (n, attrs='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${attrs}>${ICON[n]}</svg>`;
 const NAV = [['home','Home'],['sets','Sets'],['review','Review'],['exam','Exam Qs'],['papers','Past papers'],['drills','Maths drills'],['progress','Progress']];
@@ -961,6 +962,7 @@ function go(v){ if (location.hash !== '#'+v) location.hash = v; else { VIEW = v;
 const leaveOK = () => !(STUDY && STUDY.guard && STUDY.guard()) || confirm(STUDY.leaveMsg || 'Leave this mock paper? Your answers will be lost.');
 let PREV_HASH = location.hash;
 window.addEventListener('hashchange', () => { const si = takeSyncHash(); if (si) { applySyncCode(si).then(()=>{ VIEW = 'progress'; STUDY = null; render(); }); return; } if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
+document.addEventListener('paste', e => { if (STUDY && STUDY.onPaste) STUDY.onPaste(e); });
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a.nav-a'); if (!a) return; const h = a.getAttribute('href'); if (h === location.hash || (h === '#home' && !location.hash)) { e.preventDefault(); if (!leaveOK()) return; STUDY = null; VIEW = h.slice(1); render(); window.scrollTo(0,0); } });
 function navItems(){ return NAV.filter(n => n[0] !== 'drills' || mySubj().includes('maths')); }
 function navHTML(){ return navItems().map(([k,l]) => `<a class="nav-a" href="#${k}" ${VIEW===k||(VIEW==='topic'&&k==='sets')?'aria-current="page"':''}>${ic(k)}<span>${l}</span></a>`).join(''); }
@@ -1992,11 +1994,12 @@ function ownBest(o){ const t = (o.tries || []).filter(x => typeof x.score === 'n
 function subjLabel(s){ return isCustom(s) ? courseLabel(courseOf(s)) : `A-level ${SUBJ[s].name} (${SUBJ[s].board})`; }
 function ownCardHTML(s){
   const list = ownList(s);
-  return `<section class="card stack s-${s}" style="gap:10px"><div><h3>Your own question</h3><p class="small muted">Write any question, from your teacher, a textbook or your own head. Answer it, then Claude checks the question, writes a mark scheme and marks your answer with feedback.</p></div>
+  return `<section class="card stack s-${s}" style="gap:10px"><div><h3>Your own question</h3><p class="small muted">Type any question, or add a screenshot or photo of it, from your teacher, a textbook or a past paper. Answer it, then Claude checks the question, writes a mark scheme and marks your answer with feedback.</p></div>
     <button class="btn primary sm" id="ownNew" style="align-self:flex-start">${ic('spark')} Write a question</button>
-    ${list.length ? `<div class="stack" style="gap:8px">${list.slice(0, 8).map(o => { const b = ownBest(o); const n = (o.tries||[]).length; return `<button class="topic-row s-${o.s}" data-own="${o.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${o.t && TOPIC[o.t] ? esc(TOPIC[o.t].name) + ' · ' : ''}<b>${o.marks} marks</b></div><div class="nm" style="margin-top:3px">${esc(o.q.length > 150 ? o.q.slice(0,150) + '…' : o.q)}</div></div><div style="text-align:right">${b == null ? '<span class="pill neutral">Not marked</span>' : `<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span>`}<div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div></div></button>`; }).join('')}</div>` : ''}
+    ${list.length ? `<div class="stack" style="gap:8px">${list.slice(0, 8).map(o => { const b = ownBest(o); const n = (o.tries||[]).length; return `<button class="topic-row s-${o.s}" data-own="${o.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${o.t && TOPIC[o.t] ? esc(TOPIC[o.t].name) + ' · ' : ''}<b>${o.marks} marks</b>${o.img ? ' · ' + ic('camera','style="width:13px;height:13px;vertical-align:-2px"') + ' Screenshot' : ''}</div><div class="nm" style="margin-top:3px">${esc(ownQText(o).length > 150 ? ownQText(o).slice(0,150) + '…' : ownQText(o))}</div></div><div style="text-align:right">${b == null ? '<span class="pill neutral">Not marked</span>' : `<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span>`}<div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div></div></button>`; }).join('')}</div>` : ''}
   </section>`;
 }
+function ownQText(o){ return (o.q || '').trim() || (o.qt || '').trim() || 'Question in a screenshot'; }
 function bindOwnCard(m, s){
   on(m,'#ownNew','click',()=>{ STUDY = modeOwn(null, s); window.scrollTo(0,0); render(); });
   on(m,'[data-own]','click',e=>{ STUDY = modeOwn(e.currentTarget.dataset.own, s); window.scrollTo(0,0); render(); });
@@ -2009,24 +2012,37 @@ First, check the question: is it a fair exam-style question for this specificati
 Then write the mark scheme a real examiner would use for ${o.marks} marks (mark points, and levels for extended answers), and mark the answer against it.
 
 QUESTION (${o.marks} marks):
-${o.q}
+${o.imgs && o.imgs.length ? (o.q.trim() ? o.q + '\n(The full question, with any source or data, is in the attached ' + (o.imgs.length > 1 ? 'screenshots' : 'screenshot') + '.)' : '(The question is in the attached ' + (o.imgs.length > 1 ? 'screenshots' : 'screenshot') + '. If they show several questions, mark the one the answer is for.)') : o.q}
 ${o.notes ? '\nTHE STUDENT\'S OWN NOTES ON WHAT A GOOD ANSWER NEEDS (use only if correct):\n' + o.notes + '\n' : ''}${o.s === 'maths' ? '\nFor maths, award method (M) and accuracy (A) marks; an answer with no working can lose method marks.\n' : ''}
 STUDENT ANSWER:
 """${answer.slice(0, 6000)}"""
 
 Reply with JSON only, in this shape:
-{"mark": <integer 0-${o.marks}>, "level": "<e.g. Level 3 (9-12) or 'Point-marked'>", "question_check": "<one or two sentences on whether the question and its marks are right for the spec>", "mark_scheme": ["<mark point or level descriptor>", ...], "summary": "<one or two sentences on the overall quality>", "strengths": ["<specific thing that earned credit>", ...], "improvements": ["<specific, actionable change that would gain marks, naming the content to add>", ...]}
+{${o.imgs && o.imgs.length ? '"question_text": "<the question as written in the screenshot, word for word, without any long source text>", ' : ''}"mark": <integer 0-${o.marks}>, "level": "<e.g. Level 3 (9-12) or 'Point-marked'>", "question_check": "<one or two sentences on whether the question and its marks are right for the spec>", "mark_scheme": ["<mark point or level descriptor>", ...], "summary": "<one or two sentences on the overall quality>", "strengths": ["<specific thing that earned credit>", ...], "improvements": ["<specific, actionable change that would gain marks, naming the content to add>", ...]}
 Give 3-8 mark scheme points, 2-4 strengths and 2-4 improvements. Address the student as "you". No markdown.`;
 }
 const OWN_HANDOFF = 'First tell me briefly whether my question and its marks suit the specification. Then give the mark scheme you would use, my mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you". Treat this as a real exam board would.';
 function modeOwn(id, s0){
   const old = id && S.own && S.own[id];
-  const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null };
+  const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', imgs: [], imgBusy: false, answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null };
   const pk = 'own:' + (old ? old.id : 'new'); padClear(pk);
   const ok = () => st.answer.trim().length >= 20 || padHasInk(pk);
-  const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && st.q.trim().length > 20)), render(m){
+  const qReady = () => st.q.trim().length >= 8 || st.imgs.length > 0;
+  let mm = null; const rerender = () => { if (mm && STUDY === o && document.body.contains(mm)) o.render(mm); };
+  if (old && old.img) qimgGet(old.id).then(u => { if (u && u.length) { st.imgs = u; rerender(); } });
+  const addFiles = async (files) => {
+    const pics = [...files].filter(f => f && /^image\//.test(f.type)); if (!pics.length) { toast('That is not a picture'); return; }
+    const room = QIMG_MAX - st.imgs.length; if (room <= 0) { toast(`Up to ${QIMG_MAX} pictures per question`); return; }
+    if (pics.length > room) toast(`Added the first ${room}: up to ${QIMG_MAX} pictures per question`);
+    st.imgBusy = true; rerender();
+    for (const f of pics.slice(0, room)) { try { st.imgs.push(await qimgFromFile(f)); } catch(e){ toast('Could not read that picture'); } }
+    st.imgBusy = false; rerender();
+  };
+  const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && (st.q.trim().length > 20 || st.imgs.length > 0))),
+    onPaste(e){ if (st.phase !== 'setup') return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); addFiles(fs); },
+    render(m){ mm = m;
     const mins = Math.max(2, Math.round(st.marks * 1.2));
-    if (st.phase !== 'setup') tutorHere({ key:'o:'+(st.id||'new')+':'+st.q.length, kind:'question', padKey:pk, title:`Your ${st.marks}-mark question`, text:`A question the student wrote themselves (${subjLabel(st.s)}, ${st.marks} marks).\nQuestion: ${st.q}\n${st.notes ? 'What a good answer includes: ' + st.notes + '\n' : ''}What they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + st.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
+    if (st.phase !== 'setup') tutorHere({ key:'o:'+(st.id||'new')+':'+st.q.length+':'+st.imgs.length, kind:'question', padKey:pk, qImgs: st.imgs.slice(), title:`Your ${st.marks}-mark question`, text:`A question the student set themselves (${subjLabel(st.s)}, ${st.marks} marks).\nQuestion: ${st.q.trim() || (st.ai && st.ai.question_text) || '(see the screenshot)'}${st.imgs.length ? '\nThe question is in ' + (st.imgs.length > 1 ? st.imgs.length + ' screenshots' : 'a screenshot') + ' attached to the chat; read it, including any source or data.' : ''}\n${st.notes ? 'What a good answer includes: ' + st.notes + '\n' : ''}What they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + st.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = '';
     if (st.phase === 'setup') {
       const ts = TOPICS.filter(t => t.s === st.s && topicOn(t));
@@ -2034,12 +2050,16 @@ function modeOwn(id, s0){
         <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Subject</span><select id="oS">${mySubj().map(k=>`<option value="${k}" ${k===st.s?'selected':''}>${esc(SUBJ[k].name)}</option>`).join('')}</select></label>
         <label class="stack" style="gap:4px"><span class="small muted">Marks</span><input type="number" id="oM" min="1" max="40" value="${st.marks}"></label></div>
         ${ts.length ? `<label class="stack" style="gap:4px"><span class="small muted">Topic (optional)</span><select id="oT"><option value="">Any topic</option>${ts.map(t=>`<option value="${t.id}" ${t.id===st.t?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
-        <label class="stack" style="gap:4px"><span class="small muted">Question</span><textarea id="oQ" style="min-height:120px" placeholder="e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.">${esc(st.q)}</textarea></label>
+        <label class="stack" style="gap:4px"><span class="small muted">Question${st.imgs.length ? ' (optional with a screenshot)' : ''}</span><textarea id="oQ" style="min-height:${st.imgs.length ? 70 : 120}px" placeholder="${st.imgs.length ? 'Type anything the screenshot misses, e.g. which part you are answering.' : 'e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.'}">${esc(st.q)}</textarea></label>
+        <div class="stack" style="gap:8px"><span class="small muted">Screenshot or photo of the question (optional)</span>
+          ${st.imgs.length ? `<div class="qimg-grid">${st.imgs.map((u,i)=>`<div class="qimg-th"><img src="${u}" alt="Question picture ${i+1}"><button type="button" class="qimg-x" data-qdel="${i}" aria-label="Remove picture ${i+1}">×</button></div>`).join('')}</div>` : ''}
+          ${st.imgs.length < QIMG_MAX ? `<div class="row" style="gap:8px"><label class="btn sm" style="cursor:pointer">${ic('camera')} ${st.imgBusy ? 'Adding…' : st.imgs.length ? 'Add another' : 'Add a screenshot'}<input type="file" id="oImg" accept="image/*" multiple hidden></label>${navigator.clipboard && navigator.clipboard.read ? `<button type="button" class="btn ghost sm" id="oPaste">Paste</button>` : ''}</div>` : ''}
+          <p class="tiny muted" style="margin:0">${claudeSees() || !(SAMPLE && SAMPLE.offline) ? 'Claude reads the picture, including any source or data, when it marks your answer.' : 'When Claude opens in a new tab to mark it, attach the same screenshot there.'} Pictures stay on this device.</p></div>
         <label class="stack" style="gap:4px"><span class="small muted">What should a good answer include? (optional)</span><textarea id="oN" style="min-height:70px" placeholder="Leave blank and Claude writes the mark scheme.">${esc(st.notes)}</textarea></label>
-        <div class="row"><button class="btn primary" id="oGo" ${st.q.trim().length < 8 ? 'disabled' : ''}>Start answering</button></div></section>`;
+        <div class="row"><button class="btn primary" id="oGo" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Start answering</button></div></section>`;
     } else {
       inner = `<div class="qbox stack"><section class="card pad-lg stack s-${st.s}"><div class="row between"><span class="pill subj">${esc(SUBJ[st.s].short)} · Your question${st.t && TOPIC[st.t] ? ' · ' + esc(TOPIC[st.t].name) : ''}</span><span class="mono small"><b>${st.marks}</b> marks</span></div>
-        <div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${esc(st.q)}</div>${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
+        ${st.q.trim() ? `<div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${esc(st.q)}</div>` : ''}${st.imgs.map((u,i)=>`<img class="qimg-full" src="${u}" alt="Question picture ${i+1}">`).join('')}${!st.q.trim() && !st.imgs.length && old && old.img ? `<div class="small muted">${esc(old.qt || 'The screenshot for this question is on the device you added it on.')}</div>` : ''}${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
       if (st.phase === 'write') {
         inner += `<textarea id="ans" style="min-height:${st.marks>=12?320:180}px" placeholder="${st.s==='maths'?'Write your working and answer. Show every step.':'Write your answer here.'}">${esc(st.answer)}</textarea>
           ${padBoxHTML(pk, st.s==='maths' ? 'Write your working by hand' : st.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', st.s==='maths' ? 'grid' : st.s==='econ' ? 'axes' : '')}
@@ -2061,7 +2081,10 @@ function modeOwn(id, s0){
     on(m,'#oS','change',e=>{ st.s = e.target.value; st.t = ''; o.render(m); });
     on(m,'#oT','change',e=>{ st.t = e.target.value; });
     on(m,'#oM','input',e=>{ st.marks = Math.max(1, Math.min(40, Math.round(+e.target.value || 1))); });
-    on(m,'#oQ','input',e=>{ st.q = e.target.value; const b = m.querySelector('#oGo'); if (b) b.disabled = st.q.trim().length < 8; });
+    on(m,'#oQ','input',e=>{ st.q = e.target.value; const b = m.querySelector('#oGo'); if (b) b.disabled = !qReady() || st.imgBusy; });
+    on(m,'#oImg','change',e=>{ const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); });
+    on(m,'[data-qdel]','click',e=>{ st.imgs.splice(+e.currentTarget.dataset.qdel, 1); o.render(m); });
+    on(m,'#oPaste','click',async ()=>{ try { const items = await navigator.clipboard.read(); const fs = []; for (const it of items) { const t = it.types.find(x => /^image\//.test(x)); if (t) { const b = await it.getType(t); fs.push(new File([b], 'pasted', { type: t })); } } if (fs.length) addFiles(fs); else toast('No picture copied. Take a screenshot, copy it, then tap Paste.'); } catch(e){ toast('Could not paste. Use Add a screenshot instead.'); } });
     on(m,'#oN','input',e=>{ st.notes = e.target.value; });
     on(m,'#oGo','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); st.phase = 'write'; st.start = Date.now(); o.render(m); window.scrollTo(0,0); });
     on(m,'#oEdit','click',()=>{ st.phase = 'setup'; o.render(m); });
@@ -2073,12 +2096,13 @@ function modeOwn(id, s0){
     on(m,'#edit','click',()=>{ st.phase = 'write'; st.saved = false; o.render(m); });
     on(m,'#score','input',e=>{ st.score = e.target.value === '' ? null : Math.max(0, Math.min(st.marks, Math.round(+e.target.value || 0))); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
-      try { st.ai = await markWithDrawing(ownPrompt(st, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default', handoffText: OWN_HANDOFF }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
-      catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : 'Marking failed just now. Try again in a moment.' }; }
+      try { st.ai = await markWithDrawing(ownPrompt(st, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default', handoffText: OWN_HANDOFF, qImages: st.imgs.map(qimgBlob) }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
+      catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : err && err.code==='no_images' ? 'Claude cannot see pictures here, so it cannot read your screenshot. Type the question in (Edit question) and mark again.' : 'Marking failed just now. Try again in a moment.' }; }
       st.aiBusy = false; o.render(m); });
     on(m,'#oSave','click',()=>{ if (st.saved) { endStudy(); return; }
       S.own ||= {}; const now = Date.now(); if (!st.id) st.id = rid('q');
       const rec = S.own[st.id] || { id: st.id, s: st.s, t: st.t, marks: st.marks, q: st.q.trim(), notes: st.notes.trim(), at: now, tries: [] };
+      if (st.imgs.length) { rec.img = st.imgs.length; if (st.ai && st.ai.question_text) rec.qt = String(st.ai.question_text).slice(0, 1500); qimgPut(st.id, st.imgs).then(ok => { if (!ok) toast('Saved, but the screenshot could not be kept on this device'); }); }
       const ai = st.ai && !st.ai.error && !st.ai.handoff ? { mark: st.ai.mark, level: st.ai.level, summary: st.ai.summary, strengths: st.ai.strengths, improvements: st.ai.improvements, question_check: st.ai.question_check, mark_scheme: st.ai.mark_scheme } : null;
       rec.tries = [...(rec.tries || []), { at: now, answer: st.answer.slice(0, 6000), score: st.score, max: st.marks, by: ai ? (st.score === ai.mark ? 'claude' : 'claude+self') : 'self', ai }];
       rec.upd = now; S.own[st.id] = rec; today().x++; save(); st.saved = true; toast(st.score == null ? 'Question saved' : `Saved ${st.score}/${st.marks}`); o.render(m); });
