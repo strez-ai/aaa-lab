@@ -25,6 +25,12 @@ select.pad-b{width:auto;min-height:40px}
 .pad-box>summary{cursor:pointer;font-weight:600;font-size:.92rem;padding:8px 0;list-style-position:inside}
 .pad-img{width:100%;max-width:640px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .qimg-grid{display:flex;flex-wrap:wrap;gap:8px}.qimg-th{position:relative;width:96px;height:96px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}.qimg-th img{width:100%;height:100%;object-fit:cover;display:block}.qimg-x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:17px;line-height:26px;padding:0;cursor:pointer}
+.qimg-wrap{position:relative}.qimg-wrap .qimg-full{display:block}.qimg-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:10px}
+.hlw.on{background:rgba(255,222,40,.6);box-shadow:0 0 0 1px rgba(255,222,40,.6);border-radius:2px;color:inherit}
+.hlx{display:block}
+body.hl-on .hlx{cursor:text;user-select:none;-webkit-user-select:none;touch-action:pan-y;outline:2px dashed rgba(230,190,0,.55);outline-offset:4px;border-radius:4px}
+body.hl-on .qimg-ink{pointer-events:auto;touch-action:none;cursor:crosshair}
+.hl-tog[aria-pressed=true]{background:#ffe45c;border-color:#e6c200;color:#1a1a1a}.hl-clr{display:none}body.hl-on .hl-clr{display:inline-flex}
 .qimg-full{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;display:block}
 .tutor-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-ink);font:700 .92rem var(--f-body);box-shadow:0 6px 20px rgba(20,24,60,.25);cursor:pointer}
 .tutor-fab svg{width:18px;height:18px}
@@ -271,6 +277,57 @@ async function qimgPut(id, urls){ try { const db = await qimgDB(); await new Pro
 // Any picture file (camera roll, screenshot, paste) becomes a JPEG data URL, at most 2000px on its long side.
 function qimgFromFile(file){ return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); }; im.src = u; }); }
 function qimgBlob(url){ const [h, d] = url.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (h.match(/data:([^;]+)/) || [,'image/jpeg'])[1] }); }
+
+// ----- highlighter: tap or drag across words in a question or extract, or swipe over a screenshot, like a highlighter pen on paper -----
+// Highlights are kept on this device per question (localStorage), so they are still there when you come back.
+const HL_KEY = 'aaalab.hl';
+const HL = { on:false, drag:null };
+function hlStore(){ try { return JSON.parse(localStorage.getItem(HL_KEY) || '{}'); } catch(e){ return {}; } }
+function hlGet(k){ const v = hlStore()[k]; return v ? v.d : null; }
+function hlSet(k, d){ try { const all = hlStore(); if (d && (d.length)) all[k] = { d, at:Date.now() }; else delete all[k]; const ks = Object.keys(all).sort((a,b)=>all[b].at-all[a].at); ks.slice(400).forEach(x=>delete all[x]); localStorage.setItem(HL_KEY, JSON.stringify(all)); } catch(e){} }
+// Question or extract text as highlightable words. Whitespace is kept, so pre-line text looks the same.
+function hlText(k, text){ const on = new Set(hlGet(k) || []); let i = 0; return `<span class="hlx" data-hlx="${esc(k)}">${String(text).split(/(\s+)/).map(p => !p ? '' : /^\s+$/.test(p) ? esc(p) : `<span class="hlw${on.has(i) ? ' on' : ''}" data-w="${i++}">${esc(p)}</span>`).join('')}</span>`; }
+// A screenshot with a highlighter layer on top.
+function hlImg(k, src, alt){ return `<div class="qimg-wrap"><img class="qimg-full" src="${src}" alt="${esc(alt || 'Question picture')}"><canvas class="qimg-ink" data-hli="${esc(k)}"></canvas></div>`; }
+// The Highlight switch (one mode for the whole page) and a Clear for the given keys.
+function hlBtn(keys){ return `<span class="row" style="gap:6px;flex-wrap:nowrap"><button type="button" class="btn ghost sm hl-tog" aria-pressed="${HL.on}" title="Highlight: tap or drag across words, or swipe over a screenshot">${ic('write','style="width:15px;height:15px"')} Highlight</button><button type="button" class="btn ghost sm hl-clr" data-hlclr="${esc(keys.join('|'))}">Clear</button></span>`; }
+function hlMode(v){ HL.on = v; document.body.classList.toggle('hl-on', v); document.querySelectorAll('.hl-tog').forEach(b => b.setAttribute('aria-pressed', v)); if (v) toast('Highlighter on: tap or drag across words, or swipe over a screenshot'); }
+function hlPaintOne(cv){ const im = cv.previousElementSibling; if (!im || !im.complete || !im.naturalWidth) { if (im) im.addEventListener('load', () => hlPaintOne(cv), { once:true }); return; }
+  const r = im.getBoundingClientRect(); if (!r.width) return; const dpr = window.devicePixelRatio || 1; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,215,0,.42)'; g.lineWidth = Math.max(10 * dpr, cv.width * 0.028);
+  const strokes = (hlGet(cv.dataset.hli) || []).concat(HL.drag && HL.drag.cv === cv ? [HL.drag.pts] : []);
+  for (const pts of strokes) { if (!pts.length) continue; g.beginPath(); g.moveTo(pts[0][0] * cv.width, pts[0][1] * cv.height); if (pts.length === 1) g.lineTo(pts[0][0] * cv.width + 0.5, pts[0][1] * cv.height); for (const [x, y] of pts.slice(1)) g.lineTo(x * cv.width, y * cv.height); g.stroke(); } }
+function hlPaint(root){ (root || document).querySelectorAll('canvas[data-hli]').forEach(hlPaintOne); }
+(function(){
+  const wordAt = (x, y, k) => { const el = document.elementFromPoint(x, y); const w = el && el.closest && el.closest('.hlw'); return w && w.parentElement.dataset.hlx === k ? w : null; };
+  const setWord = (w, v) => w.classList.toggle('on', v);
+  const saveWords = (box) => hlSet(box.dataset.hlx, [...box.querySelectorAll('.hlw.on')].map(w => +w.dataset.w));
+  const pt = (cv, e) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))].map(v => Math.round(v * 1000) / 1000); };
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('.hl-tog, .hl-clr'); if (!t) return;
+    if (t.classList.contains('hl-tog')) { hlMode(!HL.on); return; }
+    t.dataset.hlclr.split('|').forEach(k => { hlSet(k, null); document.querySelectorAll(`[data-hlx="${CSS.escape(k)}"] .hlw.on`).forEach(w => setWord(w, false)); }); hlPaint(); toast('Highlights cleared');
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!HL.on || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const cv = e.target.closest && e.target.closest('canvas[data-hli]');
+    if (cv) { e.preventDefault(); HL.drag = { cv, pts:[pt(cv, e)] }; try { cv.setPointerCapture(e.pointerId); } catch(err){} hlPaintOne(cv); return; }
+    const w = e.target.closest && e.target.closest('.hlw'); if (!w) return;
+    const box = w.parentElement; e.preventDefault(); const v = !w.classList.contains('on'); setWord(w, v); HL.drag = { box, v, k: box.dataset.hlx, i0: +w.dataset.w, was: [...box.querySelectorAll('.hlw')].map(x => x.classList.contains('on')) };
+  });
+  document.addEventListener('pointermove', e => { const d = HL.drag; if (!d) return;
+    if (d.cv) { const p = pt(d.cv, e); const l = d.pts[d.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.004) { d.pts.push(p); hlPaintOne(d.cv); } return; }
+    const w = wordAt(e.clientX, e.clientY, d.k); if (!w) return; // like selecting text: every word from where you started to here
+    const i1 = +w.dataset.w, lo = Math.min(d.i0, i1), hi = Math.max(d.i0, i1);
+    d.box.querySelectorAll('.hlw').forEach((x, j) => setWord(x, j >= lo && j <= hi ? d.v : d.was[j])); });
+  const end = () => { const d = HL.drag; if (!d) return; HL.drag = null;
+    if (d.cv) { const k = d.cv.dataset.hli, all = hlGet(k) || [];
+      if (d.pts.length === 1) { const [x, y] = d.pts[0]; const hit = all.findIndex(st => st.some(([a, b]) => Math.hypot(a - x, b - y) < 0.03)); if (hit >= 0) { all.splice(hit, 1); hlSet(k, all); hlPaintOne(d.cv); return; } } // a tap on a highlight rubs it out
+      if (d.pts.length) hlSet(k, [...all, d.pts.slice(0, 400)].slice(-60)); hlPaintOne(d.cv); }
+    else saveWords(d.box); };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => hlPaint(), 150); });
+})();
 
 // ----- tutor -----
 // Context: the screen that is open sets TUTOR.here with what Claude should know. Opening the tutor starts a chat about it.
