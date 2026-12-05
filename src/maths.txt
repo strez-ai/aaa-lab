@@ -44,6 +44,17 @@ Validity of (a + bx)ⁿ expansion :: Write as aⁿ(1 + (b/a)x)ⁿ. Valid for |bx
 Arithmetic sequence :: nth term uₙ = a + (n − 1)d. Sum Sₙ = n/2 (2a + (n − 1)d) = n/2 (a + l).
 Geometric sequence :: nth term uₙ = arⁿ⁻¹. Sum Sₙ = a(1 − rⁿ)/(1 − r) for r ≠ 1.
 Sum to infinity (geometric) :: S∞ = a/(1 − r), only if the series converges: |r| < 1.
+Arithmetic: finding a and d from two facts :: Turn each fact into an equation in a and d (uₙ = a + (n − 1)d, Sₙ = n/2 (2a + (n − 1)d)), then solve simultaneously. E.g. u₄ = 23 and S₁₀ = 335 give a + 3d = 23 and 2a + 9d = 67, so d = 7, a = 2.
+Arithmetic: proof of the sum formula :: Write Sₙ = a + (a + d) + … + (a + (n − 1)d), then write it again in reverse. Add the two lines: every pair sums to 2a + (n − 1)d and there are n pairs, so 2Sₙ = n(2a + (n − 1)d), giving Sₙ = n/2 (2a + (n − 1)d). A common 4-mark question.
+Arithmetic: least n for Sₙ to exceed a value :: Set up Sₙ > X, rearrange to a quadratic in n, solve it with the formula, and round UP to the next whole number. Check the two neighbouring values of Sₙ to show it.
+Arithmetic: sum between two terms with Σ :: Σ from r = m to n = Sₙ − Sₘ₋₁. E.g. Σ (r = 10 to 30) of (4r − 1) = S₃₀ − S₉. Watch the number of terms: n − m + 1.
+Arithmetic: real-life problems :: Savings, salaries and training plans that go up by the same amount each time. uₙ = the amount in period n; Sₙ = the total so far. Say what n stands for in the context.
+Geometric: finding r from two terms :: Divide the equations to cancel a: e.g. ar = 12 and ar⁴ = 40.5 give r³ = 3.375, so r = 1.5. Then substitute back to find a.
+Geometric: three consecutive terms in k :: If x, y, z are consecutive terms then y/x = z/y, so y² = xz. Form a quadratic in k, solve it, and reject a value that breaks a condition (e.g. k > 0, or |r| < 1 for a sum to infinity).
+Geometric: smallest n with logs :: Set up the inequality (e.g. arⁿ⁻¹ < 1, or Sₙ > X), isolate rⁿ, then take logs: n log r > log(...). If 0 < r < 1, log r is negative, so the inequality sign FLIPS when you divide. Round to the right whole number.
+Geometric: S∞ − Sₙ :: S∞ − Sₙ = a/(1 − r) − a(1 − rⁿ)/(1 − r) = arⁿ/(1 − r). Useful for 'how many terms until the sum is within 0.5 of the sum to infinity'.
+Geometric: real-life growth and decay :: Depreciation by p% a year: multiply by (1 − p/100) each year. Growth by p%: multiply by (1 + p/100). Value after n years = initial × rⁿ (careful: after n years is u₍ₙ₊₁₎ if the first term is the starting value).
+Arithmetic and geometric combined :: A common hard question: terms of an arithmetic sequence also form a geometric sequence, e.g. u₁, u₃, u₉ in geometric progression gives (a + 2d)² = a(a + 8d). Expand and simplify to link a and d.
 Sigma notation :: Σ (r = 1 to n) of f(r) means the sum f(1) + f(2) + … + f(n). Σ (r = 1 to n) of 1 = n.
 Recurrence relation :: Defines each term from the previous one, e.g. uₙ₊₁ = 2uₙ + 3, u₁ = 4.
 Increasing, decreasing and periodic sequences :: Increasing: uₙ₊₁ > uₙ for all n. Decreasing: uₙ₊₁ < uₙ. Periodic: the terms repeat in a cycle; the order is the number of terms in the cycle.

@@ -529,9 +529,14 @@ function mockSubjs(){ return mySubj().filter(s => mockTopics(s).length).sort((a,
 function nextMockSubj(){ return mockSubjs()[0] || null; }
 const daysWord = (n) => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
 // Mock forces = slopes: only slope cards (plus the core ideas slopes use), slope exam questions and slope drills.
-const MOCK_FORCE_CARD = /^(Slope:|Friction|Resolving forces|Newton's second law|Equilibrium|Weight|Connected particles)/;
-function mockCardOk(c){ return !c || c[1] !== 'm-force' || MOCK_FORCE_CARD.test(c[2]); }
-function mockQOk(q){ return q.t !== 'm-force' || !!q.slope; }
+// Sequences and series = arithmetic and geometric only (no binomial expansion, recurrence or periodic sequences).
+// For each focused topic: which cards stay in mock mode, and the flag on its exam questions and drill generators.
+const MOCK_FOCUS = {
+  'm-force': { card: /^(Slope:|Friction|Resolving forces|Newton's second law|Equilibrium|Weight|Connected particles)/, flag: 'slope' },
+  'm-seq': { card: /^(Arithmetic|Geometric|Sum to infinity)/, flag: 'ag' },
+};
+function mockCardOk(c){ const f = c && MOCK_FOCUS[c[1]]; return !f || f.card.test(c[2]); }
+function mockQOk(q){ const f = MOCK_FOCUS[q.t]; return !f || !!q[f.flag]; }
 function mockCards(s){ return mockTopics(s).flatMap(id => BYTOPIC[id] || []).filter(id => mockCardOk(CARD[id])); }
 // Economics Paper 3 December mock: extract-based questions worth 5, 8, 12 and 25 marks.
 const P3_MARKS = [5, 8, 12, 25];
@@ -542,7 +547,7 @@ function econMockOn(){ return mockOn() && mockTopics('econ').length > 0; }
 function mockExamQs(s){ const ts = mockTopics(s); return EXAMQ.filter(q => (!s || q.s === s) && ts.includes(q.t) && mockQOk(q)).sort((a,b) => (a.s==='econ' && b.s==='econ' ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus || (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
 function startMockReview(s){ const ids = mockCards(s); if (!ids.length) { toast('No cards in your mock topics'); return; } STUDY = reviewSession({ title: mockCfg().title + ' review', s: s||null, ids: priorityCards(ids, 40), review:true }, 'mock-review'); window.scrollTo(0,0); render(); }
 // The maths mock's forces questions are mainly on slopes, so slope questions come first within that topic.
-const slopeFirst = (a,b) => !!b.slope - !!a.slope;
+const slopeFirst = (a,b) => !!(b.slope || b.ag) - !!(a.slope || a.ag);
 function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || slopeFirst(a,b))[0]; }
 const EXAMS = [
   {s:'econ',p:'P1',title:'Markets and business behaviour',d:'2027-05-10',t:'AM'},
@@ -1206,8 +1211,8 @@ function modeNotes(set){
 function paperSel(s){ const mk = mockOn() && mockExamQs(s).length > 0; return PAPER_SEL.p === 'auto' ? (mk ? 'mock' : 'all') : PAPER_SEL.p === 'mock' && !mk ? 'all' : PAPER_SEL.p; }
 function pickPaper(s, paper, target){
   const pool = shuffle(paper==='mock' ? mockExamQs(s) : EXAMQ.filter(q => q.s===s && topicOn(TOPIC[q.t]) && (paper==='all' || q.paper.startsWith(paper)))).sort((a,b)=>(bestExam(a.id)==null?0:1)-(bestExam(b.id)==null?0:1));
-  // A maths mock-topics paper always includes a slope question, like the real mock's mechanics section.
-  if (paper==='mock') { const i = pool.findIndex(q => q.slope); if (i > 0) pool.unshift(pool.splice(i, 1)[0]); }
+  // A maths mock-topics paper always includes a slope question and an arithmetic/geometric series question, like the real mock.
+  if (paper==='mock') ['slope', 'ag'].forEach(k => { const i = pool.findIndex(q => q[k]); if (i > 0) pool.unshift(pool.splice(i, 1)[0]); });
   const out = []; let tot = 0;
   for (const q of pool) { if (tot >= target) break; if (tot + q.marks <= target + 6) { out.push(q); tot += q.marks; } }
   return out;
@@ -2218,7 +2223,7 @@ function closeEnough(x, ans, dp){ if (!isFinite(x)) return false; const tol = Ma
 function modeDrill(tid, taskKey){
   const pool = tid==='mock' ? mockTopics('maths').filter(id=>GEN[id] && GEN[id].length) : tid==='mixed' ? TOPICS.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length).sort((a,b)=>weakness(b)-weakness(a)).slice(0, 5).map(t=>t.id) : [tid];
   const st = { i:0, n:10, cur:null, val:'', res:null, right:0 };
-  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const sl = GEN[t].filter(f=>f.slope); const g = pick(tid==='mock' && sl.length ? sl : GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; padClear('drill'); };
+  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const mf = MOCK_FOCUS[t], sl = mf ? GEN[t].filter(f=>f[mf.flag]) : []; const g = pick(tid==='mock' && sl.length ? sl : GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; padClear('drill'); };
   gen();
   const o = { render(m){
     if (st.i >= st.n) { markDone(taskKey); m.innerHTML = summaryCard('Drill complete', `${st.right}/${st.n}`, 'correct', 'maths', true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeDrill(tid, taskKey); render(); }); return; }
