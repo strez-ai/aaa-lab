@@ -2870,12 +2870,16 @@ function modeOwn(id, s0, files0){
   const qReady = () => st.q.trim().length >= 8 || st.imgs.length > 0;
   let mm = null; const rerender = () => { if (mm && STUDY === o && document.body.contains(mm)) o.render(mm); };
   qAssets().then(() => rerender());
-  if (old && old.img) { st.imgLoad = true; qimgFetch(old).then(u => { st.imgLoad = false; if (u && u.length) st.imgs = u; rerender(); }); }
+  const sig = () => st.imgs.map(u => u.length + ':' + u.slice(-24)).join('|'); st.imgSig = '';
+  if (old && old.img) { st.imgLoad = true; qimgFetch(old).then(u => { st.imgLoad = false; if (u && u.length) st.imgs = u; st.imgSig = sig(); rerender(); }); }
+  const saved = () => !!(st.id && S.own && S.own[st.id] && !S.own[st.id].del);
   // Saves the question (and, after answering, this attempt). Pictures are uploaded once, so they reach your other devices.
   const saveOwn = (withTry) => {
     S.own ||= {}; const now = Date.now(); if (!st.id) st.id = st.hk;
-    const rec = S.own[st.id] || { id: st.id, s: st.s, t: st.t, marks: st.marks, q: st.q.trim(), notes: st.notes.trim(), at: now, tries: [] };
-    if (st.imgs.length) { rec.img = st.imgs.length; if (st.ai && st.ai.question_text) rec.qt = String(st.ai.question_text).slice(0, 1500); qimgPut(st.id, st.imgs); }
+    const rec = S.own[st.id] || { id: st.id, at: now, tries: [] };
+    Object.assign(rec, { s: st.s, t: st.t, marks: st.marks, q: st.q.trim(), notes: st.notes.trim() }); // edits to the question are kept
+    if (!st.imgLoad && sig() !== st.imgSig) { delete rec.imgu; delete rec.imgr; delete rec.qt; rec.img = st.imgs.length; qimgPut(st.id, st.imgs); st.imgSig = sig(); } // pictures added, removed or changed
+    if (st.imgs.length && st.ai && st.ai.question_text) rec.qt = String(st.ai.question_text).slice(0, 1500);
     if (withTry) {
       const ai = st.ai && !st.ai.error && !st.ai.handoff ? { mark: st.ai.mark, level: st.ai.level, summary: st.ai.summary, strengths: st.ai.strengths, improvements: st.ai.improvements, question_check: st.ai.question_check, mark_scheme: st.ai.mark_scheme } : null;
       rec.tries = [...(rec.tries || []), { at: now, answer: st.answer.slice(0, 6000), score: st.score, max: st.marks, by: ai ? (st.score === ai.mark ? 'claude' : 'claude+self') : 'self', ai }];
@@ -2903,7 +2907,7 @@ function modeOwn(id, s0, files0){
     let inner = '';
     if (st.phase === 'setup') {
       const ts = TOPICS.filter(t => t.s === st.s && topicOn(t));
-      inner = `<section class="card pad-lg stack s-${st.s}"><h2>Write your question</h2>
+      inner = `<section class="card pad-lg stack s-${st.s}"><h2>${saved() ? 'Edit your question' : 'Write your question'}</h2>
         <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Subject</span><select id="oS">${mySubj().map(k=>`<option value="${k}" ${k===st.s?'selected':''}>${esc(SUBJ[k].name)}</option>`).join('')}</select></label>
         <label class="stack" style="gap:4px"><span class="small muted">Marks</span><input type="number" id="oM" min="1" max="40" value="${st.marks}"></label></div>
         ${ts.length ? `<label class="stack" style="gap:4px"><span class="small muted">Topic (optional)</span><select id="oT"><option value="">Any topic</option>${ts.map(t=>`<option value="${t.id}" ${t.id===st.t?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
@@ -2913,7 +2917,7 @@ function modeOwn(id, s0, files0){
           <p class="tiny muted" style="margin:0">${claudeSees() || !(SAMPLE && SAMPLE.offline) ? 'Claude reads the picture, including any source or data, when it marks your answer.' : 'When Claude opens in a new tab to mark it, attach the same screenshot there.'} ${qimgSyncs() ? 'Press Save for later to answer it on another device: the pictures sync with your progress.' : 'Pictures stay on this device.'}</p></div>
         <label class="stack" style="gap:4px"><span class="small muted">Question${st.imgs.length ? ' (optional with a screenshot)' : ''}</span><textarea id="oQ" style="min-height:${st.imgs.length ? 70 : 120}px" placeholder="${st.imgs.length ? 'Type anything the screenshot misses, e.g. which part you are answering.' : 'e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.'}">${esc(st.q)}</textarea></label>
         <label class="stack" style="gap:4px"><span class="small muted">What should a good answer include? (optional)</span><textarea id="oN" style="min-height:70px" placeholder="Leave blank and Claude writes the mark scheme.">${esc(st.notes)}</textarea></label>
-        <div class="row"><button class="btn primary" id="oGo" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Start answering</button><button class="btn" id="oLater" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Save for later</button></div></section>`;
+        <div class="row"><button class="btn primary" id="oGo" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Start answering</button><button class="btn" id="oLater" ${!qReady() || st.imgBusy ? 'disabled' : ''}>${saved() ? 'Save changes' : 'Save for later'}</button>${saved() ? '<button class="btn ghost" id="oDel" style="color:var(--bad)">Delete question</button>' : ''}</div></section>`;
     } else {
       inner = `<div class="qbox stack"><section class="card pad-lg stack s-${st.s}"><div class="row between"><span class="pill subj">${esc(SUBJ[st.s].short)} · Your question${st.t && TOPIC[st.t] ? ' · ' + esc(TOPIC[st.t].name) : ''}</span><span class="mono small"><b>${st.marks}</b> marks</span></div>
         <div class="row" style="justify-content:flex-end">${hlBtn(['o:'+st.hk, ...st.imgs.map((u,i)=>'oi:'+st.hk+':'+i)])}</div>
@@ -2921,7 +2925,7 @@ function modeOwn(id, s0, files0){
       if (st.phase === 'write') {
         inner += `<textarea id="ans" style="min-height:${st.marks>=12?320:180}px" placeholder="${st.s==='maths'?'Write your working and answer. Show every step.':'Write your answer here.'}">${esc(st.answer)}</textarea>
           ${padBoxHTML(pk, st.s==='maths' ? 'Write your working by hand' : st.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', st.s==='maths' ? 'grid' : st.s==='econ' ? 'axes' : '')}
-          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button>${old ? '' : '<button class="btn ghost" id="oEdit">Edit question</button>'}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
+          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="oEdit">Edit question</button>${saved() ? '<button class="btn ghost" id="oDel" style="color:var(--bad)">Delete</button>' : ''}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
       } else {
         inner += `<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3></div>
           ${st.ai ? aiHTML(st.ai) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
@@ -2944,7 +2948,10 @@ function modeOwn(id, s0, files0){
     on(m,'[data-qdel]','click',e=>{ st.imgs.splice(+e.currentTarget.dataset.qdel, 1); o.render(m); });
     on(m,'#oPaste','click',async ()=>{ try { const items = await navigator.clipboard.read(); const fs = []; for (const it of items) { const t = it.types.find(x => /^image\//.test(x)); if (t) { const b = await it.getType(t); fs.push(new File([b], 'pasted', { type: t })); } } if (fs.length) addFiles(fs); else toast('No picture copied. Take a screenshot, copy it, then tap Paste.'); } catch(e){ toast('Could not paste. Use Add a screenshot instead.'); } });
     on(m,'#oN','input',e=>{ st.notes = e.target.value; });
-    on(m,'#oGo','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); st.phase = 'write'; st.start = Date.now(); o.render(m); window.scrollTo(0,0); });
+    on(m,'#oDel','click',e=>{ const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (document.body.contains(b)) { delete b.dataset.sure; b.textContent = st.phase === 'setup' ? 'Delete question' : 'Delete'; } }, 4000); return; }
+      const rec = S.own[st.id]; if (rec) { rec.del = true; rec.upd = Date.now(); save(); } qimgPut(st.id, []); ['o:' + st.hk, ...st.imgs.map((u,i) => 'oi:' + st.hk + ':' + i)].forEach(k => hlSet(k, null));
+      st.saved = true; toast('Question deleted'); endStudy(); });
+    on(m,'#oGo','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); if (saved()) saveOwn(false); st.phase = 'write'; st.start = Date.now(); o.render(m); window.scrollTo(0,0); });
     on(m,'#oEdit','click',()=>{ st.phase = 'setup'; o.render(m); });
     on(m,'#ans','input',e=>{ st.answer = e.target.value; const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); if (TUTOR.here) TUTOR.here.text = TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, 4000) + '"""'); });
     bindPadBox(m, pk, () => { const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); });
@@ -2960,7 +2967,7 @@ function modeOwn(id, s0, files0){
     on(m,'#oSave','click',()=>{ if (st.saved) { endStudy(); return; }
       saveOwn(true); st.saved = true; toast(st.score == null ? 'Question saved' : `Saved ${st.score}/${st.marks}`); o.render(m); });
     on(m,'#oLater','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); saveOwn(false); st.saved = true;
-      toast(qimgSyncs() ? 'Saved. Open it from Exam Qs on any device to answer it.' : 'Saved. Open it from Exam Qs to answer it.'); endStudy(); });
+      toast(old ? 'Changes saved' : qimgSyncs() ? 'Saved. Open it from Exam Qs on any device to answer it.' : 'Saved. Open it from Exam Qs to answer it.'); endStudy(); });
   }};
   return o;
 }
