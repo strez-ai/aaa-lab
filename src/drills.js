@@ -21,25 +21,39 @@ const slope = (f) => (f.slope = true, f);
 
 const GEN = {
   'm-diff': [
+    // Exam-standard drills: implicit, parametric, connected rates, quotient rule, optimisation, tangents.
+    () => { let p, q, k, den; do { p = nz(-3, 3); q = nz(-3, 3); k = pick([-3, -1, 1, 3, 4]); den = k * p + 2 * q; } while (den === 0 || p * p + k * p * q + q * q <= 0); const c = p * p + k * p * q + q * q; const ans = -(2 * p + k * q) / den;
+      return { q: `The curve ${poly([[1, 'x²'], [k, 'xy'], [1, 'y²']])} = ${c} passes through (${p}, ${q}). Use implicit differentiation to find the gradient of the curve at this point. Give your answer to 3 d.p. if needed.`, ans, dp: 3,
+        sol: `2x${Math.abs(k) === 1 ? (k < 0 ? " − " : " + ") : sgn(k)}(y + x dy/dx) + 2y dy/dx = 0 (product rule on the xy term), so dy/dx = −(${poly([[2, 'x'], [k, 'y']])})/(${poly([[k, 'x'], [2, 'y']])}). At (${p}, ${q}): −(${2 * p}${sgn(k * q)})/(${k * p}${sgn(2 * q)}) = ${fmt(ans, 4)}.` }; },
+    () => { let a, b, t; do { a = R(1, 4); b = R(2, 12); t = nz(-3, 3); } while (2 * t + a === 0 || 3 * t * t - b === 0); const m = (3 * t * t - b) / (2 * t + a); const ans = -1 / m;
+      return { q: `A curve has parametric equations x = ${poly([[1, 't²'], [a, 't']])}, y = t³ − ${b}t. Find the gradient of the NORMAL to the curve at the point where t = ${t}. Give your answer to 3 d.p. if needed.`, ans, dp: 3,
+        sol: `dx/dt = 2t + ${a}, dy/dt = 3t² − ${b}, so dy/dx = (3t² − ${b})/(2t + ${a}). At t = ${t}: ${3 * t * t - b}/${2 * t + a} = ${fmt(m, 4)}. Normal gradient = −1/(${fmt(m, 4)}) = ${fmt(ans, 4)}.` }; },
+    () => { const k = pick([2, 3, 4, 5, 10]), r = R(2, 9); const ans = k / (4 * Math.PI * r * r);
+      return { q: `A spherical balloon is inflated so that its volume increases at a constant ${k} cm³ s⁻¹. Find the rate at which its radius is increasing when the radius is ${r} cm. Give your answer in cm s⁻¹ to 4 d.p.`, ans, dp: 4,
+        sol: `V = (4/3)πr³, so dV/dr = 4πr². dr/dt = (dV/dt) ÷ (dV/dr) = ${k}/(4π × ${r * r}) = ${k}/(${4 * r * r}π) = ${fmt(ans, 5)} cm s⁻¹.` }; },
+    () => { const k = R(3, 12), h = R(2, 10), v = pick([5, 10, 15, 20, 30]); const ans = 4 * v / (Math.PI * h * h);
+      return { q: `Water flows at ${v} cm³ s⁻¹ into an inverted cone (vertex down) where the radius of the water surface is always half the depth, so V = πh³/12. Find dh/dt when the depth is ${h} cm, to 3 d.p.`, ans, dp: 3,
+        sol: `dV/dh = πh²/4 = ${h * h}π/4. dh/dt = ${v} ÷ (${h * h}π/4) = ${4 * v}/(${h * h}π) = ${fmt(ans, 4)} cm s⁻¹.` }; },
+    () => { let a, b, c, d, x; do { a = nz(-4, 5); b = R(-6, 6); c = nz(1, 3); d = nz(-5, 5); x = R(-2, 4); } while (a * d - b * c === 0 || c * x + d === 0); const ans = (a * d - b * c) / Math.pow(c * x + d, 2);
+      return { q: `Use the quotient rule to find the gradient of y = (${poly([[a, 'x'], [b, '']])})/(${poly([[c, 'x'], [d, '']])}) at x = ${x}. Give your answer to 3 d.p. if needed.`, ans, dp: 3,
+        sol: `dy/dx = [${a}(${poly([[c, 'x'], [d, '']])}) − ${c}(${poly([[a, 'x'], [b, '']])})]/(${poly([[c, 'x'], [d, '']])})² = ${a * d - b * c}/(${poly([[c, 'x'], [d, '']])})². At x = ${x}: ${a * d - b * c}/${Math.pow(c * x + d, 2)} = ${fmt(ans, 4)}.` }; },
+    () => { const n = R(1, 3), k = pick([0.5, 1, 2, 3]); const xs = n / k; const ans = Math.pow(xs, n) * Math.exp(-n);
+      return { q: `The curve y = x${['', '', '²', '³'][n]}e^(−${k}x) has a maximum point for x > 0. Find the y-coordinate of this maximum, to 3 d.p.`, ans, dp: 3,
+        sol: `Product rule: dy/dx = ${n === 1 ? '' : n + 'x' + (n === 3 ? '²' : '')}e^(−${k}x) − ${k}x${['', '', '²', '³'][n]}e^(−${k}x) = ${n === 1 ? '' : 'x' + (n === 3 ? '²' : '')}e^(−${k}x)(${n} − ${k}x). Set to 0 (e^(−${k}x) ≠ 0, and x > 0): x = ${n}/${k} = ${fmt(xs, 4)}. y = (${fmt(xs, 4)})${['', '', '²', '³'][n]} × e^(−${n}) = ${fmt(ans, 4)}.` }; },
+    () => { const a = R(1, 3), b = R(2, 4); const ans = (Math.PI - Math.atan(b / a)) / b;
+      return { q: `The curve y = e^(${a === 1 ? '' : a}x) sin ${b}x has its first stationary point for x > 0 at x = α. Find α in radians, to 3 d.p.`, ans, dp: 3,
+        sol: `dy/dx = ${a === 1 ? '' : a}e^(${a === 1 ? '' : a}x) sin ${b}x + ${b}e^(${a === 1 ? '' : a}x) cos ${b}x = 0, so tan ${b}x = −${b}/${a}. The first positive solution has ${b}x = π − arctan(${b}/${a}) = ${fmt(Math.PI - Math.atan(b / a), 4)}, so α = ${fmt(ans, 4)}.` }; },
+    () => { const L = pick([12, 18, 24, 30, 36, 42]); const ans = 2 * L * L * L / 27;
+      return { q: `Squares of side x cm are cut from each corner of a ${L} cm by ${L} cm sheet of card, and the sides are folded up to make an open box. Use calculus to find the maximum possible volume of the box, in cm³.`, ans, dp: 0,
+        sol: `V = x(${L} − 2x)². dV/dx = (${L} − 2x)² − 4x(${L} − 2x) = (${L} − 2x)(${L} − 6x) = 0, so x = ${L / 6} (x = ${L / 2} gives V = 0). d²V/dx² < 0 there, so maximum. V = ${L / 6} × ${L - L / 3}² = ${ans} cm³.` }; },
+    () => { const k = R(1, 3), a = R(1, 4); const ans = a * (1 - Math.log(k * a));
+      return { q: `The tangent to the curve y = ln(${k === 1 ? '' : k}x) at the point where x = ${a} meets the x-axis at Q. Find the x-coordinate of Q, to 3 d.p.`, ans, dp: 3,
+        sol: `dy/dx = 1/x = 1/${a} at x = ${a}; the point is (${a}, ln ${k * a}). Tangent: y − ln ${k * a} = (1/${a})(x − ${a}). Set y = 0: x = ${a} − ${a} ln ${k * a} = ${fmt(ans, 4)}.` }; },
     () => { const a = R(2, 5), b = R(-4, 5), n = R(3, 5), x = R(0, 2); const ans = n * a * Math.pow(a * x + b, n - 1);
       return { q: `Use the chain rule to find the gradient of y = (${a}x${sgn(b)})${['', '', '', '³', '⁴', '⁵'][n]} at x = ${x}.`, ans, dp: 0, sol: `dy/dx = ${n}(${a})(${a}x${sgn(b)})${['', '', '', '²', '³', '⁴'][n]} = ${n * a}(${a * x + b})${['', '', '', '²', '³', '⁴'][n]} = ${ans}.` }; },
-    () => { const c = R(1, 9), x = R(1, 4); const ans = 2 * x / (x * x + c);
-      return { q: `Find the gradient of y = ln(x² + ${c}) at x = ${x}, to 3 d.p.`, ans, dp: 3, sol: `dy/dx = 2x/(x² + ${c}) = ${2 * x}/${x * x + c} = ${fmt(ans, 5)}.` }; },
-    () => { const a = nz(-2, 3), b = R(-5, 5), x = nz(-2, 3); const m = 2 * a * x + b; if (m === 0) return GEN['m-diff'][0](); const ans = -1 / m;
-      return { q: `Find the gradient of the normal to y = ${poly([[a, 'x²'], [b, 'x']])} at x = ${x}, to 3 d.p. if needed.`, ans, dp: 3, sol: `dy/dx = ${poly([[2 * a, 'x'], [b, '']])} = ${m} at x = ${x}. Normal gradient = −1/${m} = ${fmt(ans, 4)}.` }; },
-    () => { const a = nz(-3, 4), b = R(-6, 6), c = R(-9, 9), k = nz(-3, 3);
-      const ans = 3 * a * k * k + 2 * b * k + c;
-      return { q: `Find the gradient of y = ${poly([[a, 'x³'], [b, 'x²'], [c, 'x']])} at x = ${k}.`, ans, dp: 0,
-        sol: `dy/dx = ${poly([[3 * a, 'x²'], [2 * b, 'x'], [c, '']])}. At x = ${k}: ${3 * a}(${k})² ${sgn(2 * b * k)} ${sgn(c)} = ${ans}.` }; },
-    () => { const a = nz(-4, 5), b = R(-12, 12), c = R(-9, 9); const ans = -b / (2 * a);
-      return { q: `Find the x-coordinate of the stationary point of y = ${poly([[a, 'x²'], [b, 'x'], [c, '']])}. Give your answer to 2 d.p. if needed.`, ans, dp: 2,
-        sol: `dy/dx = ${poly([[2 * a, 'x'], [b, '']])} = 0, so x = ${-b}/${2 * a} = ${fmt(ans, 4)}.` }; },
     () => { const n = R(2, 4), k = R(1, 2); const ans = (n * Math.pow(k, n - 1) + Math.pow(k, n)) * Math.exp(k);
       return { q: `Use the product rule to find the gradient of y = x${n === 2 ? '²' : n === 3 ? '³' : '⁴'}eˣ at x = ${k}. Give your answer to 3 d.p.`, ans, dp: 3,
         sol: `dy/dx = ${n}x${n - 1 === 1 ? '' : n - 1 === 2 ? '²' : '³'}eˣ + x${n === 2 ? '²' : n === 3 ? '³' : '⁴'}eˣ. At x = ${k}: (${n * Math.pow(k, n - 1)} + ${Math.pow(k, n)})e${k === 1 ? '' : '²'} = ${fmt(ans, 4)}.` }; },
-    () => { const a = R(2, 5), b = R(1, 6), n = R(3, 5); const x = R(0, 2); const ans = n * a * Math.pow(a * x + b, n - 1);
-      return { q: `Use the chain rule to find dy/dx when x = ${x}, for y = (${a}x + ${b})^${n}.`, ans, dp: 0,
-        sol: `dy/dx = ${n} × ${a}(${a}x + ${b})^${n - 1}. At x = ${x}: ${n * a} × ${a * x + b}^${n - 1} = ${ans}.` }; },
   ],
   'm-int': [
     () => { const p = R(-3, 4), q = R(-5, 5), r = R(-6, 6), a = R(-1, 1), b = a + R(1, 3);
