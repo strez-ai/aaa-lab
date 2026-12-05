@@ -782,7 +782,31 @@ async function qimgGet(id){ try { const db = await qimgDB(); return await new Pr
 async function qimgPut(id, urls){ try { const db = await qimgDB(); await new Promise((res, rej) => { const tx = db.transaction('q', 'readwrite'); urls && urls.length ? tx.objectStore('q').put(urls, id) : tx.objectStore('q').delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch(e){ return false; } }
 // Any picture file (camera roll, screenshot, paste) becomes a JPEG data URL, at most 2000px on its long side.
 function qimgFromFile(file){ return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); }; im.src = u; }); }
-function qimgBlob(url){ const [h, d] = url.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (h.match(/data:([^;]+)/) || [,'image/jpeg'])[1] }); }
+function qimgBlob(url){ if (!/^data:/.test(url || '')) return null; const [h, d] = url.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (h.match(/data:([^;]+)/) || [,'image/jpeg'])[1] }); }
+
+// Question pictures across devices. In the Claude version they go to the artifact's own file store (the URLs sync with your progress);
+// signed in to an account on the web version, to Firestore beside your progress. Otherwise they stay on this device.
+let QASSETS;
+async function qAssets(){ if (QASSETS !== undefined) return QASSETS; try { QASSETS = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('assets') : null; } catch(e){ QASSETS = null; } return QASSETS; }
+function qimgSyncs(){ return !!(QASSETS || (typeof SYNC !== 'undefined' && SYNC.fbRef)); }
+async function qimgUpload(id, urls){
+  const a = await qAssets();
+  if (a) { const out = []; for (const u of urls) { const r = await a.upload(qimgBlob(u)); out.push(r.url || ('/_blob/' + r.id)); } return { imgu: out }; }
+  if (SYNC.fbRef && FB) { await Promise.all(urls.map((u, i) => FB.fs.setDoc(FB.fs.doc(FB.db, 'users', SYNC.fbRef.id, 'qimg', id + '_' + i), { d: u, at: Date.now() }))); return { imgr: 'fb' }; }
+  return null;
+}
+const blobToDataURL = (b) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(b); });
+// The pictures of a saved question: from this device if it has them, otherwise from sync (then kept here too).
+async function qimgFetch(rec){
+  let u = await qimgGet(rec.id); if (u && u.length) return u;
+  u = [];
+  try {
+    if (rec.imgu && rec.imgu.length) u = await Promise.all(rec.imgu.map(x => fetch(x).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(blobToDataURL)));
+    else if (rec.imgr === 'fb' && SYNC.fbRef && FB) { for (let i = 0; i < (rec.img || 0); i++) { const sn = await FB.fs.getDoc(FB.fs.doc(FB.db, 'users', SYNC.fbRef.id, 'qimg', rec.id + '_' + i)); if (sn.exists()) u.push(sn.data().d); } }
+  } catch(e){ u = rec.imgu && rec.imgu.length ? rec.imgu.slice() : []; } // can show them even if it cannot read them
+  if (u.length && u.every(x => /^data:/.test(x))) qimgPut(rec.id, u);
+  return u;
+}
 
 // ----- highlighter: tap or drag across words in a question or extract, or swipe over a screenshot, like a highlighter pen on paper -----
 // Highlights are kept on this device per question (localStorage), so they are still there when you come back.
@@ -980,7 +1004,7 @@ async function tutorSend(text, withPad){
   const msgs = TUTOR.msgs.slice(0, -1).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
   msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
   const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
-  if (qImgs.length) { if (await claudeImages()) { opts.images = qImgs.map(qimgBlob); msgs[msgs.length-1].content += `\n[Attached first: ${qImgs.length > 1 ? 'the screenshots' : 'a screenshot'} of the question itself.]`; } else msgs[msgs.length-1].content += '\n[The question is in a screenshot that could not be sent.]'; }
+  if (qImgs.length) { if (await claudeImages()) { opts.images = qImgs.map(qimgBlob).filter(Boolean); msgs[msgs.length-1].content += `\n[Attached first: ${qImgs.length > 1 ? 'the screenshots' : 'a screenshot'} of the question itself.]`; } else msgs[msgs.length-1].content += '\n[The question is in a screenshot that could not be sent.]'; }
   if (blob) { if (await claudeImages()) { opts.images = [...(opts.images || []), blob]; msgs[msgs.length-1].content += '\n[Attached: a picture of my handwritten working on the drawing pad for this question, as it is right now. Read it line by line.]'; } else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
   if (!SAMPLE.offline && tutorKnows()) opts.tools = tutorTools();
   TUTOR.ctrl = new AbortController(); opts.signal = TUTOR.ctrl.signal;
@@ -2845,7 +2869,23 @@ function modeOwn(id, s0, files0){
   const ok = () => st.answer.trim().length >= 20 || padHasInk(pk);
   const qReady = () => st.q.trim().length >= 8 || st.imgs.length > 0;
   let mm = null; const rerender = () => { if (mm && STUDY === o && document.body.contains(mm)) o.render(mm); };
-  if (old && old.img) qimgGet(old.id).then(u => { if (u && u.length) { st.imgs = u; rerender(); } });
+  qAssets().then(() => rerender());
+  if (old && old.img) { st.imgLoad = true; qimgFetch(old).then(u => { st.imgLoad = false; if (u && u.length) st.imgs = u; rerender(); }); }
+  // Saves the question (and, after answering, this attempt). Pictures are uploaded once, so they reach your other devices.
+  const saveOwn = (withTry) => {
+    S.own ||= {}; const now = Date.now(); if (!st.id) st.id = st.hk;
+    const rec = S.own[st.id] || { id: st.id, s: st.s, t: st.t, marks: st.marks, q: st.q.trim(), notes: st.notes.trim(), at: now, tries: [] };
+    if (st.imgs.length) { rec.img = st.imgs.length; if (st.ai && st.ai.question_text) rec.qt = String(st.ai.question_text).slice(0, 1500); qimgPut(st.id, st.imgs); }
+    if (withTry) {
+      const ai = st.ai && !st.ai.error && !st.ai.handoff ? { mark: st.ai.mark, level: st.ai.level, summary: st.ai.summary, strengths: st.ai.strengths, improvements: st.ai.improvements, question_check: st.ai.question_check, mark_scheme: st.ai.mark_scheme } : null;
+      rec.tries = [...(rec.tries || []), { at: now, answer: st.answer.slice(0, 6000), score: st.score, max: st.marks, by: ai ? (st.score === ai.mark ? 'claude' : 'claude+self') : 'self', ai }];
+      today().x++;
+    }
+    rec.upd = now; S.own[st.id] = rec; save();
+    if (st.imgs.length && !rec.imgu && !rec.imgr && st.imgs.every(x => /^data:/.test(x))) qimgUpload(st.id, st.imgs).then(r => { if (!r) return; const cur = S.own[st.id]; if (!cur) return; Object.assign(cur, r, { upd: Date.now() }); save(); })
+      .catch(() => toast('Saved, but the screenshot could not sync, so it is only on this device'));
+    return rec;
+  };
   const addFiles = async (files) => {
     const pics = [...files].filter(f => f && /^image\//.test(f.type)); if (!pics.length) { toast('That is not a picture'); return; }
     const room = QIMG_MAX - st.imgs.length; if (room <= 0) { toast(`Up to ${QIMG_MAX} pictures per question`); return; }
@@ -2870,14 +2910,14 @@ function modeOwn(id, s0, files0){
         <div class="stack" style="gap:8px"><span class="small muted">Screenshot or photo of the question</span>
           ${st.imgs.length ? `<div class="qimg-grid">${st.imgs.map((u,i)=>`<div class="qimg-th"><img src="${u}" alt="Question picture ${i+1}"><button type="button" class="qimg-x" data-qdel="${i}" aria-label="Remove picture ${i+1}">×</button></div>`).join('')}</div>` : ''}
           ${st.imgs.length < QIMG_MAX ? `<div class="row" style="gap:8px"><label class="btn sm" style="cursor:pointer">${ic('camera')} ${st.imgBusy ? 'Adding…' : st.imgs.length ? 'Add another' : 'Add a screenshot'}<input type="file" id="oImg" accept="image/*" multiple hidden></label>${navigator.clipboard && navigator.clipboard.read ? `<button type="button" class="btn ghost sm" id="oPaste">Paste</button>` : ''}</div>` : ''}
-          <p class="tiny muted" style="margin:0">${claudeSees() || !(SAMPLE && SAMPLE.offline) ? 'Claude reads the picture, including any source or data, when it marks your answer.' : 'When Claude opens in a new tab to mark it, attach the same screenshot there.'} Pictures stay on this device.</p></div>
+          <p class="tiny muted" style="margin:0">${claudeSees() || !(SAMPLE && SAMPLE.offline) ? 'Claude reads the picture, including any source or data, when it marks your answer.' : 'When Claude opens in a new tab to mark it, attach the same screenshot there.'} ${qimgSyncs() ? 'Press Save for later to answer it on another device: the pictures sync with your progress.' : 'Pictures stay on this device.'}</p></div>
         <label class="stack" style="gap:4px"><span class="small muted">Question${st.imgs.length ? ' (optional with a screenshot)' : ''}</span><textarea id="oQ" style="min-height:${st.imgs.length ? 70 : 120}px" placeholder="${st.imgs.length ? 'Type anything the screenshot misses, e.g. which part you are answering.' : 'e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.'}">${esc(st.q)}</textarea></label>
         <label class="stack" style="gap:4px"><span class="small muted">What should a good answer include? (optional)</span><textarea id="oN" style="min-height:70px" placeholder="Leave blank and Claude writes the mark scheme.">${esc(st.notes)}</textarea></label>
-        <div class="row"><button class="btn primary" id="oGo" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Start answering</button></div></section>`;
+        <div class="row"><button class="btn primary" id="oGo" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Start answering</button><button class="btn" id="oLater" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Save for later</button></div></section>`;
     } else {
       inner = `<div class="qbox stack"><section class="card pad-lg stack s-${st.s}"><div class="row between"><span class="pill subj">${esc(SUBJ[st.s].short)} · Your question${st.t && TOPIC[st.t] ? ' · ' + esc(TOPIC[st.t].name) : ''}</span><span class="mono small"><b>${st.marks}</b> marks</span></div>
         <div class="row" style="justify-content:flex-end">${hlBtn(['o:'+st.hk, ...st.imgs.map((u,i)=>'oi:'+st.hk+':'+i)])}</div>
-        ${st.q.trim() ? `<div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${hlText('o:'+st.hk, st.q)}</div>` : ''}${st.imgs.map((u,i)=>hlImg('oi:'+st.hk+':'+i, u, 'Question picture ' + (i+1))).join('')}${!st.q.trim() && !st.imgs.length && old && old.img ? `<div class="small muted">${esc(old.qt || 'The screenshot for this question is on the device you added it on.')}</div>` : ''}${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
+        ${st.q.trim() ? `<div style="font-size:1.08rem;font-weight:600;line-height:1.5;white-space:pre-wrap">${hlText('o:'+st.hk, st.q)}</div>` : ''}${st.imgs.map((u,i)=>hlImg('oi:'+st.hk+':'+i, u, 'Question picture ' + (i+1))).join('')}${!st.imgs.length && old && old.img ? `<div class="small muted">${st.imgLoad ? 'Loading the screenshot…' : esc((st.q.trim() ? '' : (old.qt ? old.qt + ' ' : '')) + '(The screenshot did not reach this device. Open the question on the device you added it on, or make sure both are signed in to the same account.)')}</div>` : ''}${st.phase==='write'?`<div class="tiny muted">Suggested time: about ${mins} minutes</div>`:''}</section>`;
       if (st.phase === 'write') {
         inner += `<textarea id="ans" style="min-height:${st.marks>=12?320:180}px" placeholder="${st.s==='maths'?'Write your working and answer. Show every step.':'Write your answer here.'}">${esc(st.answer)}</textarea>
           ${padBoxHTML(pk, st.s==='maths' ? 'Write your working by hand' : st.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', st.s==='maths' ? 'grid' : st.s==='econ' ? 'axes' : '')}
@@ -2899,7 +2939,7 @@ function modeOwn(id, s0, files0){
     on(m,'#oS','change',e=>{ st.s = e.target.value; st.t = ''; o.render(m); });
     on(m,'#oT','change',e=>{ st.t = e.target.value; });
     on(m,'#oM','input',e=>{ st.marks = Math.max(1, Math.min(40, Math.round(+e.target.value || 1))); });
-    on(m,'#oQ','input',e=>{ st.q = e.target.value; const b = m.querySelector('#oGo'); if (b) b.disabled = !qReady() || st.imgBusy; });
+    on(m,'#oQ','input',e=>{ st.q = e.target.value; m.querySelectorAll('#oGo, #oLater').forEach(b => b.disabled = !qReady() || st.imgBusy); });
     on(m,'#oImg','change',e=>{ const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); });
     on(m,'[data-qdel]','click',e=>{ st.imgs.splice(+e.currentTarget.dataset.qdel, 1); o.render(m); });
     on(m,'#oPaste','click',async ()=>{ try { const items = await navigator.clipboard.read(); const fs = []; for (const it of items) { const t = it.types.find(x => /^image\//.test(x)); if (t) { const b = await it.getType(t); fs.push(new File([b], 'pasted', { type: t })); } } if (fs.length) addFiles(fs); else toast('No picture copied. Take a screenshot, copy it, then tap Paste.'); } catch(e){ toast('Could not paste. Use Add a screenshot instead.'); } });
@@ -2914,16 +2954,13 @@ function modeOwn(id, s0, files0){
     on(m,'#edit','click',()=>{ st.phase = 'write'; st.saved = false; o.render(m); });
     on(m,'#score','input',e=>{ st.score = e.target.value === '' ? null : Math.max(0, Math.min(st.marks, Math.round(+e.target.value || 0))); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
-      try { st.ai = await markWithDrawing(ownPrompt(st, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default', handoffText: OWN_HANDOFF, qImages: st.imgs.map(qimgBlob) }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
+      try { st.ai = await markWithDrawing(ownPrompt(st, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default', handoffText: OWN_HANDOFF, qImages: st.imgs.map(qimgBlob).filter(Boolean) }); if (typeof st.ai.mark === 'number') st.score = Math.max(0, Math.min(st.marks, Math.round(st.ai.mark))); }
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : err && err.code==='no_images' ? 'Claude cannot see pictures here, so it cannot read your screenshot. Type the question in (Edit question) and mark again.' : 'Marking failed just now. Try again in a moment.' }; }
       st.aiBusy = false; o.render(m); });
     on(m,'#oSave','click',()=>{ if (st.saved) { endStudy(); return; }
-      S.own ||= {}; const now = Date.now(); if (!st.id) st.id = st.hk;
-      const rec = S.own[st.id] || { id: st.id, s: st.s, t: st.t, marks: st.marks, q: st.q.trim(), notes: st.notes.trim(), at: now, tries: [] };
-      if (st.imgs.length) { rec.img = st.imgs.length; if (st.ai && st.ai.question_text) rec.qt = String(st.ai.question_text).slice(0, 1500); qimgPut(st.id, st.imgs).then(ok => { if (!ok) toast('Saved, but the screenshot could not be kept on this device'); }); }
-      const ai = st.ai && !st.ai.error && !st.ai.handoff ? { mark: st.ai.mark, level: st.ai.level, summary: st.ai.summary, strengths: st.ai.strengths, improvements: st.ai.improvements, question_check: st.ai.question_check, mark_scheme: st.ai.mark_scheme } : null;
-      rec.tries = [...(rec.tries || []), { at: now, answer: st.answer.slice(0, 6000), score: st.score, max: st.marks, by: ai ? (st.score === ai.mark ? 'claude' : 'claude+self') : 'self', ai }];
-      rec.upd = now; S.own[st.id] = rec; today().x++; save(); st.saved = true; toast(st.score == null ? 'Question saved' : `Saved ${st.score}/${st.marks}`); o.render(m); });
+      saveOwn(true); st.saved = true; toast(st.score == null ? 'Question saved' : `Saved ${st.score}/${st.marks}`); o.render(m); });
+    on(m,'#oLater','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); saveOwn(false); st.saved = true;
+      toast(qimgSyncs() ? 'Saved. Open it from Exam Qs on any device to answer it.' : 'Saved. Open it from Exam Qs to answer it.'); endStudy(); });
   }};
   return o;
 }

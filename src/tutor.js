@@ -276,7 +276,31 @@ async function qimgGet(id){ try { const db = await qimgDB(); return await new Pr
 async function qimgPut(id, urls){ try { const db = await qimgDB(); await new Promise((res, rej) => { const tx = db.transaction('q', 'readwrite'); urls && urls.length ? tx.objectStore('q').put(urls, id) : tx.objectStore('q').delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch(e){ return false; } }
 // Any picture file (camera roll, screenshot, paste) becomes a JPEG data URL, at most 2000px on its long side.
 function qimgFromFile(file){ return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); }; im.src = u; }); }
-function qimgBlob(url){ const [h, d] = url.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (h.match(/data:([^;]+)/) || [,'image/jpeg'])[1] }); }
+function qimgBlob(url){ if (!/^data:/.test(url || '')) return null; const [h, d] = url.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (h.match(/data:([^;]+)/) || [,'image/jpeg'])[1] }); }
+
+// Question pictures across devices. In the Claude version they go to the artifact's own file store (the URLs sync with your progress);
+// signed in to an account on the web version, to Firestore beside your progress. Otherwise they stay on this device.
+let QASSETS;
+async function qAssets(){ if (QASSETS !== undefined) return QASSETS; try { QASSETS = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('assets') : null; } catch(e){ QASSETS = null; } return QASSETS; }
+function qimgSyncs(){ return !!(QASSETS || (typeof SYNC !== 'undefined' && SYNC.fbRef)); }
+async function qimgUpload(id, urls){
+  const a = await qAssets();
+  if (a) { const out = []; for (const u of urls) { const r = await a.upload(qimgBlob(u)); out.push(r.url || ('/_blob/' + r.id)); } return { imgu: out }; }
+  if (SYNC.fbRef && FB) { await Promise.all(urls.map((u, i) => FB.fs.setDoc(FB.fs.doc(FB.db, 'users', SYNC.fbRef.id, 'qimg', id + '_' + i), { d: u, at: Date.now() }))); return { imgr: 'fb' }; }
+  return null;
+}
+const blobToDataURL = (b) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(b); });
+// The pictures of a saved question: from this device if it has them, otherwise from sync (then kept here too).
+async function qimgFetch(rec){
+  let u = await qimgGet(rec.id); if (u && u.length) return u;
+  u = [];
+  try {
+    if (rec.imgu && rec.imgu.length) u = await Promise.all(rec.imgu.map(x => fetch(x).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(blobToDataURL)));
+    else if (rec.imgr === 'fb' && SYNC.fbRef && FB) { for (let i = 0; i < (rec.img || 0); i++) { const sn = await FB.fs.getDoc(FB.fs.doc(FB.db, 'users', SYNC.fbRef.id, 'qimg', rec.id + '_' + i)); if (sn.exists()) u.push(sn.data().d); } }
+  } catch(e){ u = rec.imgu && rec.imgu.length ? rec.imgu.slice() : []; } // can show them even if it cannot read them
+  if (u.length && u.every(x => /^data:/.test(x))) qimgPut(rec.id, u);
+  return u;
+}
 
 // ----- highlighter: tap or drag across words in a question or extract, or swipe over a screenshot, like a highlighter pen on paper -----
 // Highlights are kept on this device per question (localStorage), so they are still there when you come back.
@@ -474,7 +498,7 @@ async function tutorSend(text, withPad){
   const msgs = TUTOR.msgs.slice(0, -1).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
   msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
   const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
-  if (qImgs.length) { if (await claudeImages()) { opts.images = qImgs.map(qimgBlob); msgs[msgs.length-1].content += `\n[Attached first: ${qImgs.length > 1 ? 'the screenshots' : 'a screenshot'} of the question itself.]`; } else msgs[msgs.length-1].content += '\n[The question is in a screenshot that could not be sent.]'; }
+  if (qImgs.length) { if (await claudeImages()) { opts.images = qImgs.map(qimgBlob).filter(Boolean); msgs[msgs.length-1].content += `\n[Attached first: ${qImgs.length > 1 ? 'the screenshots' : 'a screenshot'} of the question itself.]`; } else msgs[msgs.length-1].content += '\n[The question is in a screenshot that could not be sent.]'; }
   if (blob) { if (await claudeImages()) { opts.images = [...(opts.images || []), blob]; msgs[msgs.length-1].content += '\n[Attached: a picture of my handwritten working on the drawing pad for this question, as it is right now. Read it line by line.]'; } else msgs[msgs.length-1].content += '\n[I drew something but it could not be sent.]'; }
   if (!SAMPLE.offline && tutorKnows()) opts.tools = tutorTools();
   TUTOR.ctrl = new AbortController(); opts.signal = TUTOR.ctrl.signal;
