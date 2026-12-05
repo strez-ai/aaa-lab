@@ -2753,13 +2753,14 @@ function subjLabel(s){ return isCustom(s) ? courseLabel(courseOf(s)) : `A-level 
 function ownCardHTML(s){
   const list = ownList(s);
   return `<section class="card stack s-${s}" style="gap:10px"><div><h3>Your own question</h3><p class="small muted">Type any question, or add a screenshot or photo of it, from your teacher, a textbook or a past paper. Answer it, then Claude checks the question, writes a mark scheme and marks your answer with feedback.</p></div>
-    <button class="btn primary sm" id="ownNew" style="align-self:flex-start">${ic('spark')} Write a question</button>
+    <div class="row" style="gap:8px"><label class="btn primary sm" style="cursor:pointer">${ic('camera')} Screenshot a question<input type="file" id="ownShot" accept="image/*" multiple hidden></label><button class="btn sm" id="ownNew">${ic('write')} Type a question</button></div>
     ${list.length ? `<div class="stack" style="gap:8px">${list.slice(0, 8).map(o => { const b = ownBest(o); const n = (o.tries||[]).length; return `<button class="topic-row s-${o.s}" data-own="${o.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${o.t && TOPIC[o.t] ? esc(TOPIC[o.t].name) + ' · ' : ''}<b>${o.marks} marks</b>${o.img ? ' · ' + ic('camera','style="width:13px;height:13px;vertical-align:-2px"') + ' Screenshot' : ''}</div><div class="nm" style="margin-top:3px">${esc(ownQText(o).length > 150 ? ownQText(o).slice(0,150) + '…' : ownQText(o))}</div></div><div style="text-align:right">${b == null ? '<span class="pill neutral">Not marked</span>' : `<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span>`}<div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div></div></button>`; }).join('')}</div>` : ''}
   </section>`;
 }
 function ownQText(o){ return (o.q || '').trim() || (o.qt || '').trim() || 'Question in a screenshot'; }
 function bindOwnCard(m, s){
   on(m,'#ownNew','click',()=>{ STUDY = modeOwn(null, s); window.scrollTo(0,0); render(); });
+  on(m,'#ownShot','change',e=>{ const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; STUDY = modeOwn(null, s, fs); window.scrollTo(0,0); render(); });
   on(m,'[data-own]','click',e=>{ STUDY = modeOwn(e.currentTarget.dataset.own, s); window.scrollTo(0,0); render(); });
 }
 function ownPrompt(o, answer){
@@ -2780,7 +2781,7 @@ Reply with JSON only, in this shape:
 Give 3-8 mark scheme points, 2-4 strengths and 2-4 improvements. Address the student as "you". No markdown.`;
 }
 const OWN_HANDOFF = 'First tell me briefly whether my question and its marks suit the specification. Then give the mark scheme you would use, my mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you". Treat this as a real exam board would.';
-function modeOwn(id, s0){
+function modeOwn(id, s0, files0){
   const old = id && S.own && S.own[id];
   const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', imgs: [], imgBusy: false, answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null };
   const pk = 'own:' + (old ? old.id : 'new'); padClear(pk);
@@ -2796,6 +2797,7 @@ function modeOwn(id, s0){
     for (const f of pics.slice(0, room)) { try { st.imgs.push(await qimgFromFile(f)); } catch(e){ toast('Could not read that picture'); } }
     st.imgBusy = false; rerender();
   };
+  if (files0 && files0.length) setTimeout(() => addFiles(files0), 0);
   const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && (st.q.trim().length > 20 || st.imgs.length > 0))),
     onPaste(e){ if (st.phase !== 'setup') return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); addFiles(fs); },
     render(m){ mm = m;
@@ -2808,11 +2810,11 @@ function modeOwn(id, s0){
         <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Subject</span><select id="oS">${mySubj().map(k=>`<option value="${k}" ${k===st.s?'selected':''}>${esc(SUBJ[k].name)}</option>`).join('')}</select></label>
         <label class="stack" style="gap:4px"><span class="small muted">Marks</span><input type="number" id="oM" min="1" max="40" value="${st.marks}"></label></div>
         ${ts.length ? `<label class="stack" style="gap:4px"><span class="small muted">Topic (optional)</span><select id="oT"><option value="">Any topic</option>${ts.map(t=>`<option value="${t.id}" ${t.id===st.t?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
-        <label class="stack" style="gap:4px"><span class="small muted">Question${st.imgs.length ? ' (optional with a screenshot)' : ''}</span><textarea id="oQ" style="min-height:${st.imgs.length ? 70 : 120}px" placeholder="${st.imgs.length ? 'Type anything the screenshot misses, e.g. which part you are answering.' : 'e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.'}">${esc(st.q)}</textarea></label>
-        <div class="stack" style="gap:8px"><span class="small muted">Screenshot or photo of the question (optional)</span>
+        <div class="stack" style="gap:8px"><span class="small muted">Screenshot or photo of the question</span>
           ${st.imgs.length ? `<div class="qimg-grid">${st.imgs.map((u,i)=>`<div class="qimg-th"><img src="${u}" alt="Question picture ${i+1}"><button type="button" class="qimg-x" data-qdel="${i}" aria-label="Remove picture ${i+1}">×</button></div>`).join('')}</div>` : ''}
           ${st.imgs.length < QIMG_MAX ? `<div class="row" style="gap:8px"><label class="btn sm" style="cursor:pointer">${ic('camera')} ${st.imgBusy ? 'Adding…' : st.imgs.length ? 'Add another' : 'Add a screenshot'}<input type="file" id="oImg" accept="image/*" multiple hidden></label>${navigator.clipboard && navigator.clipboard.read ? `<button type="button" class="btn ghost sm" id="oPaste">Paste</button>` : ''}</div>` : ''}
           <p class="tiny muted" style="margin:0">${claudeSees() || !(SAMPLE && SAMPLE.offline) ? 'Claude reads the picture, including any source or data, when it marks your answer.' : 'When Claude opens in a new tab to mark it, attach the same screenshot there.'} Pictures stay on this device.</p></div>
+        <label class="stack" style="gap:4px"><span class="small muted">Question${st.imgs.length ? ' (optional with a screenshot)' : ''}</span><textarea id="oQ" style="min-height:${st.imgs.length ? 70 : 120}px" placeholder="${st.imgs.length ? 'Type anything the screenshot misses, e.g. which part you are answering.' : 'e.g. Discuss the dopamine hypothesis as an explanation of schizophrenia.'}">${esc(st.q)}</textarea></label>
         <label class="stack" style="gap:4px"><span class="small muted">What should a good answer include? (optional)</span><textarea id="oN" style="min-height:70px" placeholder="Leave blank and Claude writes the mark scheme.">${esc(st.notes)}</textarea></label>
         <div class="row"><button class="btn primary" id="oGo" ${!qReady() || st.imgBusy ? 'disabled' : ''}>Start answering</button></div></section>`;
     } else {
