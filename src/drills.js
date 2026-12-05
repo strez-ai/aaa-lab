@@ -18,6 +18,8 @@ const fmt = (x, dp) => Number(x.toFixed(dp)).toString();
 const G = 9.8;
 // Slope (inclined plane) questions: the December maths mock's forces questions are mainly on slopes.
 const slope = (f) => (f.slope = true, f);
+// Arithmetic and geometric sequence/series questions: the December maths mock's sequences section is only these.
+const ag = (f) => (f.ag = true, f);
 
 const GEN = {
   'm-diff': [
@@ -68,18 +70,28 @@ const GEN = {
         sol: `∫ e^(${k}x) dx = (1/${k})e^(${k}x). From 0 to ${m}: (e^${k * m} − 1)/${k} ≈ ${fmt(ans, 4)}.` }; },
   ],
   'm-seq': [
-    () => { const a = R(-5, 12), d = nz(-4, 6), n = R(10, 40); const ans = n / 2 * (2 * a + (n - 1) * d);
+    ag(() => { const a = R(-5, 12), d = nz(-4, 6), n = R(10, 40); const ans = n / 2 * (2 * a + (n - 1) * d);
       return { q: `An arithmetic series has first term ${a} and common difference ${d}. Find the sum of the first ${n} terms.`, ans, dp: 0,
-        sol: `Sₙ = n/2 (2a + (n − 1)d) = ${n}/2 × (${2 * a} + ${(n - 1) * d}) = ${ans}.` }; },
-    () => { const a = R(4, 60); const [num, den] = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 5], [-1, 2], [-1, 3]]); const r = num / den; const ans = a / (1 - r);
+        sol: `Sₙ = n/2 (2a + (n − 1)d) = ${n}/2 × (${2 * a} + ${(n - 1) * d}) = ${ans}.` }; }),
+    ag(() => { const a = R(4, 60); const [num, den] = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 5], [-1, 2], [-1, 3]]); const r = num / den; const ans = a / (1 - r);
       return { q: `A geometric series has first term ${a} and common ratio ${num}/${den}. Find the sum to infinity (2 d.p. if needed).`, ans, dp: 2,
-        sol: `|r| < 1, so S∞ = a/(1 − r) = ${a}/(1 − (${num}/${den})) = ${fmt(ans, 4)}.` }; },
+        sol: `|r| < 1, so S∞ = a/(1 − r) = ${a}/(1 − (${num}/${den})) = ${fmt(ans, 4)}.` }; }),
     () => { const a = R(1, 3), b = nz(-3, 4), n = R(4, 7), k = R(2, 3); const ans = comb(n, k) * Math.pow(a, n - k) * Math.pow(b, k);
       return { q: `Find the coefficient of x${k === 2 ? '²' : '³'} in the expansion of (${a} ${b < 0 ? '−' : '+'} ${Math.abs(b)}x)^${n}.`, ans, dp: 0,
         sol: `Term = ${n}C${k} × ${a}^${n - k} × (${b}x)^${k} = ${comb(n, k)} × ${Math.pow(a, n - k)} × ${Math.pow(b, k)} = ${ans}.` }; },
-    () => { const a = R(2, 9), r = pick([2, 3, 1.5, 0.5]), n = R(5, 9); const ans = a * (1 - Math.pow(r, n)) / (1 - r);
+    ag(() => { const a = R(2, 9), r = pick([2, 3, 1.5, 0.5]), n = R(5, 9); const ans = a * (1 - Math.pow(r, n)) / (1 - r);
       return { q: `Find the sum of the first ${n} terms of a geometric series with first term ${a} and common ratio ${r} (2 d.p. if needed).`, ans, dp: 2,
-        sol: `Sₙ = a(1 − rⁿ)/(1 − r) = ${a}(1 − ${r}^${n})/(1 − ${r}) = ${fmt(ans, 4)}.` }; },
+        sol: `Sₙ = a(1 − rⁿ)/(1 − r) = ${a}(1 − ${r}^${n})/(1 − ${r}) = ${fmt(ans, 4)}.` }; }),
+    ag(() => { const a = R(2, 9), d = R(3, 9), X = pick([500, 1000, 1500, 2000, 3000]); let n = 1; while (n / 2 * (2 * a + (n - 1) * d) <= X) n++;
+      return { q: `An arithmetic series has first term ${a} and common difference ${d}. Find the least number of terms for the sum to exceed ${X}.`, ans: n, dp: 0, sol: `n/2 (${2 * a} + ${d}(n − 1)) > ${X}, so ${d}n²${sgn(2 * a - d)}n − ${2 * X} > 0. Solve the quadratic and take the next whole number: n = ${n}. Check: S${n - 1} = ${(n - 1) / 2 * (2 * a + (n - 2) * d)}, S${n} = ${n / 2 * (2 * a + (n - 1) * d)}.` }; }),
+    ag(() => { const a = R(3, 20), d = R(2, 9), m = R(3, 8), k = R(8, 14); const um = a + (m - 1) * d, uk = a + (k - 1) * d, n = R(15, 30); const ans = n / 2 * (2 * a + (n - 1) * d);
+      return { q: `In an arithmetic series the ${m}th term is ${um} and the ${k}th term is ${uk}. Find the sum of the first ${n} terms.`, ans, dp: 0, sol: `a + ${m - 1}d = ${um} and a + ${k - 1}d = ${uk}. Subtracting: ${k - m}d = ${uk - um}, so d = ${d}, a = ${a}. S${n} = ${n}/2 (${2 * a} + ${n - 1}×${d}) = ${ans}.` }; }),
+    ag(() => { const a = pick([2, 3, 4, 5, 6]), r = pick([2, 3, -2, 0.5, -0.5]); const m = 2, k = 5; const um = a * r ** (m - 1), uk = a * r ** (k - 1);
+      return { q: `The second term of a geometric sequence is ${um} and the fifth term is ${uk}. Find the common ratio.`, ans: r, dp: 2, sol: `ar = ${um}, ar⁴ = ${uk}. Dividing: r³ = ${uk / um}, so r = ${r}.` }; }),
+    ag(() => { const a = R(2, 20), r = pick([1.1, 1.2, 1.25, 1.5, 2]), X = pick([500, 1000, 5000, 10000]); const ans = Math.ceil(Math.log(1 + X * (r - 1) / a) / Math.log(r) + 1e-9);
+      return { q: `A geometric series has first term ${a} and common ratio ${r}. Find the smallest n for which the sum of the first n terms exceeds ${X}.`, ans, dp: 0, sol: `${a}(${r}ⁿ − 1)/(${r} − 1) > ${X}, so ${r}ⁿ > ${fmt(1 + X * (r - 1) / a, 4)}. Take logs: n > ${fmt(Math.log(1 + X * (r - 1) / a) / Math.log(r), 4)}, so n = ${ans}.` }; }),
+    ag(() => { const P = pick([12000, 15000, 18000, 20000, 25000]), pc = pick([10, 12, 15, 20]), T = pick([3000, 4000, 5000, 6000]); const r = 1 - pc / 100; const ans = Math.ceil(Math.log(T / P) / Math.log(r) + 1e-9);
+      return { q: `A car bought for £${P} loses ${pc}% of its value each year. After how many whole years is it first worth less than £${T}?`, ans, dp: 0, sol: `Value after n years = ${P} × ${r}ⁿ. ${r}ⁿ < ${fmt(T / P, 4)}, so n > ln(${fmt(T / P, 4)})/ln(${r}) = ${fmt(Math.log(T / P) / Math.log(r), 4)} (the inequality flips because ln ${r} < 0). n = ${ans}.` }; }),
   ],
   'm-exp': [
     () => { const a = pick([2, 3]), p = pick([1, a, a * a]), q = pick([a * a * a, a * a]); const xs = [p, q].map(v => Math.round(Math.log(v) / Math.log(a))); const ans = Math.max(...xs);
