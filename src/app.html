@@ -1231,7 +1231,7 @@ function pickPaper(s, paper, target){
 }
 function modePaper(s, paper, target){
   const qs = pickPaper(s, paper, target); const mins = qs.reduce((a,q)=>a+minsFor(q),0);
-  const st = { phase:'write', ans:{}, ticks:{}, level:{}, score:{}, start:Date.now(), timer:null, saved:false };
+  const st = { phase:'write', ans:{}, ticks:{}, level:{}, score:{}, ai:{}, aiBusy:0, start:Date.now(), timer:null, saved:false };
   const total = qs.reduce((a,q)=>a+q.marks,0); qs.forEach(q => { padClear('paper:'+q.id); if (q.draw) padGet('paper:'+q.id).open = true; });
   const sug = (q) => { const T = st.ticks[q.id] || new Set(); const L = st.level[q.id]; if (q.levels && L!=null) { const r = q.levels[L]; return Math.round(r[0] + (r[1]-r[0]) * Math.min(1, T.size/q.points.length*1.2)); } return Math.min(q.marks, Math.round(T.size / q.points.length * q.marks)); };
   const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), render(m){
@@ -1260,21 +1260,33 @@ function modePaper(s, paper, target){
     }
     const got = qs.reduce((a,q)=>a+(st.score[q.id] ?? sug(q)),0);
     m.innerHTML = studyShell(title, s, 100, `<section class="card pad-lg row between"><div><div class="eyebrow">${st.saved?'Saved':'Your mark so far'}</div><div class="result-big mono">${got}/${total}</div><p class="small muted">${Math.round(got/total*100)}% · took ${plural(st.taken||0,'minute')} of ${mins}</p></div>
-        <div class="stack" style="gap:8px">${SAMPLE?`<button class="btn" id="pai">${ic('spark')} Mark it with Claude</button>`:''}<button class="btn primary" id="psave">${st.saved?'Done':'Save marks'}</button></div></section>
+        <div class="stack" style="gap:8px">${SAMPLE?`<button class="btn" id="pai" ${st.aiBusy?'disabled':''}>${ic('spark')} ${st.aiBusy ? `Marking ${st.aiBusy} of ${qs.length}…` : Object.keys(st.ai).length ? 'Mark again with Claude' : 'Mark it with Claude'}</button>`:''}<button class="btn primary" id="psave">${st.saved?'Done':'Save marks'}</button></div></section>
       <p class="small muted">Tick each mark-scheme point your answer clearly makes${qs.some(q=>q.levels)?', and pick a level for extended answers':''}. Or press Mark it with Claude for an examiner's view of the whole paper.</p>
       ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><b class="small">Q${i+1} · ${esc(TOPIC[q.t].name)}</b><span class="mono small">${st.score[q.id] ?? sug(q)}/${q.marks}</span></div><div class="small" style="font-weight:600;white-space:pre-line">${hlText('p:'+q.id, q.q)}</div>
         <div class="feedback small"><div class="eyebrow" style="margin-bottom:4px">Your answer</div>${esc(st.ans[q.id]||(padHasInk('paper:'+q.id)?'(drawn by hand)':'(blank)'))}${padShowHTML('paper:'+q.id, ' ')}</div>
         <div>${q.points.map((p,j)=>`<label class="ms-item"><input type="checkbox" data-pt="${q.id}" data-j="${j}" ${(st.ticks[q.id]||new Set()).has(j)?'checked':''}><span class="small">${esc(p)}</span></label>`).join('')}</div>
         ${q.levels?`<div class="row">${q.levels.map((L,j)=>`<button class="btn sm" data-pl="${q.id}" data-j="${j}" aria-pressed="${st.level[q.id]===j}" style="${st.level[q.id]===j?'border-color:var(--accent);background:var(--accent-soft)':''}">L${q.levels.length-j} · ${L[0]}-${L[1]}</button>`).join('')}</div>`:''}
         <div class="row" style="gap:8px"><span class="small muted">Mark</span><input type="number" data-ps="${q.id}" min="0" max="${q.marks}" value="${st.score[q.id] ?? sug(q)}" style="width:80px"><span class="small muted">/ ${q.marks}</span></div>
+        ${st.ai[q.id] ? `<div class="feedback stack" style="gap:8px"><div class="eyebrow">${ic('spark','style="width:14px;height:14px;vertical-align:-2px"')} Claude as examiner</div>${aiHTML(st.ai[q.id])}</div>` : ''}
         <div class="tiny muted"><b>Examiner tip.</b> ${esc(q.tip)}</div></section>`).join('')}`, '');
     quitHandler(m);
     const y = () => window.scrollY;
     on(m,'[data-pt]','change',e=>{ const id = e.target.dataset.pt; const T = st.ticks[id] ||= new Set(); e.target.checked ? T.add(+e.target.dataset.j) : T.delete(+e.target.dataset.j); delete st.score[id]; const k = y(); o.render(m); window.scrollTo(0,k); });
     on(m,'[data-pl]','click',e=>{ const id = e.currentTarget.dataset.pl; st.level[id] = +e.currentTarget.dataset.j; delete st.score[id]; const k = y(); o.render(m); window.scrollTo(0,k); });
     on(m,'[data-ps]','change',e=>{ const q = qs.find(x=>x.id===e.target.dataset.ps); st.score[q.id] = Math.max(0, Math.min(q.marks, +e.target.value||0)); const k = y(); setTimeout(()=>{ if (STUDY !== o) return; o.render(m); window.scrollTo(0,k); }, 0); });
-    on(m,'#pai','click',()=>handoff(paperPrompt(qs, st.ans)));
-    on(m,'#psave','click',()=>{ if (st.saved) { endStudy(); return; } qs.forEach(q=>{ (S.exam[q.id] ||= []).push({ at:Date.now(), score: st.score[q.id] ?? sug(q), max:q.marks, by:'paper' }); }); today().x += qs.length; save(); st.saved = true; toast(`Saved ${got}/${total}`); o.render(m); });
+    // Marks each question in the app, one after another, with the drawing for it. Without Claude in the app (no key), it opens Claude with the whole paper instead.
+    on(m,'#pai','click',async ()=>{ if (st.aiBusy) return;
+      if (SAMPLE.offline && !getKey()) { handoff(paperPrompt(qs, st.ans)); return; }
+      const k0 = y(); st.ai = {};
+      for (let i = 0; i < qs.length; i++) { const q = qs[i], a = (st.ans[q.id] || '').trim(), pk = 'paper:' + q.id;
+        st.aiBusy = i + 1; if (STUDY === o) { const k = y(); o.render(m); window.scrollTo(0, k); }
+        if (a.length < 5 && !padHasInk(pk)) { st.ai[q.id] = { mark:0, summary:'No answer, so no marks.' }; st.score[q.id] = 0; continue; }
+        try { const r = await markWithDrawing(examPrompt(q, a || '(written answer left blank; see the drawing)'), pk, { modelTier:'default' }); st.ai[q.id] = r; if (typeof r.mark === 'number') st.score[q.id] = Math.max(0, Math.min(q.marks, Math.round(r.mark))); }
+        catch(err){ st.ai[q.id] = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page. Allow Claude when the page asks, then press Mark again.' : err && err.code==='rate_limited' ? 'Claude is busy just now. Wait a minute and press Mark again.' : 'Marking this question failed just now. Press Mark again in a moment.' }; }
+      }
+      st.aiBusy = 0; st.saved = false; if (STUDY === o) { o.render(m); window.scrollTo(0, k0); }
+      const ok = qs.filter(q => st.ai[q.id] && !st.ai[q.id].error).length; toast(ok === qs.length ? 'Claude marked every question. Check the marks, then save.' : `Claude marked ${ok} of ${qs.length} questions`); });
+    on(m,'#psave','click',()=>{ if (st.saved) { endStudy(); return; } qs.forEach(q=>{ const rec = { at:Date.now(), score: st.score[q.id] ?? sug(q), max:q.marks, by:'paper' }, a = st.ai[q.id]; if ((st.ans[q.id]||'').trim()) rec.ans = st.ans[q.id].slice(0, 3000); if (a && a.summary) rec.fb = [a.summary, ...(a.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); }); today().x += qs.length; save(); st.saved = true; toast(`Saved ${got}/${total}`); o.render(m); });
   }};
   return o;
 }
