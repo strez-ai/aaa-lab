@@ -542,7 +542,7 @@ function mockCards(s){ return mockTopics(s).flatMap(id => BYTOPIC[id] || []).fil
 const P3_MARKS = [5, 8, 12, 25];
 // Questions marked focus cover the teacher's list for the mock: aid; costs, revenue and profit; negative externalities;
 // inflation; monetary policy; supply-side policy. Most are modelled on real Edexcel questions, named in q.ref.
-function p3Mock(q){ return q.s === 'econ' && q.paper === 'Paper 3' && /^Extract/.test(q.q) && P3_MARKS.includes(q.marks); }
+function p3Mock(q){ return q.s === 'econ' && q.paper === 'Paper 3' && /^(Extract|Figure)/.test(q.q) && P3_MARKS.includes(q.marks); }
 function econMockOn(){ return mockOn() && mockTopics('econ').length > 0; }
 function mockExamQs(s){ const ts = mockTopics(s); return EXAMQ.filter(q => (!s || q.s === s) && ts.includes(q.t) && mockQOk(q)).sort((a,b) => (a.s==='econ' && b.s==='econ' ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus || (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
 function startMockReview(s){ const ids = mockCards(s); if (!ids.length) { toast('No cards in your mock topics'); return; } STUDY = reviewSession({ title: mockCfg().title + ' review', s: s||null, ids: priorityCards(ids, 40), review:true }, 'mock-review'); window.scrollTo(0,0); render(); }
@@ -1208,8 +1208,20 @@ function modeNotes(set){
   }};
 }
 // Mock paper: several exam questions under one timer, then marked against the mark schemes (or by Claude).
-function paperSel(s){ const mk = mockOn() && mockExamQs(s).length > 0; return PAPER_SEL.p === 'auto' ? (mk ? 'mock' : 'all') : PAPER_SEL.p === 'mock' && !mk ? 'all' : PAPER_SEL.p; }
+function paperSel(s){ const mk = mockOn() && mockExamQs(s).length > 0; if (SETS[PAPER_SEL.p] && SETS[PAPER_SEL.p].s !== s) return mk ? 'mock' : 'all'; return PAPER_SEL.p === 'auto' ? (mk ? 'mock' : 'all') : PAPER_SEL.p === 'mock' && !mk ? 'all' : PAPER_SEL.p; }
+// School practice papers in the app: questions with the same q.set, sat in order as one paper.
+// Pairs marked EITHER/OR in the paper (e.g. 1(d) or 1(e)) give one question: the one tried less.
+const SETS = { pp3a: { s:'econ', name:'Practice paper PP3A, Section A', sub:'Tata Steel UK and the cost of living', either:['xe3m48','xe3m49'] } };
+function setQs(id){
+  const def = SETS[id]; if (!def) return [];
+  const qs = EXAMQ.filter(q => q.set === id);
+  const [a, b] = def.either || [];
+  const tries = (x) => (S.exam[x] || []).length;
+  const drop = a && b ? (tries(a) <= tries(b) ? b : a) : null;
+  return qs.filter(q => q.id !== drop);
+}
 function pickPaper(s, paper, target){
+  if (SETS[paper]) return setQs(paper);
   const pool = shuffle(paper==='mock' ? mockExamQs(s) : EXAMQ.filter(q => q.s===s && topicOn(TOPIC[q.t]) && (paper==='all' || q.paper.startsWith(paper)))).sort((a,b)=>(bestExam(a.id)==null?0:1)-(bestExam(b.id)==null?0:1));
   // A maths mock-topics paper always includes a slope question and an arithmetic/geometric series question, like the real mock.
   if (paper==='mock') ['slope', 'ag'].forEach(k => { const i = pool.findIndex(q => q[k]); if (i > 0) pool.unshift(pool.splice(i, 1)[0]); });
@@ -1224,10 +1236,10 @@ function modePaper(s, paper, target){
   const sug = (q) => { const T = st.ticks[q.id] || new Set(); const L = st.level[q.id]; if (q.levels && L!=null) { const r = q.levels[L]; return Math.round(r[0] + (r[1]-r[0]) * Math.min(1, T.size/q.points.length*1.2)); } return Math.min(q.marks, Math.round(T.size / q.points.length * q.marks)); };
   const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), render(m){
     if (!qs.length) { m.innerHTML = summaryCard('Mock paper', '0', 'No questions for that paper yet', s, false); on(m,'#done','click',endStudy); return; }
-    const title = `${SUBJ[s].short} mock paper${paper==='mock'?' · '+mockCfg().title+' topics':paper!=='all'?' · '+paper:''}`;
+    const title = SETS[paper] ? SETS[paper].name : `${SUBJ[s].short} mock paper${paper==='mock'?' · '+mockCfg().title+' topics':paper!=='all'?' · '+paper:''}`;
     if (st.phase==='write') {
       m.innerHTML = studyShell(title, s, 0, `<div class="row between" style="gap:8px"><p class="small muted" style="margin:0">${plural(qs.length,'question')} · ${total} marks · about ${mins} minutes. Answer everything, then mark it.</p>${hlBtn(qs.map(q=>'p:'+q.id))}</div>
-        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">Q${i+1} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div style="font-weight:600;line-height:1.5;white-space:pre-line">${hlText('p:'+q.id, q.q)}</div>${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${drawNeedHTML(q)}${q.s==='psych' && !q.draw ? '' : padBoxHTML('paper:'+q.id, padLabelQ(q), padTplQ(q))}</section>`).join('')}
+        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><span class="tiny muted mono">${q.sub ? esc(q.sub) : 'Q'+(i+1)} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks</span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${paperQHTML(qs, i)}${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${drawNeedHTML(q)}${q.s==='psych' && !q.draw ? '' : padBoxHTML('paper:'+q.id, padLabelQ(q), padTplQ(q))}</section>`).join('')}
         <div class="row between"><span class="small muted mono" id="pclock">0:00 / ${mins}:00</span><button class="btn primary" id="pfin">Finish and mark</button></div>`, `<span id="ptop">${mins}:00</span>`);
       quitHandler(m);
       clearInterval(st.timer); st.timer = setInterval(()=>{ const c = document.getElementById('pclock'); if (!c) { clearInterval(st.timer); return; } const sec = Math.floor((Date.now()-st.start)/1000); c.textContent = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} / ${mins}:00`; const left = Math.max(0, mins*60 - sec); const tp = document.getElementById('ptop'); if (tp) tp.textContent = `${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`; if (sec > mins*60) c.style.color = 'var(--bad)'; }, 1000);
@@ -1255,6 +1267,23 @@ function modePaper(s, paper, target){
     on(m,'#psave','click',()=>{ if (st.saved) { endStudy(); return; } qs.forEach(q=>{ (S.exam[q.id] ||= []).push({ at:Date.now(), score: st.score[q.id] ?? sug(q), max:q.marks, by:'paper' }); }); today().x += qs.length; save(); st.saved = true; toast(`Saved ${got}/${total}`); o.render(m); });
   }};
   return o;
+}
+// Source text with tables written as "cell | cell" rows (first row the header) shown as real tables.
+const hasTbl = (t) => /^.* \| .*$/m.test(t);
+function srcHTML(t){
+  const out = []; let rows = [];
+  const flush = () => { if (!rows.length) return; const [h, ...b] = rows.map(r => r.split(' | ')); out.push(`<div class="tbl-wrap" style="margin:6px 0;white-space:normal"><table><thead><tr>${h.map(c=>`<th>${esc(c.trim())}</th>`).join('')}</tr></thead><tbody>${b.map(r=>`<tr>${r.map(c=>`<td>${esc(c.trim())}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`); rows = []; };
+  t.split('\n').forEach(l => { if (l.includes(' | ')) rows.push(l); else { flush(); out.push(esc(l) + '\n'); } });
+  flush(); return out.join('');
+}
+// A question in a paper: its source in a box, then the task. A source printed for an earlier question is not repeated.
+function paperQHTML(qs, i){
+  const q = qs[i], k = q.q.lastIndexOf('\n\n');
+  if (k < 0) return `<div style="font-weight:600;line-height:1.5;white-space:pre-line">${hlText('p:'+q.id, q.q)}</div>`;
+  const src = q.q.slice(0, k), task = q.q.slice(k + 2);
+  const j = qs.slice(0, i).findIndex(x => x.q.includes(src));
+  const box = j >= 0 ? `<div class="tiny muted" style="margin-bottom:8px">Uses the same source as ${qs[j].sub ? esc(qs[j].sub) : 'Q'+(j+1)} above.</div>` : `<div class="feedback small" style="white-space:pre-line;line-height:1.55;margin-bottom:10px">${srcHTML(src)}</div>`;
+  return `<div style="min-width:0;flex:1">${box}<div style="font-weight:600;line-height:1.5">${hlText('p:'+q.id, task)}</div></div>`;
 }
 function paperPrompt(qs, ans){ const q0 = qs[0]; return `You are a senior A-level examiner for ${SUBJ[q0.s].board} ${SUBJ[q0.s].name}, marking a student's mock paper for the summer ${examYear()} exams. Mark strictly but fairly, as a real examiner would.
 
@@ -1962,8 +1991,9 @@ function vExam(m){
     ${mockOn() && !EXAM_TOPIC ? `<div class="row"><button class="btn sm ${useMock?'primary':''}" id="mockOnly">${useMock?'Showing '+esc(mockCfg().title)+' topics':'Show only '+esc(mockCfg().title)+' topics'}</button>${useMock?'<button class="btn ghost sm" id="mockAll">Show everything</button>':''}</div>`:''}
     <a class="card row between s-${EXAM_FILTER}" href="#papers" id="toPP" style="text-decoration:none;color:inherit;gap:10px"><div><h3>Real past papers</h3><p class="small muted">Sit the board's own papers under a timer and track your scores.</p></div><span class="btn sm">${ic('papers')} Past papers</span></a>
     ${ownCardHTML(EXAM_FILTER)}
+    ${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>{ const qs = setQs(id), tot = qs.reduce((a,q)=>a+q.marks,0), done = EXAMQ.filter(q=>q.set===id && S.exam[q.id]).length; return `<section class="card row between s-${d.s}" style="gap:10px"><div><h3>${esc(d.name)}</h3><p class="small muted">${esc(d.sub)} · ${plural(qs.length,'question')} · ${tot} marks · about ${qs.reduce((a,q)=>a+minsFor(q),0)} minutes${d.either?' · EITHER/OR gives you the one you have tried less':''}${done?` · ${done} tried`:''}</p></div><button class="btn primary sm" data-setgo="${id}">${ic('exam')} Sit it</button></section>`; }).join('')}
     <section class="card stack s-${EXAM_FILTER}" style="gap:10px"><div><h3>Timed mock paper</h3><p class="small muted">A set of questions under one timer, then marked against the mark schemes, or by Claude in one go. Questions you haven't tried come first.</p></div>
-      <div class="row" style="gap:8px"><select id="ppP" style="width:auto">${mockOn() && mockExamQs(EXAM_FILTER).length ? `<option value="mock" ${paperSel(EXAM_FILTER)==='mock'?'selected':''}>${esc(mockCfg().title)} topics</option>` : ''}<option value="all" ${paperSel(EXAM_FILTER)==='all'?'selected':''}>All papers</option>${papers.map(p=>`<option ${paperSel(EXAM_FILTER)===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
+      <div class="row" style="gap:8px"><select id="ppP" style="width:auto">${mockOn() && mockExamQs(EXAM_FILTER).length ? `<option value="mock" ${paperSel(EXAM_FILTER)==='mock'?'selected':''}>${esc(mockCfg().title)} topics</option>` : ''}${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>`<option value="${id}" ${paperSel(EXAM_FILTER)===id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="all" ${paperSel(EXAM_FILTER)==='all'?'selected':''}>All papers</option>${papers.map(p=>`<option ${paperSel(EXAM_FILTER)===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
     <div class="seg" role="group" aria-label="Question length">${[['all','All'],['s','Short (≤5)'],['m','Medium (6-10)'],['l','Extended (12+)'],...(EXAMQ.some(q=>q.s===EXAM_FILTER && q.draw)?[['d','Diagrams']]:[]),['new','Not tried']].map(([k,l])=>`<button data-len="${k}" aria-pressed="${EXAM_LEN===k}">${l}</button>`).join('')}</div>
     ${EXAM_TOPIC?`<div class="row"><span class="pill subj s-${EXAM_FILTER}">${esc(TOPIC[EXAM_TOPIC].name)}</span><button class="btn ghost sm" id="clearT">Show all topics</button></div>`:''}
     <div class="stack" style="gap:10px">${list.length ? '' : '<div class="empty">No questions match. Try another filter.</div>'}${list.map(q=>{ const b = bestExam(q.id); const n = (S.exam[q.id]||[]).length; return `<button class="topic-row s-${q.s}" data-q="${q.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${esc(q.paper)} · ${esc(TOPIC[q.t].name)} · <b>${q.marks} marks</b>${q.draw ? ' · <b style="color:var(--sc,var(--accent))">Diagram</b>' : ''}</div><div class="nm" style="margin-top:3px">${esc(q.q.length>150?q.q.slice(0,150)+'…':q.q)}</div></div><div style="text-align:right">${b==null?'<span class="pill neutral">Not tried</span>':`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span><div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div>`}</div></button>`; }).join('')}</div>
@@ -1976,6 +2006,7 @@ function vExam(m){
   on(m,'[data-len]','click',e=>{ EXAM_LEN = e.currentTarget.dataset.len; render(); });
   on(m,'#ppP','change',e=>{ PAPER_SEL.p = e.target.value; });
   on(m,'#ppM','change',e=>{ PAPER_SEL.m = +e.target.value; });
+  on(m,'[data-setgo]','click',e=>{ STUDY = modePaper(EXAM_FILTER, e.currentTarget.dataset.setgo, 0); window.scrollTo(0,0); render(); });
   on(m,'#ppGo','click',()=>{ STUDY = modePaper(EXAM_FILTER, paperSel(EXAM_FILTER), PAPER_SEL.m); window.scrollTo(0,0); render(); });
   bindOwnCard(m, EXAM_FILTER);
   on(m,'[data-q]','click',e=>openExam(e.currentTarget.dataset.q));
@@ -2198,7 +2229,7 @@ function modeExam(q, taskKey){
     tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).\nQuestion: ${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad shows it.' : ''}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
       <div class="row" style="justify-content:flex-end">${hlBtn(['xe:'+q.id, 'x:'+q.id])}</div>
-      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${q.q.includes('\n\n') ? `<div style="min-width:0;flex:1"><div class="feedback small" style="white-space:pre-line;line-height:1.55;margin-bottom:10px">${hlText('xe:'+q.id, q.q.slice(0, q.q.lastIndexOf('\n\n')))}</div><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${hlText('x:'+q.id, q.q.slice(q.q.lastIndexOf('\n\n') + 2))}</div></div>` : `<div style="font-size:1.08rem;font-weight:600;line-height:1.5">${hlText('x:'+q.id, q.q)}</div>`}${sayBtn(q.q)}</div>${q.ref ? `<div class="tiny muted"><b>Based on:</b> ${esc(q.ref)}</div>` : ''}<div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
+      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${q.q.includes('\n\n') ? `<div style="min-width:0;flex:1"><div class="feedback small" style="white-space:pre-line;line-height:1.55;margin-bottom:10px">${hasTbl(q.q) ? srcHTML(q.q.slice(0, q.q.lastIndexOf('\n\n'))) : hlText('xe:'+q.id, q.q.slice(0, q.q.lastIndexOf('\n\n')))}</div><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${hlText('x:'+q.id, q.q.slice(q.q.lastIndexOf('\n\n') + 2))}</div></div>` : `<div style="font-size:1.08rem;font-weight:600;line-height:1.5">${hlText('x:'+q.id, q.q)}</div>`}${sayBtn(q.q)}</div>${q.ref ? `<div class="tiny muted"><b>Based on:</b> ${esc(q.ref)}</div>` : ''}<div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
     if (st.phase==='write') {
       inner += drawNeedHTML(q);
       inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper. Or draw it below.':'Write your answer here.'}">${esc(st.answer)}</textarea>
