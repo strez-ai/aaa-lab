@@ -1211,7 +1211,10 @@ function modeNotes(set){
 function paperSel(s){ const mk = mockOn() && mockExamQs(s).length > 0; if (SETS[PAPER_SEL.p] && SETS[PAPER_SEL.p].s !== s) return mk ? 'mock' : 'all'; return PAPER_SEL.p === 'auto' ? (mk ? 'mock' : 'all') : PAPER_SEL.p === 'mock' && !mk ? 'all' : PAPER_SEL.p; }
 // School practice papers in the app: questions with the same q.set, sat in order as one paper.
 // Pairs marked EITHER/OR in the paper (e.g. 1(d) or 1(e)) give one question: the one tried less.
-const SETS = { pp3a: { s:'econ', name:'Practice paper PP3A, Section A', sub:'Tata Steel UK and the cost of living', either:['xe3m48','xe3m49'] } };
+const SETS = {
+  pp3a: { s:'econ', name:'Practice paper PP3A, Section A', sub:'Tata Steel UK and the cost of living', either:['xe3m48','xe3m49'] },
+  pp3b: { s:'econ', name:'Practice paper PP3A, Section B', sub:'Aid and development in Rwanda', either:['xe3m53','xe3m54'] },
+};
 function setQs(id){
   const def = SETS[id]; if (!def) return [];
   const qs = EXAMQ.filter(q => q.set === id);
@@ -1303,8 +1306,11 @@ function paperQHTML(qs, i){
   const q = qs[i], k = q.q.lastIndexOf('\n\n');
   if (k < 0) return `<div style="font-weight:600;line-height:1.5;white-space:pre-line">${hlText('p:'+q.id, q.q)}</div>`;
   const src = q.q.slice(0, k), task = q.q.slice(k + 2);
-  const j = qs.slice(0, i).findIndex(x => x.q.includes(src));
-  const box = j >= 0 ? `<div class="tiny muted" style="margin-bottom:8px">Uses the same source as ${qs[j].sub ? esc(qs[j].sub) : 'Q'+(j+1)} above.</div>` : `<div class="feedback small" style="white-space:pre-line;line-height:1.55;margin-bottom:10px">${srcHTML(src)}</div>`;
+  // Each source (a figure or an extract, separated by blank lines) is printed once; later questions point back to it.
+  const name = (b) => (b.split('\n')[0].match(/^(Figure \d+|Extract [A-Z])/) || [b.split('\n')[0].slice(0, 40)])[0];
+  const fresh = [], seen = [];
+  src.split('\n\n').forEach(b => { const j = qs.slice(0, i).findIndex(x => x.q.includes(b)); if (j < 0) fresh.push(b); else seen.push(name(b) + ' (' + (qs[j].sub ? qs[j].sub : 'Q'+(j+1)) + ')'); });
+  const box = (seen.length ? `<div class="tiny muted" style="margin-bottom:8px">Also uses ${esc(seen.join(', '))}, shown above.</div>` : '') + (fresh.length ? `<div class="feedback small" style="white-space:pre-line;line-height:1.55;margin-bottom:10px">${srcHTML(fresh.join('\n\n'))}</div>` : '');
   return `<div style="min-width:0;flex:1">${box}<div style="font-weight:600;line-height:1.5">${hlText('p:'+q.id, task)}</div></div>`;
 }
 function paperPrompt(qs, ans){ const q0 = qs[0]; return `You are a senior A-level examiner for ${SUBJ[q0.s].board} ${SUBJ[q0.s].name}, marking a student's mock paper for the summer ${examYear()} exams. Mark strictly but fairly, as a real examiner would.
