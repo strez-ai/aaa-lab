@@ -58,6 +58,14 @@ body.setup .tutor-fab{display:none}
 .tmsg.u{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px;white-space:pre-wrap}
 .tmsg.a{align-self:flex-start;background:var(--surface-2);border:1px solid var(--line);border-bottom-left-radius:4px}
 .tmsg.a p{margin:0 0 8px}.tmsg.a p:last-child{margin:0}.tmsg.a ul{margin:4px 0 8px;padding-left:18px}
+.tmsg.w{align-self:center;max-width:100%;background:none;border:1px dashed var(--line);color:var(--muted);font-size:.78rem;padding:3px 10px;border-radius:999px}
+.twatch{padding:8px 14px;border-bottom:1px solid var(--line);font-size:.8rem;color:var(--muted);gap:10px;flex-wrap:nowrap}
+.tutor.watching .tutor-in textarea{min-height:42px}
+.tutor.watching .tutor-in{padding:8px 10px;gap:6px}
+.twatch.on{background:var(--accent-soft);color:var(--fg)}
+.twatch .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--faint);margin-right:6px;vertical-align:1px}
+.twatch.on .dot{background:var(--good,#2a9d5c);animation:twp 1.6s ease-in-out infinite}
+@keyframes twp{50%{opacity:.35}}
 .tmsg img{max-width:100%;border-radius:8px;margin-top:6px;background:#fff;display:block}
 .tutor-in{border-top:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow-y:auto}
 .tutor-in textarea{min-height:64px;max-height:160px}
@@ -368,7 +376,36 @@ function hlPaint(root){ (root || document).querySelectorAll('canvas[data-hli]').
 
 // ----- tutor -----
 // Context: the screen that is open sets TUTOR.here with what Claude should know. Opening the tutor starts a chat about it.
-const TUTOR = { open:false, here:null, ctx:null, msgs:[], busy:false, view:'chat', draw:false, draft:'', ctrl:null };
+const TUTOR = { open:false, here:null, ctx:null, msgs:[], busy:false, view:'chat', draw:false, draft:'', ctrl:null, watch:false, wLast:0, wSig:null, wTimer:null };
+// Watch me answer: with the tutor open on a question, Claude looks at the question, what the student has typed and what they have drawn
+// whenever they pause, and gives a short nudge. Screens call tutorWatchPoke() when the answer or drawing changes.
+const WATCH_IDLE = 9000, WATCH_GAP = 30000;
+const WATCH_ASK = "[Live check: sent by the app because I paused, not typed by me] Look at the question I am on and everything I have written and drawn for it so far. Reply in at most 2 short lines. If I'm on track, say so in a few words and name the next thing to do for marks. If there's a mistake, or a mark I'm about to miss, nudge me towards it with a hint or a question. Don't write any of the answer for me. If there is nothing useful to add, reply only: Keep going 👍";
+function tutorLive(){ return !!(SAMPLE && !(SAMPLE.offline && !getKey())); }
+function watchSig(){ const c = TUTOR.here; if (!c) return null; const a = typeof c.ans === 'function' ? c.ans() : ''; const pk = c.padKey; const n = pk && padHasInk(pk) ? padGet(pk).strokes.length : 0; return { key:c.key + (typeof c.cur === 'function' ? ':' + c.cur() : ''), a, n }; }
+function watchChanged(o, n){ if (!n) return false; if (!o || o.key !== n.key) return n.a.trim().length >= 15 || n.n > 0; const d = Math.abs(n.a.length - o.a.length) + (n.a !== o.a && n.a.length === o.a.length ? 20 : 0); return d >= 25 || Math.abs(n.n - o.n) >= 2 || (n.n !== o.n && d >= 10); }
+function tutorWatchPoke(delay){ clearTimeout(TUTOR.wTimer); if (!TUTOR.watch) return; TUTOR.wTimer = setTimeout(tutorWatchFire, delay != null ? delay : WATCH_IDLE); }
+function tutorWatchFire(){
+  if (!TUTOR.watch || !TUTOR.open || TUTOR.view !== 'chat' || !tutorLive()) return;
+  const c = TUTOR.here; if (!c || c.kind !== 'question') return;
+  if (TUTOR.busy || document.activeElement && document.activeElement.id === 'tq' || (TUTOR.draft || '').trim()) { tutorWatchPoke(); return; }
+  const wait = WATCH_GAP - (Date.now() - TUTOR.wLast); if (wait > 0) { tutorWatchPoke(wait + 200); return; }
+  const sig = watchSig(); if (!watchChanged(TUTOR.wSig, sig)) return;
+  TUTOR.wSig = sig; TUTOR.wLast = Date.now();
+  tutorSend(WATCH_ASK, false, { watch:true });
+}
+function tutorWatchSet(v){ TUTOR.watch = !!v; clearTimeout(TUTOR.wTimer); if (v) { TUTOR.wSig = TUTOR.wSig && TUTOR.here && TUTOR.wSig.key === TUTOR.here.key ? TUTOR.wSig : { key: TUTOR.here ? TUTOR.here.key : '', a:'', n:0 }; tutorWatchPoke(1500); } }
+// The Watch me button on a question screen: opens the tutor beside the question with watching on.
+function tutorWatchStart(){
+  if (!tutorLive()) { toast('Watching needs Claude inside the app: use the Claude version, or add an API key in Progress, Settings.'); return; }
+  tutorOpen(); TUTOR.view = 'chat';
+  if (!TUTOR.watch) TUTOR.msgs.push({ role:'assistant', content:"I'm watching this question with you. Each time you pause, I'll look at what you've written and drawn and give you a quick nudge. I won't write it for you. Ask me anything, any time.", local:true });
+  tutorWatchSet(true); tutorRender();
+}
+function watchCtaHTML(){ return tutorLive() ? `<div class="feedback small row between noprint watch-cta" style="gap:10px;flex-wrap:nowrap"><span>${TUTOR.watch && TUTOR.open ? '<b>Claude is watching.</b> It looks at your answer and drawing each time you pause.' : '<b>Want Claude beside you?</b> It sees this question, your answer and your drawing, and nudges you as you go.'}</span><button type="button" class="btn sm ${TUTOR.watch && TUTOR.open ? 'ghost' : 'primary'}" data-watchme style="white-space:nowrap">${ic('spark')} ${TUTOR.watch && TUTOR.open ? 'Open chat' : 'Watch me answer'}</button></div>` : ''; }
+function watchCtaRefresh(){ document.querySelectorAll('.watch-cta').forEach(el => { const box = document.createElement('div'); box.innerHTML = watchCtaHTML(); if (box.firstElementChild) el.replaceWith(box.firstElementChild); else el.remove(); }); }
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-watchme]')) tutorWatchStart(); });
+function tutorCtxRefresh(){ const el = document.querySelector('#tutor .tutor-ctx > span'); if (el) el.innerHTML = tutorCtxLine(); }
 const TUTOR_PAD = 'tutor';
 function tutorHere(ctx){ TUTOR.here = ctx; }
 function tutorFab(){ let b = document.getElementById('tutorFab'); if (!b) { b = document.createElement('button'); b.id = 'tutorFab'; b.className = 'tutor-fab noprint'; b.type = 'button'; b.innerHTML = `${ic('spark')}<span>Ask Claude</span>`; b.title = 'Ask Claude'; b.addEventListener('click', () => tutorOpen()); document.body.appendChild(b); } b.hidden = TUTOR.open || !SAMPLE || !CARDS.length; }
@@ -378,7 +415,7 @@ function tutorOpen(opts = {}){
   TUTOR.view = opts.view || 'chat'; TUTOR.open = true; tutorRender();
   if (opts.ask) tutorSend(opts.ask, opts.withPad);
 }
-function tutorClose(){ TUTOR.open = false; if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} const d = document.getElementById('tutor'); if (d) d.remove(); document.body.style.overflow = ''; document.body.style.paddingRight = ''; document.body.style.paddingLeft = ''; document.body.style.paddingBottom = ''; ['--tutor-r','--tutor-l','--tutor-b'].forEach(k => document.body.style.removeProperty(k)); tutorFab(); }
+function tutorClose(){ TUTOR.open = false; clearTimeout(TUTOR.wTimer); if (TUTOR.ctrl) try { TUTOR.ctrl.abort(); } catch(e){} const d = document.getElementById('tutor'); if (d) d.remove(); document.body.style.overflow = ''; document.body.style.paddingRight = ''; document.body.style.paddingLeft = ''; document.body.style.paddingBottom = ''; ['--tutor-r','--tutor-l','--tutor-b'].forEach(k => document.body.style.removeProperty(k)); tutorFab(); watchCtaRefresh(); }
 // Where the tutor sits. Wide screens: docked beside the page (the page shrinks so nothing is hidden) or a floating window you can drag and resize.
 // Phones: a sheet at the bottom; drag its top bar to make it taller or shorter, and the page scrolls above it.
 const TPOS_KEY = 'aaalab.tutorPos';
@@ -439,8 +476,8 @@ function tutorRender(){
       ${items.length ? `<div class="tmist">${items.map((x,i)=>`<button type="button" data-mi="${i}"><div class="small"><b>${esc(x.label)}</b></div><div class="tiny muted">${esc(x.sub)}</div></button>`).join('')}</div>` : '<p class="small">Nothing to go through yet. Cards you get wrong and exam answers under 60% appear here.</p>'}</div>`;
   } else {
     const starters = c ? (c.kind === 'question' ? [['hint','Give me a hint'],['plan','How should I structure this?'],['check','Check my working so far'],['explain','Explain the topic']] : c.kind === 'review' ? [['why','Why was I wrong?'],['teach','Teach me this properly'],['quiz','Quiz me on it']] : [['explain','Explain this simply'],['example','Give me an exam example'],['quiz','Quiz me on it']]) : [['plan','Go through today\'s plan'],['mist','Go through my mistakes']];
-    body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `${x.auto ? '<div class="tiny" style="opacity:.85;margin-top:6px">Your working was sent with this</div>' : ''}<img src="${x.img}" alt="Your drawing"${x.auto ? ' style="max-height:120px;width:auto"' : ''}>` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
-      ${!TUTOR.busy ? `<div class="row" style="gap:6px;flex-wrap:wrap">${starters.map(([k,l])=>`<button type="button" class="btn sm" data-ts="${k}">${l}</button>`).join('')}${c ? '<button type="button" class="btn sm ghost" data-ts="mist">My mistakes</button>' : ''}</div>` : ''}
+    body = `<div class="tutor-log" id="tlog">${TUTOR.msgs.length ? TUTOR.msgs.map(x => x.watch ? `<div class="tmsg w">${x.moved ? 'Moved to ' + esc(x.moved) + '. ' : ''}Claude looked at your answer${x.img ? ' and drawing' : ''}</div>` : x.role === 'user' ? `<div class="tmsg u">${esc(x.content)}${x.img ? `${x.auto ? '<div class="tiny" style="opacity:.85;margin-top:6px">Your working was sent with this</div>' : ''}<img src="${x.img}" alt="Your drawing"${x.auto ? ' style="max-height:120px;width:auto"' : ''}>` : ''}</div>` : `<div class="tmsg a">${x.content ? mdLite(x.content) : '<span class="muted">Thinking…</span>'}</div>`).join('') : `<p class="small muted" style="margin:0">${c && c.kind === 'question' ? 'Stuck? Ask for a hint and Claude nudges you one step at a time without giving the answer away. You can draw your working or a graph and send it too.' : 'Ask a question, or start with one of these.'}</p>`}
+      ${!TUTOR.busy && !(TUTOR.watch && TUTOR.msgs.some(x => !x.local)) ? `<div class="row" style="gap:6px;flex-wrap:wrap">${starters.map(([k,l])=>`<button type="button" class="btn sm" data-ts="${k}">${l}</button>`).join('')}${c ? '<button type="button" class="btn sm ghost" data-ts="mist">My mistakes</button>' : ''}</div>` : ''}
       ${viaLink ? `<p class="tiny muted" style="margin:0">In this version, Send opens Claude in a new tab with everything filled in, which uses your Claude plan for free. ${TUTOR.draw ? 'Drawings cannot be sent that way: press Save image on the pad and attach it in Claude. ' : ''}The Claude version of AAA Lab answers right here and reads your drawings.</p>` : ''}</div>
       <div class="tutor-in">${TUTOR.draw ? padHTML(TUTOR_PAD) : ''}
         <textarea id="tq" placeholder="${c && c.kind==='question' ? 'e.g. I don\'t know how to start' : 'Ask Claude…'}" ${TUTOR.busy?'disabled':''}>${esc(TUTOR.draft)}</textarea>
@@ -448,13 +485,15 @@ function tutorRender(){
           <div class="row" style="gap:6px">${TUTOR.msgs.length ? '<button type="button" class="btn sm ghost" id="tNew">New chat</button>' : ''}${TUTOR.busy ? '<button type="button" class="btn sm" id="tStop">Stop</button>' : '<button type="button" class="btn sm primary" id="tSend">Send</button>'}</div></div></div>`;
   }
   d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3>${tPhone() ? '' : (tPos().mode === 'float' ? `<button type="button" class="btn ghost sm" id="tDock" title="Dock beside the page">Dock</button>` : `<button type="button" class="btn ghost sm" id="tSide" title="Move to the other side">${tPos().side === 'left' ? 'Right →' : '← Left'}</button><button type="button" class="btn ghost sm" id="tFloat" title="Float it, then drag it anywhere and resize from the corner">Float</button>`)}<button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>${!tPhone() && tPos().mode !== 'float' ? '<div class="tutor-grip" title="Drag to resize"></div>' : ''}
-    ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>` : ''}${body}`;
-  tutorPlace(d); tutorDrag(d);
+    ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>${c && c.kind === 'question' && tutorLive() ? `<div class="twatch row between${TUTOR.watch ? ' on' : ''}"><span><span class="dot"></span>${TUTOR.watch ? 'Watching your answer: I look when you pause.' : 'Watch me answer: Claude looks at your answer and drawing when you pause.'}</span><button type="button" class="btn sm ${TUTOR.watch ? '' : 'primary'}" id="tWatch" aria-pressed="${TUTOR.watch}">${TUTOR.watch ? 'Stop' : 'Watch me'}</button></div>` : ''}` : ''}${body}`;
+  d.classList.toggle('watching', !!(TUTOR.watch && c && c.kind === 'question'));
+  tutorPlace(d); tutorDrag(d); watchCtaRefresh();
   on(d,'#tFloat','click',()=>{ const q = tPos(); q.mode = 'float'; tPosSet(q); tutorRender(); });
   on(d,'#tDock','click',()=>{ const q = tPos(); q.mode = 'dock'; tPosSet(q); tutorRender(); });
   on(d,'#tSide','click',()=>{ const q = tPos(); q.side = q.side === 'left' ? 'right' : 'left'; tPosSet(q); tutorRender(); });
   const log = d.querySelector('#tlog'); if (log) log.scrollTop = log.scrollHeight;
   on(d,'#tClose','click',tutorClose);
+  on(d,'#tWatch','click',()=>{ const v = !TUTOR.watch; if (v && !TUTOR.msgs.some(x => x.local)) TUTOR.msgs.push({ role:'assistant', content:"I'm watching. Each time you pause, I'll look at what you've written and drawn and give you a quick nudge. I won't write it for you.", local:true }); tutorWatchSet(v); tutorRender(); });
   on(d,'#tKnow','change',e=>{ S.settings.tutorKnows = e.target.checked; save(); toast(e.target.checked ? 'Claude now sees your progress, scores and mistakes automatically' : 'Claude only sees the question you are on'); });
   on(d,'#tBack','click',()=>{ TUTOR.view = 'chat'; tutorRender(); });
   on(d,'#tNew','click',()=>{ TUTOR.msgs = []; TUTOR.ctx = TUTOR.here; padClear(TUTOR_PAD); TUTOR.draw = false; tutorRender(); });
@@ -487,17 +526,20 @@ How to tutor:
 ${tutorKnows() ? `
 What you know about their revision so far (from the app, always up to date; use it to personalise. You can see everything else in the app through your tools: every topic, past answers and feedback, wrong cards, past papers, exam timetable, mocks, settings, activity, starred and own questions, and any card. Look things up rather than guessing):
 ${progressBrief()}
-` : ''}${c ? `\nWhat they are looking at now:\n${c.text}${c.live ? '\n' + c.live() : ''}` : ''}`;
+` : ''}${TUTOR.watch ? `\nWatching: the app sends you a "[Live check]" message whenever they pause while answering. Those are automatic, not typed by them: keep each reply to one or two short lines, never write any of the answer, and do not repeat a nudge you already gave unless they ignored it and it still matters.\n` : ''}${c ? `\nWhat they are looking at now:\n${c.text}${c.live ? '\n' + c.live() : ''}` : ''}`;
 }
-async function tutorSend(text, withPad){
+async function tutorSend(text, withPad, so = {}){
   if (TUTOR.busy) return;
-  if (TUTOR.here && TUTOR.ctx && TUTOR.here.key === TUTOR.ctx.key) TUTOR.ctx = TUTOR.here;
+  let moved = '';
+  if (TUTOR.here && TUTOR.ctx && TUTOR.here.key !== TUTOR.ctx.key && TUTOR.here.kind === 'question' && (TUTOR.watch || so.watch)) { moved = TUTOR.here.title; TUTOR.ctx = TUTOR.here; } // watching follows them to the next question
+  else if (TUTOR.here && TUTOR.ctx && TUTOR.here.key === TUTOR.ctx.key) TUTOR.ctx = TUTOR.here;
+  if (!so.watch && TUTOR.watch) { TUTOR.wSig = watchSig(); TUTOR.wLast = Date.now(); }
   let padKey = withPad === true ? TUTOR_PAD : withPad || null;
   const ctxPad = TUTOR.ctx && TUTOR.ctx.padKey && padHasInk(TUTOR.ctx.padKey) ? TUTOR.ctx.padKey : null;
   let autoPad = false; if (!padKey && ctxPad) { padKey = ctxPad; autoPad = true; } // their working on the question's pad goes along automatically
   const img = padKey && padHasInk(padKey) ? padDataURL(padKey, 700) : '';
   const blob = img ? await padBlob(padKey) : null;
-  TUTOR.msgs.push({ role:'user', content:text, img, auto:autoPad }); TUTOR.draft = '';
+  TUTOR.msgs.push({ role:'user', content:(moved ? `(I have moved on to a different question: ${moved}.)\n` : '') + text, img, auto:autoPad, watch:!!so.watch, moved }); TUTOR.draft = '';
   if (padKey === TUTOR_PAD && img) { padClear(TUTOR_PAD); TUTOR.draw = false; }
   const qImgs = (TUTOR.ctx && TUTOR.ctx.qImgs) || [];
   const viaLink = SAMPLE.offline && !getKey();
@@ -508,7 +550,8 @@ async function tutorSend(text, withPad){
     tutorRender(); return;
   }
   const reply = { role:'assistant', content:'' }; TUTOR.msgs.push(reply); TUTOR.busy = true; tutorRender();
-  const msgs = TUTOR.msgs.slice(0, -1).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
+  let msgs = TUTOR.msgs.slice(0, -1).filter(x => !x.local).map(x => ({ role:x.role, content: x.content + (x.img && x !== TUTOR.msgs[TUTOR.msgs.length-2] ? '\n[I attached a drawing here earlier.]' : '') }));
+  if (msgs.length > 24) { msgs = msgs.slice(-23); while (msgs.length && msgs[0].role !== 'user') msgs.shift(); }
   msgs[0] = { role:'user', content: tutorSystem() + '\n\n---\n\n' + msgs[0].content };
   const opts = { modelTier:'default', cache:false, onText: ({ text }) => { reply.content = text; const el = document.querySelector('#tlog .tmsg.a:last-of-type'); if (el) el.innerHTML = mdLite(text); const log = document.getElementById('tlog'); if (log) log.scrollTop = log.scrollHeight; } };
   if (qImgs.length) { if (await claudeImages()) { opts.images = qImgs.map(qimgBlob).filter(Boolean); msgs[msgs.length-1].content += `\n[Attached first: ${qImgs.length > 1 ? 'the screenshots' : 'a screenshot'} of the question itself.]`; } else msgs[msgs.length-1].content += '\n[The question is in a screenshot that could not be sent.]'; }
