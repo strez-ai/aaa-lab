@@ -148,6 +148,16 @@ const GEN = {
       return { q: `A class from ${w * 2} to ${w * 3} has frequency ${f}. Find its frequency density (2 d.p. if needed).`, ans, dp: 2, sol: `Frequency density = frequency ÷ class width = ${f} ÷ ${w} = ${fmt(ans, 3)}.` }; },
     () => { const q1 = R(10, 30), iqr = R(4, 16); const q3 = q1 + iqr; const ans = q3 + 1.5 * iqr;
       return { q: `Q₁ = ${q1} and Q₃ = ${q3}. Using outliers > Q₃ + 1.5 × IQR, find the upper outlier boundary.`, ans, dp: 1, sol: `IQR = ${iqr}. Boundary = ${q3} + 1.5 × ${iqr} = ${ans}.` }; },
+    // Statistics Year 2, Chapter 1: exponential regression and the PMCC.
+    () => { const p = pick([0.3, 0.45, 0.6, 0.8, 1.2, 1.5, 2.1]), q = pick([0.05, 0.08, 0.12, 0.15, 0.2, 0.25, -0.1, -0.15]); const wantB = Math.random() < 0.5; const ans = Math.pow(10, wantB ? q : p);
+      return { q: `Data are coded with y = log₁₀ N. The regression line of y on t is y = ${p} ${q < 0 ? '−' : '+'} ${Math.abs(q)}t. The model is N = abᵗ. Find ${wantB ? 'b' : 'a'} to 3 d.p.`, ans, dp: 3,
+        sol: `N = 10^(${p} ${q < 0 ? '−' : '+'} ${Math.abs(q)}t) = 10^${p} × (10^(${q}))ᵗ, so a = 10^${p} = ${fmt(Math.pow(10, p), 4)} and b = 10^(${q}) = ${fmt(Math.pow(10, q), 4)}.` }; },
+    () => { const p = pick([0.2, 0.35, 0.5, 0.7, 1.1]), n = pick([0.5, 1.5, 2, 2.5, 3, -0.5, -1.2]); const ans = Math.pow(10, p);
+      return { q: `Data are coded with Y = log₁₀ y and X = log₁₀ x. The regression line of Y on X is Y = ${p} ${n < 0 ? '−' : '+'} ${Math.abs(n)}X. The model is y = axⁿ. Find a to 3 d.p.`, ans, dp: 3,
+        sol: `log y = ${p} + (${n}) log x = log(10^${p} × x^(${n})), so y = 10^${p} x^${n}: a = ${fmt(ans, 4)} and n = ${n}.` }; },
+    () => { let sxx, syy, sxy, r; do { sxx = R(40, 400); syy = R(40, 400); r = (R(-95, 95)) / 100; sxy = Math.round(r * Math.sqrt(sxx * syy) * 10) / 10; r = sxy / Math.sqrt(sxx * syy); } while (Math.abs(r) < 0.2 || Math.abs(r) >= 1);
+      return { q: `For a set of bivariate data, Sxx = ${sxx}, Syy = ${syy} and Sxy = ${sxy}. Find the product moment correlation coefficient, r, to 3 d.p.`, ans: r, dp: 3,
+        sol: `r = Sxy/√(Sxx × Syy) = ${sxy}/√(${sxx} × ${syy}) = ${sxy}/${fmt(Math.sqrt(sxx * syy), 4)} = ${fmt(r, 4)}.` }; },
   ],
   'm-prob': [
     () => { const a = R(2, 5) / 10, b = R(2, 5) / 10, i = R(0, Math.round(Math.min(a, b) * 10) - 1) / 10; const u = +(a + b - i).toFixed(2);
@@ -231,6 +241,50 @@ const GEN = {
       return { q: `f(x) = ${poly([[1, 'x³'], [b, 'x²'], [c, 'x'], [d, '']])}. Use the remainder theorem to find the remainder when f(x) is divided by (x ${k < 0 ? '+' : '−'} ${Math.abs(k)}).`, ans, dp: 0, sol: `Remainder = f(${k}) = ${ans}.` }; },
     () => { const a = R(2, 9), b = R(2, 4); const ans = Math.pow(a, b);
       return { q: `Evaluate ${a * a}^(${b}/2).`, ans, dp: 0, sol: `${a * a}^(${b}/2) = (√${a * a})^${b} = ${a}^${b} = ${ans}.` }; },
+    // Pure Year 2, Chapter 2: functions and modulus.
+    () => { let a, b, c, d, k; do { a = nz(-4, 5); b = R(-6, 6); c = pick([2, 3, 4, 6, 12]); d = R(-2, 3); k = d + pick([1, 2, 3, 4, 6]); } while (Math.abs(a) === 1 && b === 0);
+      const g = c / (k - d), ans = a * g + b;
+      return { q: `f(x) = ${poly([[a, 'x'], [b, '']])}, x ∈ ℝ, and g(x) = ${c}/(${poly([[1, 'x'], [-d, '']])}), x > ${d}. Find fg(${k}). (2 d.p. if needed)`, ans, dp: 2,
+        sol: `fg(${k}) means g first: g(${k}) = ${c}/(${k}${sgn(-d)}) = ${fmt(g, 4)}. Then f(${fmt(g, 4)}) = ${poly([[a, '(' + fmt(g, 4) + ')'], [b, '']])} = ${fmt(ans, 4)}.` }; },
+    () => { const a = nz(-5, 6), b = R(-9, 9), k = R(-10, 20); const ans = (k - b) / a;
+      return { q: `f(x) = ${poly([[a, 'x'], [b, '']])}, x ∈ ℝ. Find f⁻¹(${k}). (2 d.p. if needed)`, ans, dp: 2,
+        sol: `Let y = ${poly([[a, 'x'], [b, '']])}, so x = (y${sgn(-b)})/${a < 0 ? '(' + a + ')' : a}. f⁻¹(x) = (x${sgn(-b)})/${a < 0 ? '(' + a + ')' : a}, so f⁻¹(${k}) = (${k}${sgn(-b)})/${a < 0 ? '(' + a + ')' : a} = ${fmt(ans, 4)}.` }; },
+    () => { const a = R(2, 5), b = R(-8, 9), c = R(2, 12); const lo = (b - c) / a, hi = (b + c) / a; const big = Math.random() < 0.5;
+      return { q: `The solution of |${poly([[a, 'x'], [-b, '']])}| < ${c} is p < x < q. Find the value of ${big ? 'q' : 'p'}. (2 d.p. if needed)`, ans: big ? hi : lo, dp: 2,
+        sol: `|${poly([[a, 'x'], [-b, '']])}| < ${c} means −${c} < ${poly([[a, 'x'], [-b, '']])} < ${c}, so ${b - c} < ${a}x < ${b + c}, giving ${fmt(lo, 4)} < x < ${fmt(hi, 4)}.` }; },
+    () => { const a = R(1, 4), b = R(-6, 8), k = R(2, 9), c = R(1, k - 1); const x1 = (b + (k - c)) / a, x2 = (b - (k - c)) / a; const ans = Math.max(x1, x2);
+      return { q: `Solve ${k} − |${poly([[a, 'x'], [-b, '']])}| = ${c}. Give the larger solution. (2 d.p. if needed)`, ans, dp: 2,
+        sol: `|${poly([[a, 'x'], [-b, '']])}| = ${k - c}, so ${poly([[a, 'x'], [-b, '']])} = ${k - c} or ${poly([[a, 'x'], [-b, '']])} = −${k - c}. x = ${fmt(x1, 4)} or x = ${fmt(x2, 4)}. Larger: ${fmt(ans, 4)}.` }; },
   ],
   'm-proof': [],
 };
+
+// Pearson Edexcel textbook tags for each generator above, in order: [book, chapter number, subtopic index] (chapters.json, inlined as MCH).
+// Drills are filtered by these, so Year 1 and Year 2 skills (and neighbouring chapters) never mix.
+const DRILL_TAGS = {
+  'm-diff': [['Y2_Pure', 9, 3], ['Y2_Pure', 9, 4], ['Y2_Pure', 9, 5], ['Y2_Pure', 9, 5], ['Y2_Pure', 9, 1], ['Y2_Pure', 9, 1], ['Y2_Pure', 9, 1], ['Y1_Pure', 12, 3], ['Y2_Pure', 9, 0], ['Y2_Pure', 9, 1], ['Y2_Pure', 9, 1]],
+  'm-int': [['Y1_Pure', 13, 1], ['Y2_Pure', 11, 0], ['Y2_Pure', 11, 0]],
+  'm-seq': [['Y2_Pure', 3, 0], ['Y2_Pure', 3, 1], ['Y1_Pure', 8, 1], ['Y2_Pure', 3, 0], ['Y2_Pure', 3, 0], ['Y2_Pure', 3, 0], ['Y2_Pure', 3, 0], ['Y2_Pure', 3, 0], ['Y2_Pure', 3, 4]],
+  'm-exp': [['Y1_Pure', 14, 1], ['Y1_Pure', 14, 1], ['Y1_Pure', 14, 2], ['Y1_Pure', 14, 1], ['Y1_Pure', 14, 1], ['Y1_Pure', 14, 2], ['Y1_Pure', 14, 1]],
+  'm-trig': [['Y2_Pure', 5, 0], ['Y2_Pure', 5, 0], ['Y1_Pure', 10, 1], ['Y1_Pure', 9, 0], ['Y2_Pure', 7, 1]],
+  'm-coord': [['Y1_Pure', 6, 0], ['Y1_Pure', 5, 2], ['Y1_Pure', 5, 1]],
+  'm-num': [['Y2_Pure', 10, 2], ['Y2_Pure', 10, 1]],
+  'm-vec': [['Y2_Pure', 12, 0], ['Y2_Pure', 12, 0]],
+  'm-data': [['Y1_Stats', 2, 1], ['Y1_Stats', 3, 1], ['Y1_Stats', 3, 0], ['Y2_Stats', 1, 0], ['Y2_Stats', 1, 0], ['Y2_Stats', 1, 1]],
+  'm-prob': [['Y2_Stats', 2, 2], ['Y2_Stats', 2, 0], ['Y1_Stats', 5, 1]],
+  'm-dist': [['Y1_Stats', 6, 1], ['Y2_Stats', 3, 0], ['Y2_Stats', 3, 2]],
+  'm-hyp': [['Y1_Stats', 7, 0], ['Y2_Stats', 3, 3]],
+  'm-kin': [['Y2_Mech', 6, 0], ['Y2_Mech', 6, 1], ['Y2_Mech', 6, 0], ['Y2_Mech', 6, 0], ['Y1_Mech', 9, 1], ['Y1_Mech', 9, 1], ['Y2_Mech', 6, 1], ['Y1_Mech', 9, 2]],
+  'm-force': [['Y2_Mech', 5, 0], ['Y2_Mech', 5, 1], ['Y2_Mech', 5, 1], ['Y2_Mech', 5, 1], ['Y2_Mech', 5, 1], ['Y2_Mech', 5, 1], ['Y2_Mech', 5, 1], ['Y2_Mech', 5, 2], ['Y2_Mech', 5, 1], ['Y1_Mech', 10, 2]],
+  'm-mom': [['Y2_Mech', 4, 0], ['Y2_Mech', 4, 0]],
+  'm-samp': [['Y1_Stats', 1, 0], ['Y1_Stats', 1, 0]],
+  'm-alg': [['Y1_Pure', 2, 1], ['Y1_Pure', 7, 0], ['Y1_Pure', 1, 0], ['Y2_Pure', 2, 1], ['Y2_Pure', 2, 1], ['Y2_Pure', 2, 0], ['Y2_Pure', 2, 0]],
+};
+(function tagDrills(){
+  const books = (typeof MCH !== 'undefined' ? MCH.books : []);
+  for (const [t, gens] of Object.entries(GEN)) gens.forEach((f, i) => {
+    const tag = (DRILL_TAGS[t] || [])[i]; const b = tag && books.find(x => x.id === tag[0]); const c = b && b.chapters.find(x => x.n === tag[1]);
+    if (!c || !c.subs[tag[2]]) { if (books.length) console.warn('Drill without a textbook tag:', t, i); return; }
+    f.book = b.id; f.chapter = c.id; f.subtopic = c.subs[tag[2]]; f.t = t;
+  });
+})();

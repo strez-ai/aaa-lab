@@ -1,4 +1,4 @@
-# Rebuilds content.json (cards + exam questions) and index.html (app.html with drills.js and tutor.js inlined).
+# Rebuilds content.json (cards + exam questions) and index.html (app.html with the maths chapter list, drills.js and tutor.js inlined).
 import json, hashlib, sys, os
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = os.path.join(root, 'src') + '/'
@@ -74,10 +74,21 @@ for pid, (meta, topics) in raw.items():
 exam = json.load(open(src + 'exam.json', encoding='utf8'))
 ids = [q['id'] for q in exam]
 if len(ids) != len(set(ids)): sys.exit('duplicate exam question id')
+# Maths questions are tagged by Pearson Edexcel textbook: book, chapter and subtopic must come from src/chapters.json.
+chap = json.load(open(src + 'chapters.json', encoding='utf8'))
+subs = {(b['id'], c['id']): set(c['subs']) for b in chap['books'] for c in b['chapters']}
+for b, c in chap['mock']:
+    if (b, c) not in subs: sys.exit(f'chapters.json mock: unknown chapter {b} {c}')
+for q in exam:
+    if q['s'] != 'maths': continue
+    key = (q.get('book'), q.get('chapter'))
+    if key not in subs: sys.exit(f"{q['id']}: book/chapter {key} is not in chapters.json")
+    if q.get('subtopic') not in subs[key]: sys.exit(f"{q['id']}: subtopic {q.get('subtopic')!r} is not a subtopic of {key[1]}")
 s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib}, ensure_ascii=False, separators=(',', ':'))
 open(os.path.join(root, 'content.json'), 'w', encoding='utf8').write(s)
 app = open(src + 'app.html', encoding='utf8').read()
-assert app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1
+assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1
+app = app.replace('/*CHAPTERS*/', 'const MCH = ' + json.dumps({'books': chap['books'], 'mock': chap['mock']}, ensure_ascii=False, separators=(',', ':')) + ';')
 for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js')]:
     app = app.replace(mark, open(src + fn, encoding='utf8').read().rstrip('\n'))
 open(os.path.join(root, 'index.html'), 'w', encoding='utf8').write(app)

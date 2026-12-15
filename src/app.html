@@ -268,6 +268,7 @@ th{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mu
 <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 
 <script>
+/*CHAPTERS*/
 /*DRILLS*/
 /*TUTOR*/
 </script>
@@ -544,11 +545,135 @@ const P3_MARKS = [5, 8, 12, 25];
 // inflation; monetary policy; supply-side policy. Most are modelled on real Edexcel questions, named in q.ref.
 function p3Mock(q){ return q.s === 'econ' && q.paper === 'Paper 3' && /^(Extract|Figure)/.test(q.q) && P3_MARKS.includes(q.marks); }
 function econMockOn(){ return mockOn() && mockTopics('econ').length > 0; }
-function mockExamQs(s){ const ts = mockTopics(s); return EXAMQ.filter(q => (!s || q.s === s) && ts.includes(q.t) && mockQOk(q)).sort((a,b) => (a.s==='econ' && b.s==='econ' ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus || (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
+function mockExamQs(s){ const ts = mockTopics(s), mathsMock = ts.some(id => TOPIC[id].s === 'maths'); return EXAMQ.filter(q => (!s || q.s === s) && (q.s === 'maths' && q.book ? mathsMock && inMyMock(q) : ts.includes(q.t) && mockQOk(q))).sort((a,b) => (a.s==='econ' && b.s==='econ' ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus || (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
 function startMockReview(s){ const ids = mockCards(s); if (!ids.length) { toast('No cards in your mock topics'); return; } STUDY = reviewSession({ title: mockCfg().title + ' review', s: s||null, ids: priorityCards(ids, 40), review:true }, 'mock-review'); window.scrollTo(0,0); render(); }
 // The maths mock's forces questions are mainly on slopes, so slope questions come first within that topic.
 const slopeFirst = (a,b) => !!(b.slope || b.ag) - !!(a.slope || a.ag);
 function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || slopeFirst(a,b))[0]; }
+// ---------- maths: Pearson Edexcel textbook chapters ----------
+// Every maths question and drill carries book, chapter and subtopic from src/chapters.json (inlined as MCH by tools/build.py).
+// Year 1 and Year 2 books, and neighbouring chapters, are kept apart in filters, mock papers, drills and everything Claude writes.
+const MBOOK = Object.fromEntries(MCH.books.map(b => [b.id, b]));
+const mchap = (b, c) => ((MBOOK[b] || {}).chapters || []).find(x => x.id === c) || null;
+const bookShort = (b) => MBOOK[b] ? `Y${MBOOK[b].year} ${MBOOK[b].part}` : '';
+const chapLabel = (b, c) => { const C = mchap(b, c); return C ? `Ch${C.n} ${C.name}` : String(c || ''); };
+const chapFull = (b, c) => `${bookShort(b)} · ${chapLabel(b, c)}`;
+const qChapTxt = (q) => q && q.book ? `${chapFull(q.book, q.chapter)} · ${q.subtopic}` : '';
+const qTopicName = (q) => q.book ? chapFull(q.book, q.chapter) : TOPIC[q.t].name;
+const inMyMock = (x) => !!x && MCH.mock.some(([b, c]) => x.book === b && x.chapter === c);
+const myMockNames = () => MCH.mock.map(([b, c]) => chapFull(b, c)).join(', ');
+// One filter, shared by Exam questions and Maths drills: the My Mock Exam preset, or year → book → chapter → sub-topic.
+function mf(){ const f = S.settings.mf; if (f && typeof f === 'object') return f; return (S.settings.mf = { preset: mockOn() && mockTopics('maths').length > 0, year:0, book:'', chap:'', sub:'' }); }
+function mfOn(){ const f = mf(); return !!(f.preset || f.year || f.book || f.chap || f.sub); }
+function mfMatch(x){ const f = mf(); if (!x || !x.book || !MBOOK[x.book]) return false; if (f.preset) return inMyMock(x);
+  return (!f.year || MBOOK[x.book].year === f.year) && (!f.book || x.book === f.book) && (!f.chap || x.chapter === f.chap) && (!f.sub || x.subtopic === f.sub); }
+function mfLabel(){ const f = mf(); if (f.preset) return 'My Mock Exam'; if (f.chap) return chapFull(f.book, f.chap) + (f.sub ? ' · ' + f.sub : ''); if (f.book) return MBOOK[f.book].name; if (f.year) return 'Year ' + f.year + ' books'; return 'All chapters'; }
+function mfHTML(pool, noun){
+  const f = mf(), n = (pred) => pool.filter(pred).length;
+  const books = MCH.books.filter(b => !f.year || b.year === f.year);
+  const C = f.chap && mchap(f.book, f.chap);
+  return `<section class="card stack s-maths" style="gap:10px"><div class="row between" style="align-items:flex-start"><div><h3>Textbook chapters</h3><p class="small muted">Pearson Edexcel Year 1 and Year 2 books. Narrow down to one book, chapter and exact skill, or tap My Mock Exam.</p></div><span class="pill neutral">${plural(pool.filter(x => !mfOn() || mfMatch(x)).length, noun)}</span></div>
+    <div class="row" style="gap:8px"><button class="btn sm ${f.preset ? 'primary' : ''}" data-mfp aria-pressed="${!!f.preset}">${ic('star')} My Mock Exam</button>${mfOn() ? '<button class="btn ghost sm" data-mfx>Show all chapters</button>' : ''}</div>
+    ${f.preset ? `<p class="tiny muted" style="margin:0"><b>Only these chapters:</b> ${esc(myMockNames())}.</p>` : `
+    <div class="seg" role="group" aria-label="Year">${[[0,'Both years'],[1,'Year 1'],[2,'Year 2']].map(([v,l]) => `<button data-mfy="${v}" aria-pressed="${(f.year||0)===v}">${l}</button>`).join('')}</div>
+    <div class="grid g3">
+      <label class="stack" style="gap:4px"><span class="tiny muted">Book</span><select data-mfb><option value="">All books</option>${books.map(b => `<option value="${b.id}" ${f.book===b.id?'selected':''}>${esc(b.name)} (${n(x => x.book===b.id)})</option>`).join('')}</select></label>
+      <label class="stack" style="gap:4px"><span class="tiny muted">Chapter</span><select data-mfc><option value="">All chapters</option>${books.filter(b => !f.book || b.id === f.book).map(b => `<optgroup label="${esc(b.name)}">${b.chapters.map(c => `<option value="${b.id}|${c.id}" ${f.book===b.id && f.chap===c.id?'selected':''}>Ch${c.n} ${esc(c.name)} (${n(x => x.book===b.id && x.chapter===c.id)})</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="stack" style="gap:4px"><span class="tiny muted">Sub-topic</span><select data-mfs ${C?'':'disabled'}><option value="">${C ? 'All sub-topics' : 'Pick a chapter first'}</option>${C ? C.subs.map(x => `<option value="${esc(x)}" ${f.sub===x?'selected':''}>${esc(x)} (${n(y => y.book===f.book && y.chapter===f.chap && y.subtopic===x)})</option>`).join('') : ''}</select></label>
+    </div>`}
+  </section>`;
+}
+function bindMf(m, after){
+  const f = mf(), done = () => { save(); after(); };
+  const reset = { preset:false, year:0, book:'', chap:'', sub:'' };
+  on(m,'[data-mfp]','click',()=>{ const p = !f.preset; Object.assign(f, reset, { preset:p }); done(); });
+  on(m,'[data-mfx]','click',()=>{ Object.assign(f, reset); done(); });
+  on(m,'[data-mfy]','click',e=>{ const y = +e.currentTarget.dataset.mfy; f.preset = false; f.year = y; if (f.book && y && MBOOK[f.book].year !== y) Object.assign(f, { book:'', chap:'', sub:'' }); done(); });
+  on(m,'[data-mfb]','change',e=>{ Object.assign(f, { preset:false, book:e.target.value, chap:'', sub:'' }); done(); });
+  on(m,'[data-mfc]','change',e=>{ const [b, c] = e.target.value.split('|'); Object.assign(f, { preset:false, book: c ? b : f.book, chap: c || '', sub:'' }); done(); });
+  on(m,'[data-mfs]','change',e=>{ f.sub = e.target.value; done(); });
+}
+// The rules every maths prompt carries, so Claude never mixes years or neighbouring chapters.
+function mathsScopeRules(){ return `STRICT TEXTBOOK SCOPE (Pearson Edexcel A level Mathematics 9MA0, taught from the Pearson Year 1 and Year 2 textbooks):
+- Year 1 and Year 2 are separate books. Never mix them. For example, Y1 Statistics Ch7 (binomial hypothesis tests, critical regions) is never mixed with Y2 Statistics Ch1 (PMCC hypothesis tests, exponential regression); Y1 Pure Ch12 (differentiating xⁿ, first principles for polynomials, stationary points and optimisation of polynomials) is never mixed with Y2 Pure Ch9 (derivatives of sin, cos, eˣ and ln x, chain, product and quotient rule, implicit and parametric differentiation, connected rates of change, concavity and points of inflection).
+- Neighbouring chapters stay apart too. For example, Y2 Pure Ch1 (proof by contradiction, partial fractions) is never mixed with Y2 Pure Ch2 (modulus, functions, composite and inverse functions, transformations); Y2 Pure Ch11 (integration) is never mixed with Y2 Pure Ch9 (differentiation).
+- Earlier knowledge (algebra, Year 1 basics) may appear only as routine steps. The marks must test the named chapter and sub-topic.`; }
+function mathsBookList(){ return MCH.books.map(b => `${b.name}: ` + b.chapters.map(c => `Ch${c.n} ${c.name} (${c.subs.join('; ')})`).join(' | ')).join('\n'); }
+function mathsTutorRules(){ return `Maths is Pearson Edexcel 9MA0, taught from these textbooks (book: chapters (sub-topics)):
+${mathsBookList()}
+Whenever you set, pick or suggest a maths question (a quiz question, a practice question or a worked example), first fix its exact book, chapter and sub-topic, show it in brackets like [Y2 Pure · Ch9 Differentiation · Implicit differentiation], and keep the whole question inside that chapter. When they are working on a question, keep hints and follow-up questions inside that question's chapter.
+${mathsScopeRules()}
+Their "My Mock Exam" chapters: ${myMockNames()}.`; }
+function mathsScopeLine(q){ const C = q && q.book && mchap(q.book, q.chapter); return C ? `\nTEXTBOOK SECTION: Pearson Edexcel ${MBOOK[q.book].name}, Chapter ${C.n} ${C.name}, sub-topic: ${q.subtopic}. Credit any correct method, but keep your feedback and suggested improvements to this chapter's methods: never tell them to use a technique from a later chapter or from the other year's book.` : ''; }
+// Claude writes a new maths question on one exact chapter and sub-topic. It is kept in S.genq and joins the question list.
+let GENQ_SIG = null;
+function applyGenQ(){ const sig = Object.keys(S.genq || {}).join(); if (sig === GENQ_SIG) return; GENQ_SIG = sig;
+  for (let i = EXAMQ.length - 1; i >= 0; i--) if (EXAMQ[i].gen) EXAMQ.splice(i, 1);
+  Object.values(S.genq || {}).forEach(q => { if (q && q.id && !q.del && mchap(q.book, q.chapter) && TOPIC[q.t]) EXAMQ.push(Object.assign({}, q, { gen:true })); }); }
+function genQPrompt(b, c, sub, marks, chat){ const C = mchap(b, c), B = MBOOK[b];
+  return `You are a senior examiner writing an original exam question for Pearson Edexcel A level Mathematics (9MA0), for a student sitting the summer ${examYear()} exams.
+
+Write ONE question worth ${marks} marks on exactly this textbook section:
+- Book: Pearson Edexcel ${B.name} (${b})
+- Chapter ${C.n}: ${C.name} (${c})
+- Sub-topic: ${sub}
+
+${mathsScopeRules()}
+- The other sub-topics in this chapter are: ${C.subs.filter(x => x !== sub).join('; ') || 'none'}. Use them only as a lead-in part; most of the marks must be on "${sub}".
+- Match real 9MA0 papers: command words (Find, Show that, Hence, Prove), parts (a), (b) with their marks in brackets adding up to ${marks}, exact answers where real papers ask for them, g = 9.8 m s⁻² in mechanics, and any statistical table values given in the question.
+- Write maths in plain text with Unicode symbols (x², √, ≤, π, θ, ∫, Σ, ρ, μ). No LaTeX.
+- Work the full solution yourself and check every number before you reply.
+${chat ? `
+Show me only the question, labelled [${chapFull(b, c)} · ${sub}]. Wait for my answer. Then mark it out of ${marks} with an M1/A1/B1 mark scheme, tell me what earned credit and exactly what to fix, and give a full worked solution.` : `
+Reply with JSON only, in this shape:
+{"book":"${b}","chapter":"${c}","subtopic":"${sub}","paper":"<Paper 1 or Paper 2 for Pure, Paper 3 for Statistics and Mechanics>","marks":${marks},"q":"<the whole question>","points":["<M1/A1/B1: one mark-scheme point per mark>", ...],"tip":"<one examiner tip>","answer":"<the final answers, briefly>"}
+No markdown.`}`; }
+let GQ = { key:'', sub:'', marks:6, busy:false };
+async function genMathsQ(b, c, sub, marks){
+  if (!SAMPLE || GQ.busy) return;
+  if (SAMPLE.offline && !getKey()) { handoff(genQPrompt(b, c, sub, marks, true)); toast('Opened Claude with your question request'); return; }
+  GQ.busy = true; render();
+  try { const r = await SAMPLE.json(genQPrompt(b, c, sub, marks), { modelTier:'default' });
+    if (!r || r.book !== b || r.chapter !== c || r.subtopic !== sub || typeof r.q !== 'string' || !r.q.trim() || !Array.isArray(r.points) || !r.points.length) throw { code:'scope' };
+    const B = MBOOK[b], C = mchap(b, c), id = 'xg' + Date.now().toString(36);
+    const q = { id, s:'maths', t:C.topic, book:b, chapter:c, subtopic:sub, paper: B.part === 'Pure' ? (r.paper === 'Paper 2' ? 'Paper 2' : 'Paper 1') : B.part === 'Stats' ? 'Paper 3 (Stats)' : 'Paper 3 (Mechanics)', marks, q:r.q.trim(), ao:'', points:r.points.map(String).slice(0, 24), levels:null, tip:String(r.tip || 'Show every step of your working.'), ref:'Written by Claude for ' + chapFull(b, c) + ' · ' + sub, final:String(r.answer || '').slice(0, 600), at:Date.now() };
+    (S.genq ||= {})[id] = q; save(); GQ.busy = false; applyGenQ(); openExam(id);
+  } catch(err) { GQ.busy = false; render(); toast(err && err.code === 'scope' ? 'Claude strayed outside that chapter, so that question was thrown away. Try again.' : err && err.code === 'not_granted' ? 'Claude is switched off for this page.' : 'Claude could not write a question just now. Try again in a moment.'); }
+}
+function genCardHTML(){
+  if (!SAMPLE) return '';
+  const f = mf(); if (!GQ.key) GQ.key = f.chap ? f.book + '|' + f.chap : MCH.mock[0].join('|');
+  const [b, c] = GQ.key.split('|'), C = mchap(b, c); if (!C.subs.includes(GQ.sub)) GQ.sub = f.chap === c && f.sub ? f.sub : C.subs[0];
+  return `<section class="card stack s-maths" style="gap:10px"><div><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} New question from Claude</h3><p class="small muted">Claude writes an original 9MA0-style question with a mark scheme on one exact chapter and sub-topic. It never mixes Year 1 with Year 2, or neighbouring chapters. The question joins your list.</p></div>
+    <div class="grid g3"><label class="stack" style="gap:4px"><span class="tiny muted">Chapter</span><select id="gqC">${MCH.books.map(B => `<optgroup label="${esc(B.name)}">${B.chapters.map(x => `<option value="${B.id}|${x.id}" ${GQ.key === B.id + '|' + x.id ? 'selected' : ''}>${esc(bookShort(B.id))} Ch${x.n} ${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="stack" style="gap:4px"><span class="tiny muted">Sub-topic</span><select id="gqS">${C.subs.map(x => `<option value="${esc(x)}" ${GQ.sub === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label class="stack" style="gap:4px"><span class="tiny muted">Marks</span><select id="gqM">${[4,5,6,7,8,10,12].map(x => `<option ${GQ.marks === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+    <button class="btn primary sm" id="gqGo" style="align-self:flex-start" ${GQ.busy ? 'disabled' : ''}>${GQ.busy ? 'Claude is writing it…' : 'Write me a question'}</button></section>`;
+}
+function bindGenCard(m){
+  on(m,'#gqC','change',e=>{ GQ.key = e.target.value; GQ.sub = ''; render(); });
+  on(m,'#gqS','change',e=>{ GQ.sub = e.target.value; });
+  on(m,'#gqM','change',e=>{ GQ.marks = +e.target.value; });
+  on(m,'#gqGo','click',()=>{ const [b, c] = GQ.key.split('|'); genMathsQ(b, c, GQ.sub, GQ.marks); });
+}
+// ---------- pause and finish later: single questions and timed mock papers ----------
+// S.paused[key] keeps the typed answers and time used; drawings stay on the device's drawing pads. A finished or discarded entry becomes {done:true}.
+function pausedList(s){ return Object.values(S.paused || {}).filter(p => p && !p.done && p.key && (!s || p.s === s) && (p.kind === 'pp' ? (p.qids || []).some(id => EXAMQ.some(q => q.id === id)) : EXAMQ.some(q => q.id === p.qid))).sort((a,b) => b.at - a.at); }
+function pausedQIds(){ return new Set(pausedList().filter(p => p.kind === 'pp').flatMap(p => p.qids)); }
+function pausedFor(qid){ const p = (S.paused || {})['x:' + qid]; return p && !p.done ? p : null; }
+function unpause(key){ const p = (S.paused || {})[key]; if (p && !p.done) { S.paused[key] = { key, done:true, at:Date.now(), s:p.s }; save(); } }
+const agoTxt = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? plural(m,'minute') + ' ago' : m < 1440 ? plural(Math.round(m/60),'hour') + ' ago' : plural(Math.round(m/1440),'day') + ' ago'; };
+function pausedHTML(s){ const L = pausedList(s); if (!L.length) return '';
+  return `<section class="card stack" style="gap:10px;border:2px solid var(--accent)"><div><h3>${ic('pause','style="width:18px;height:18px;vertical-align:-3px"')} Carry on where you left off</h3><p class="small muted">Your answers, drawings and time used are kept.</p></div>
+    ${L.map(p => { const q = p.kind === 'x' ? EXAMQ.find(x => x.id === p.qid) : null; const used = Math.max(0, Math.round((p.used || 0) / 60));
+      const name = p.kind === 'pp' ? p.title : `${q.marks}-mark question · ${q.book ? qChapTxt(q) : TOPIC[q.t].name}`;
+      const sub = p.kind === 'pp' ? `${plural(p.qids.length,'question')}, ${Object.values(p.ans || {}).filter(a => a && a.trim()).length} started` : brief(q.q, 90);
+      return `<div class="row between s-${p.s}" style="gap:10px;flex-wrap:nowrap;align-items:center"><div style="min-width:0"><div class="small"><b>${esc(name)}</b></div><div class="tiny muted">${esc(sub)} · ${plural(used,'minute')} used · paused ${agoTxt(p.at)}</div></div><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost sm" data-pdel="${esc(p.key)}">Discard</button><button class="btn primary sm" data-pgo="${esc(p.key)}">Carry on</button></div></div>`; }).join('')}</section>`; }
+function bindPaused(m){
+  on(m,'[data-pgo]','click',e=>resumePaused(e.currentTarget.dataset.pgo));
+  on(m,'[data-pdel]','click',e=>{ const p = S.paused[e.currentTarget.dataset.pdel]; if (!p || !confirm('Discard this paused work? Your answers will be lost.')) return; (p.kind === 'pp' ? p.qids.map(id => 'paper:' + id) : ['exam:' + p.qid]).forEach(k => padClear(k)); unpause(p.key); render(); });
+}
+function resumePaused(key){ const p = S.paused[key]; if (!p || p.done) return; if (p.kind === 'pp') STUDY = modePaper(p.s, p.paper, 0, p); else { const q = EXAMQ.find(x => x.id === p.qid); if (!q) return; STUDY = modeExam(q); } window.scrollTo(0,0); render(); }
 const EXAMS = [
   {s:'econ',p:'P1',title:'Markets and business behaviour',d:'2027-05-10',t:'AM'},
   {s:'econ',p:'P2',title:'The national and global economy',d:'2027-05-17',t:'PM'},
@@ -597,6 +722,7 @@ const ICON = {
   notes:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
   papers:'<path d="M8 3h9l3 3v13H8z"/><path d="M5 6v15h11"/><path d="M11 9h5M11 13h5"/>',
   shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  pause:'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
   camera:'<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
 };
 const ic = (n, attrs='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${attrs}>${ICON[n]}</svg>`;
@@ -606,7 +732,7 @@ const NAV = [['home','Home'],['sets','Sets'],['review','Review'],['exam','Exam Q
 let CARDS = [], CARD = {}, BYTOPIC = {}, EXAMQ = [];
 // ---------- state ----------
 const LS_KEY = 'aaalab.v1';
-const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
+const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, paused:{}, genq:{}, drillsCh:{}, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
 let S = blank();
 function loadLocal(){ try { const raw = localStorage.getItem(LS_KEY); if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){} }
 const ALL_SUBJ = ['psych','maths','econ'];
@@ -754,6 +880,9 @@ function mergeState(a, b){ // merge b into a
   for (const [t, v] of Object.entries(b.match||{})) { out.match[t] = out.match[t] ? Math.min(out.match[t], v) : v; }
   for (const [d, v] of Object.entries(b.done||{})) { out.done[d] = Array.from(new Set([...(out.done[d]||[]), ...v])); }
   out.learnProg ||= {}; for (const [t, v] of Object.entries(b.learnProg||{})) { const cur = out.learnProg[t]; if (!cur || (v.at||0) > (cur.at||0)) out.learnProg[t] = v; }
+  out.paused ||= {}; for (const [k, v] of Object.entries(b.paused||{})) { const cur = out.paused[k]; if (!cur || (v.at||0) > (cur.at||0)) out.paused[k] = v; }
+  out.genq ||= {}; for (const [k, v] of Object.entries(b.genq||{})) if (!out.genq[k]) out.genq[k] = v;
+  out.drillsCh ||= {}; for (const [k, v] of Object.entries(b.drillsCh||{})) { const cur = out.drillsCh[k]; if (!cur || (v.at||0) > (cur.at||0)) out.drillsCh[k] = v; }
   if (b.planEdit && (!out.planEdit || (b.planEdit.at||0) > (out.planEdit.at||0))) out.planEdit = b.planEdit;
   out.custom = out.custom || { courses:{}, sets:{} }; out.custom.courses ||= {}; out.custom.sets ||= {};
   for (const kind of ['courses','sets']) for (const [k, v] of Object.entries((b.custom||{})[kind]||{})) { const cur = out.custom[kind][k]; if (!cur || (v.at||0) > (cur.at||0)) out.custom[kind][k] = v; }
@@ -964,7 +1093,7 @@ function resetLearn(tid){ (S.learnProg ||= {})[tid] = { ids:[], at: Date.now() }
 // ---------- router ----------
 let VIEW = 'home', STUDY = null;
 function go(v){ if (location.hash !== '#'+v) location.hash = v; else { VIEW = v; render(); } }
-const leaveOK = () => !(STUDY && STUDY.guard && STUDY.guard()) || confirm(STUDY.leaveMsg || 'Leave this mock paper? Your answers will be lost.');
+const leaveOK = () => { if (!(STUDY && STUDY.guard && STUDY.guard())) return true; if (STUDY.park && STUDY.park()) { toast('Saved for later. Carry on from Exam questions.'); return true; } return confirm(STUDY.leaveMsg || 'Leave this mock paper? Your answers will be lost.'); };
 let PREV_HASH = location.hash;
 window.addEventListener('hashchange', () => { const si = takeSyncHash(); if (si) { applySyncCode(si).then(()=>{ VIEW = 'progress'; STUDY = null; render(); }); return; } if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
 document.addEventListener('paste', e => { if (STUDY && STUDY.onPaste) STUDY.onPaste(e); });
@@ -981,7 +1110,7 @@ function renderNav(){
 function railFoot(){ const t = today(); const g = S.settings.goal; return `<div class="rail-foot"><div class="eyebrow">Today</div><div class="mono" style="font-size:1.4rem;font-weight:700">${t.c}<span class="faint" style="font-size:.9rem">/${g}</span></div><div class="tiny muted">cards studied</div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, t.c/g*100)}%"></i></div></div>`; }
 function render(){
   applyTextSize(); applyTheme();
-  if (EXAMQ.length) applyCustom();
+  if (EXAMQ.length) { applyCustom(); applyGenQ(); }
   renderNav();
   const m = document.getElementById('main');
   if (!CARDS.length) return;
@@ -1012,6 +1141,7 @@ function vHome(m){
   m.innerHTML = `<div class="stack">
     <div class="row between"><div><div class="eyebrow">${phaseTxt}</div><h1>${greeting()}${S.settings.name?', '+esc(S.settings.name):''}</h1></div>
       <div class="row">${mySubj().map(s=>`<span class="pill subj s-${s}">${SUBJ[s].short} ${S.settings.grades[s][0]} → ${S.settings.grades[s][1]}</span>`).join('')}</div></div>
+    ${pausedHTML()}
     ${mockOn() ? mockBanner() : ''}
     <div class="hero">
       <section class="card pad-lg stack" style="gap:14px">
@@ -1052,7 +1182,7 @@ function vHome(m){
   on(m,'#hideTips','click',()=>{ S.settings.tipsHidden = true; save(); render(); });
   on(m,'[data-mockrev]','click',e=>startMockReview(e.currentTarget.dataset.mockrev || null));
   on(m,'[data-mockq]','click',e=>{ const q = nextMockQ(e.currentTarget.dataset.mockq); if (q) openExam(q.id); else toast('No exam questions for these topics yet'); });
-  on(m,'#mockDrill','click',()=>startDrill('mock'));
+  on(m,'#mockDrill','click',()=>startDrill('mock')); bindPaused(m);
   on(m,'[data-mockt]','click',e=>openTopic(e.currentTarget.dataset.mockt));
   on(m,'#mockEdit','click',()=>{ go('progress'); setTimeout(()=>document.getElementById('mockBox')?.scrollIntoView({block:'start'}), 80); });
   on(m,'[data-topic]','click',e=>{ e.preventDefault(); openTopic(e.currentTarget.dataset.topic); });
@@ -1208,7 +1338,10 @@ function modeNotes(set){
   }};
 }
 // Mock paper: several exam questions under one timer, then marked against the mark schemes (or by Claude).
-function paperSel(s){ const mk = mockOn() && mockExamQs(s).length > 0; if (SETS[PAPER_SEL.p] && SETS[PAPER_SEL.p].s !== s) return mk ? 'mock' : 'all'; return PAPER_SEL.p === 'auto' ? (mk ? 'mock' : 'all') : PAPER_SEL.p === 'mock' && !mk ? 'all' : PAPER_SEL.p; }
+function paperSel(s){
+  // Maths papers come from textbook chapters: My Mock Exam (default), the chapters picked in the filter, or all/one paper.
+  if (s === 'maths') { const p = PAPER_SEL.p; if (p === 'filter' && mfOn() && !mf().preset) return 'filter'; if (p === 'all' || /^Paper/.test(p)) return p; return 'mymock'; }
+  const mk = mockOn() && mockExamQs(s).length > 0, p = ['mymock','filter'].includes(PAPER_SEL.p) ? 'auto' : PAPER_SEL.p; if (SETS[p] && SETS[p].s !== s) return mk ? 'mock' : 'all'; return p === 'auto' ? (mk ? 'mock' : 'all') : p === 'mock' && !mk ? 'all' : p; }
 // School practice papers in the app: questions with the same q.set, sat in order as one paper.
 // Pairs marked EITHER/OR in the paper (e.g. 1(d) or 1(e)) give one question: the one tried less.
 const SETS = {
@@ -1225,32 +1358,38 @@ function setQs(id){
 }
 function pickPaper(s, paper, target){
   if (SETS[paper]) return setQs(paper);
-  const pool = shuffle(paper==='mock' ? mockExamQs(s) : EXAMQ.filter(q => q.s===s && topicOn(TOPIC[q.t]) && (paper==='all' || q.paper.startsWith(paper)))).sort((a,b)=>(bestExam(a.id)==null?0:1)-(bestExam(b.id)==null?0:1));
+  const busy = pausedQIds(); // questions waiting in a paused paper keep their answers and drawings, so a new paper leaves them out
+  let pool = shuffle((paper==='mock' ? mockExamQs(s) : paper==='mymock' ? EXAMQ.filter(q => q.s==='maths' && inMyMock(q)) : paper==='filter' ? EXAMQ.filter(q => q.s==='maths' && mfMatch(q)) : EXAMQ.filter(q => q.s===s && topicOn(TOPIC[q.t]) && (paper==='all' || q.paper.startsWith(paper)))).filter(q => !busy.has(q.id))).sort((a,b)=>(bestExam(a.id)==null?0:1)-(bestExam(b.id)==null?0:1));
+  // A chapter-based maths paper takes one question from each chapter in turn, so every chapter picked is on it.
+  if (paper==='mymock' || paper==='filter') { const by = {}; pool.forEach(q => (by[q.book + '|' + q.chapter] ||= []).push(q)); const lists = Object.values(by); pool = []; while (lists.some(l => l.length)) lists.forEach(l => { if (l.length) pool.push(l.shift()); }); }
   // A maths mock-topics paper always includes a slope question and an arithmetic/geometric series question, like the real mock.
   if (paper==='mock') ['slope', 'ag'].forEach(k => { const i = pool.findIndex(q => q[k]); if (i > 0) pool.unshift(pool.splice(i, 1)[0]); });
   const out = []; let tot = 0;
   for (const q of pool) { if (tot >= target) break; if (tot + q.marks <= target + 6) { out.push(q); tot += q.marks; } }
   return out;
 }
-function modePaper(s, paper, target){
-  const qs = pickPaper(s, paper, target); const mins = qs.reduce((a,q)=>a+minsFor(q),0);
-  const st = { phase:'write', ans:{}, ticks:{}, level:{}, score:{}, ai:{}, aiBusy:0, start:Date.now(), timer:null, saved:false };
-  const total = qs.reduce((a,q)=>a+q.marks,0); qs.forEach(q => { padClear('paper:'+q.id); if (q.draw) padGet('paper:'+q.id).open = true; });
+function modePaper(s, paper, target, resume){
+  const qs = resume ? resume.qids.map(id => EXAMQ.find(q => q.id === id)).filter(Boolean) : pickPaper(s, paper, target); const mins = qs.reduce((a,q)=>a+minsFor(q),0);
+  const st = { phase:'write', ans: resume ? Object.assign({}, resume.ans || {}) : {}, ticks:{}, level:{}, score:{}, ai:{}, aiBusy:0, start: Date.now() - (resume ? (resume.used || 0) * 1000 : 0), timer:null, saved:false, key: resume ? resume.key : 'pp:' + Date.now().toString(36), cur: resume ? resume.cur : undefined };
+  const total = qs.reduce((a,q)=>a+q.marks,0); qs.forEach(q => { if (!resume) padClear('paper:'+q.id); if (q.draw) padGet('paper:'+q.id).open = true; });
+  const title = resume && resume.title || (SETS[paper] ? SETS[paper].name : `${SUBJ[s].short} mock paper${paper==='mock'?' · '+mockCfg().title+' topics':paper==='mymock'?' · My Mock Exam':paper==='filter'?' · '+mfLabel():paper!=='all'?' · '+paper:''}`);
+  if (resume) toast('Carrying on from where you paused');
+  // Pause: keep the answers and time used in S.paused, so the paper can be finished later (drawings stay on the pads).
+  const park = () => { S.paused[st.key] = { kind:'pp', key:st.key, s, paper, title, qids: qs.map(q => q.id), ans: st.ans, cur: st.cur, used: Math.round((Date.now() - st.start) / 1000), at: Date.now() }; save(); };
   const sug = (q) => { const T = st.ticks[q.id] || new Set(); const L = st.level[q.id]; if (q.levels && L!=null) { const r = q.levels[L]; return Math.round(r[0] + (r[1]-r[0]) * Math.min(1, T.size/q.points.length*1.2)); } return Math.min(q.marks, Math.round(T.size / q.points.length * q.marks)); };
-  const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), render(m){
+  const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), park: () => { if (st.phase !== 'write' || st.saved) return false; clearInterval(st.timer); park(); return true; }, render(m){
     if (!qs.length) { m.innerHTML = summaryCard('Mock paper', '0', 'No questions for that paper yet', s, false); on(m,'#done','click',endStudy); return; }
-    const title = SETS[paper] ? SETS[paper].name : `${SUBJ[s].short} mock paper${paper==='mock'?' · '+mockCfg().title+' topics':paper!=='all'?' · '+paper:''}`;
     if (st.phase==='write') {
       // Claude (the tutor, and Watch me) follows the question they are working on: the one they last typed, drew or tapped in.
       const curQ = () => qs.find(q => q.id === st.cur) || qs[0], qLabel = (q) => q.sub ? q.sub : 'Q' + (qs.indexOf(q) + 1);
       tutorHere({ key:'pp:'+paper+':'+st.start, kind:'question', cur:() => curQ().id, ans:() => st.ans[curQ().id] || '', get padKey(){ return 'paper:' + curQ().id; }, get title(){ const q = curQ(); return `${title} · ${qLabel(q)} (${q.marks} marks)`; },
         text:`They are sitting a timed paper in the app: ${title} (${SUBJ[s].board} ${SUBJ[s].name}): ${qs.map(q=>qLabel(q)+' ('+q.marks+')').join(', ')}; ${total} marks, about ${mins} minutes. They see every question, its source extracts and data, a box to type in and a drawing pad for diagrams.`,
         live:() => { const q = curQ(), a = st.ans[q.id] || '', used = Math.round((Date.now() - st.start) / 60000);
-          return `The question they are working on now: ${qLabel(q)} (${q.marks} marks${q.ao ? ', ' + q.ao : ''}, ${TOPIC[q.t].name}).\n${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad for it ' + (padHasInk('paper:'+q.id) ? 'is attached when it has changed.' : 'is still empty.') : ''}\nMark scheme points (for you; do not read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels ? '\nLevels:\n' + q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n') : ''}\nExaminer tip: ${q.tip}\nSuggested time for this question: about ${minsFor(q)} minutes. Time used on the paper so far: ${used} of ${mins} minutes.\nWhat they have written for ${qLabel(q)} so far:\n"""${a.slice(0, 4000) || '(nothing yet)'}"""${padHasInk('paper:'+q.id) ? '\n(They have also drawn on the pad for this question.)' : ''}\nOther questions: ${qs.filter(x => x !== q).map(x => `${qLabel(x)} ${(st.ans[x.id]||'').trim() ? (st.ans[x.id].trim().split(/\s+/).length + ' words written') : padHasInk('paper:'+x.id) ? 'drawn only' : 'not started'}`).join('; ')}.`; } });
+          return `The question they are working on now: ${qLabel(q)} (${q.marks} marks${q.ao ? ', ' + q.ao : ''}, ${q.book ? 'textbook: ' + qChapTxt(q) + '; keep hints inside this chapter' : TOPIC[q.t].name}).\n${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad for it ' + (padHasInk('paper:'+q.id) ? 'is attached when it has changed.' : 'is still empty.') : ''}\nMark scheme points (for you; do not read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels ? '\nLevels:\n' + q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n') : ''}\nExaminer tip: ${q.tip}\nSuggested time for this question: about ${minsFor(q)} minutes. Time used on the paper so far: ${used} of ${mins} minutes.\nWhat they have written for ${qLabel(q)} so far:\n"""${a.slice(0, 4000) || '(nothing yet)'}"""${padHasInk('paper:'+q.id) ? '\n(They have also drawn on the pad for this question.)' : ''}\nOther questions: ${qs.filter(x => x !== q).map(x => `${qLabel(x)} ${(st.ans[x.id]||'').trim() ? (st.ans[x.id].trim().split(/\s+/).length + ' words written') : padHasInk('paper:'+x.id) ? 'drawn only' : 'not started'}`).join('; ')}.`; } });
       m.innerHTML = studyShell(title, s, 0, `<div class="row between" style="gap:8px"><p class="small muted" style="margin:0">${plural(qs.length,'question')} · ${total} marks · about ${mins} minutes. Answer everything, then mark it.</p>${hlBtn(qs.map(q=>'p:'+q.id))}</div>
         ${watchCtaHTML()}
-        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px" data-pq="${q.id}"><div class="row between"><span class="tiny muted mono">${q.sub ? esc(q.sub) : 'Q'+(i+1)} · ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${SAMPLE ? `<button type="button" class="btn ghost sm" data-phelp="${q.id}" title="Ask Claude about this question">${ic('spark')} Help</button>` : ''}<span class="mono small"><b>${q.marks}</b> marks</span></span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${paperQHTML(qs, i)}${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${drawNeedHTML(q)}${q.s==='psych' && !q.draw ? '' : padBoxHTML('paper:'+q.id, padLabelQ(q), padTplQ(q))}</section>`).join('')}
-        <div class="row between"><span class="small muted mono" id="pclock">0:00 / ${mins}:00</span><button class="btn primary" id="pfin">Finish and mark</button></div>`, `<span id="ptop">${mins}:00</span>`);
+        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px" data-pq="${q.id}"><div class="row between"><span class="tiny muted mono">${q.sub ? esc(q.sub) : 'Q'+(i+1)} · ${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${SAMPLE ? `<button type="button" class="btn ghost sm" data-phelp="${q.id}" title="Ask Claude about this question">${ic('spark')} Help</button>` : ''}<span class="mono small"><b>${q.marks}</b> marks</span></span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${paperQHTML(qs, i)}${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${drawNeedHTML(q)}${q.s==='psych' && !q.draw ? '' : padBoxHTML('paper:'+q.id, padLabelQ(q), padTplQ(q))}</section>`).join('')}
+        <div class="row between"><span class="small muted mono" id="pclock">0:00 / ${mins}:00</span><div class="row" style="gap:8px"><button class="btn" id="ppark" title="Save your answers and time, and finish this paper later">${ic('pause')} Pause, finish later</button><button class="btn primary" id="pfin">Finish and mark</button></div></div>`, `<span id="ptop">${mins}:00</span>`);
       quitHandler(m);
       clearInterval(st.timer); st.timer = setInterval(()=>{ const c = document.getElementById('pclock'); if (!c) { clearInterval(st.timer); return; } const sec = Math.floor((Date.now()-st.start)/1000); c.textContent = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} / ${mins}:00`; const left = Math.max(0, mins*60 - sec); const tp = document.getElementById('ptop'); if (tp) tp.textContent = `${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`; if (sec > mins*60) c.style.color = 'var(--bad)'; }, 1000);
       const setCur = (id) => { if (!id || st.cur === id) return; st.cur = id; tutorCtxRefresh(); };
@@ -1258,6 +1397,7 @@ function modePaper(s, paper, target){
       on(m,'[data-pa]','input',e=>{ st.ans[e.target.dataset.pa] = e.target.value; setCur(e.target.dataset.pa); tutorWatchPoke(); });
       qs.forEach(q => bindPadBox(m, 'paper:'+q.id, () => { setCur(q.id); tutorWatchPoke(); }));
       on(m,'[data-phelp]','click',e=>{ const id = e.currentTarget.dataset.phelp; setCur(id); tutorOpen({ ask:`I'm working on ${qLabel(curQ())}. Give me one hint to get me going, without giving me the answer.`, withPad: padHasInk('paper:'+id) ? 'paper:'+id : false }); });
+      on(m,'#ppark','click',()=>{ clearInterval(st.timer); park(); STUDY = null; render(); window.scrollTo(0,0); toast('Paused. Carry on from Exam questions or Home whenever you are ready.'); });
       on(m,'#pfin','click',()=>{ clearInterval(st.timer); st.taken = Math.round((Date.now()-st.start)/60000); st.phase='mark'; o.render(m); window.scrollTo(0,0); });
       return;
     }
@@ -1265,7 +1405,7 @@ function modePaper(s, paper, target){
     m.innerHTML = studyShell(title, s, 100, `<section class="card pad-lg row between"><div><div class="eyebrow">${st.saved?'Saved':'Your mark so far'}</div><div class="result-big mono">${got}/${total}</div><p class="small muted">${Math.round(got/total*100)}% · took ${plural(st.taken||0,'minute')} of ${mins}</p></div>
         <div class="stack" style="gap:8px">${SAMPLE?`<button class="btn" id="pai" ${st.aiBusy?'disabled':''}>${ic('spark')} ${st.aiBusy ? `Marking ${st.aiBusy} of ${qs.length}…` : Object.keys(st.ai).length ? 'Mark again with Claude' : 'Mark it with Claude'}</button>`:''}<button class="btn primary" id="psave">${st.saved?'Done':'Save marks'}</button></div></section>
       <p class="small muted">Tick each mark-scheme point your answer clearly makes${qs.some(q=>q.levels)?', and pick a level for extended answers':''}. Or press Mark it with Claude for an examiner's view of the whole paper.</p>
-      ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><b class="small">Q${i+1} · ${esc(TOPIC[q.t].name)}</b><span class="mono small">${st.score[q.id] ?? sug(q)}/${q.marks}</span></div><div class="small" style="font-weight:600;white-space:pre-line">${hlText('p:'+q.id, q.q)}</div>
+      ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><b class="small">Q${i+1} · ${esc(qTopicName(q))}</b><span class="mono small">${st.score[q.id] ?? sug(q)}/${q.marks}</span></div><div class="small" style="font-weight:600;white-space:pre-line">${hlText('p:'+q.id, q.q)}</div>
         <div class="feedback small"><div class="eyebrow" style="margin-bottom:4px">Your answer</div>${esc(st.ans[q.id]||(padHasInk('paper:'+q.id)?'(drawn by hand)':'(blank)'))}${padShowHTML('paper:'+q.id, ' ')}</div>
         <div>${q.points.map((p,j)=>`<label class="ms-item"><input type="checkbox" data-pt="${q.id}" data-j="${j}" ${(st.ticks[q.id]||new Set()).has(j)?'checked':''}><span class="small">${esc(p)}</span></label>`).join('')}</div>
         ${q.levels?`<div class="row">${q.levels.map((L,j)=>`<button class="btn sm" data-pl="${q.id}" data-j="${j}" aria-pressed="${st.level[q.id]===j}" style="${st.level[q.id]===j?'border-color:var(--accent);background:var(--accent-soft)':''}">L${q.levels.length-j} · ${L[0]}-${L[1]}</button>`).join('')}</div>`:''}
@@ -1289,7 +1429,7 @@ function modePaper(s, paper, target){
       }
       st.aiBusy = 0; st.saved = false; if (STUDY === o) { o.render(m); window.scrollTo(0, k0); }
       const ok = qs.filter(q => st.ai[q.id] && !st.ai[q.id].error).length; toast(ok === qs.length ? 'Claude marked every question. Check the marks, then save.' : `Claude marked ${ok} of ${qs.length} questions`); });
-    on(m,'#psave','click',()=>{ if (st.saved) { endStudy(); return; } qs.forEach(q=>{ const rec = { at:Date.now(), score: st.score[q.id] ?? sug(q), max:q.marks, by:'paper' }, a = st.ai[q.id]; if ((st.ans[q.id]||'').trim()) rec.ans = st.ans[q.id].slice(0, 3000); if (a && a.summary) rec.fb = [a.summary, ...(a.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); }); today().x += qs.length; save(); st.saved = true; toast(`Saved ${got}/${total}`); o.render(m); });
+    on(m,'#psave','click',()=>{ if (st.saved) { endStudy(); return; } qs.forEach(q=>{ const rec = { at:Date.now(), score: st.score[q.id] ?? sug(q), max:q.marks, by:'paper' }, a = st.ai[q.id]; if ((st.ans[q.id]||'').trim()) rec.ans = st.ans[q.id].slice(0, 3000); if (a && a.summary) rec.fb = [a.summary, ...(a.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); }); unpause(st.key); today().x += qs.length; save(); st.saved = true; toast(`Saved ${got}/${total}`); o.render(m); });
   }};
   return o;
 }
@@ -1317,7 +1457,7 @@ function paperPrompt(qs, ans){ const q0 = qs[0]; return `You are a senior A-leve
 
 For each question give: the mark, the level if it is levels-based, what earned credit, and exactly what to add for more marks. Finish with the total, a grade estimate if you can, and the three most useful things to work on.
 
-${qs.map((q,i)=>`QUESTION ${i+1} (${q.marks} marks, ${q.paper}): ${q.q}
+${qs.map((q,i)=>`QUESTION ${i+1} (${q.marks} marks, ${q.paper}${q.book ? ', ' + qChapTxt(q) : ''}): ${q.q}
 MARK SCHEME POINTS:
 ${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLEVELS: '+q.levels.map((L,j)=>`Level ${q.levels.length-j} (${L[0]}-${L[1]}): ${L[2]}`).join(' | '):''}${q.draw ? '\nDIAGRAM REQUIRED: ' + q.draw + (padHasInk('paper:'+q.id) ? ' (I drew it on the drawing pad and can attach a picture.)' : ' (I did not draw one.)') : ''}
 STUDENT ANSWER:
@@ -2009,22 +2149,25 @@ let EXAM_FILTER = 'psych', EXAM_TOPIC = null, EXAM_MOCK = true, EXAM_LEN = 'all'
 function vExam(m){
   if (!mySubj().includes(EXAM_FILTER)) EXAM_FILTER = mySubj()[0];
   if (isCustom(EXAM_FILTER)) return vCustomExam(m, EXAM_FILTER);
-  const useMock = EXAM_MOCK && mockOn() && !EXAM_TOPIC && mockExamQs(EXAM_FILTER).length;
+  const isM = EXAM_FILTER === 'maths' && !EXAM_TOPIC; // maths: textbook chapter filter instead of the topic-based mock switch
+  const useMock = !isM && EXAM_MOCK && mockOn() && !EXAM_TOPIC && mockExamQs(EXAM_FILTER).length;
   const lenOk = (q) => EXAM_LEN==='all' || (EXAM_LEN==='d' ? !!q.draw : EXAM_LEN==='s' ? q.marks<=5 : EXAM_LEN==='m' ? q.marks>5 && q.marks<=10 : EXAM_LEN==='l' ? q.marks>10 : bestExam(q.id)==null);
-  const list = (useMock ? mockExamQs(EXAM_FILTER) : EXAMQ.filter(q=>q.s===EXAM_FILTER && topicOn(TOPIC[q.t]) && (!EXAM_TOPIC || q.t===EXAM_TOPIC))).filter(lenOk).sort((a,b) => EXAM_TOPIC ? !!b.hard - !!a.hard : 0);
+  const list = (useMock ? mockExamQs(EXAM_FILTER) : EXAMQ.filter(q=>q.s===EXAM_FILTER && topicOn(TOPIC[q.t]) && (!EXAM_TOPIC || q.t===EXAM_TOPIC) && (!isM || !mfOn() || mfMatch(q)))).filter(lenOk).sort((a,b) => EXAM_TOPIC ? !!b.hard - !!a.hard : 0);
   const papers = [...new Set(EXAMQ.filter(q=>q.s===EXAM_FILTER).map(q=>q.paper.slice(0,7)))].sort();
   m.innerHTML = `<div class="stack"><div class="row between"><div><div class="eyebrow">Exam-style practice</div><h1>Exam questions</h1></div>
       <div class="seg" role="group" aria-label="Subject" style="flex-wrap:wrap">${mySubj().map(k=>`<button aria-pressed="${k===EXAM_FILTER}" data-s="${k}">${esc(SUBJ[k].short)}</button>`).join('')}</div></div>
     <p class="muted" style="max-width:66ch">Original questions written in the style of the ${SUBJ[EXAM_FILTER].board} papers. Answer under timed conditions, then mark against the mark-scheme points${SAMPLE?' yourself or with Claude as your examiner':''}.</p>
-    ${mockOn() && !EXAM_TOPIC ? `<div class="row"><button class="btn sm ${useMock?'primary':''}" id="mockOnly">${useMock?'Showing '+esc(mockCfg().title)+' topics':'Show only '+esc(mockCfg().title)+' topics'}</button>${useMock?'<button class="btn ghost sm" id="mockAll">Show everything</button>':''}</div>`:''}
+    ${pausedHTML(EXAM_FILTER)}
+    ${isM ? mfHTML(EXAMQ.filter(q => q.s === 'maths'), 'question') + genCardHTML() : ''}
+    ${mockOn() && !EXAM_TOPIC && !isM ? `<div class="row"><button class="btn sm ${useMock?'primary':''}" id="mockOnly">${useMock?'Showing '+esc(mockCfg().title)+' topics':'Show only '+esc(mockCfg().title)+' topics'}</button>${useMock?'<button class="btn ghost sm" id="mockAll">Show everything</button>':''}</div>`:''}
     <a class="card row between s-${EXAM_FILTER}" href="#papers" id="toPP" style="text-decoration:none;color:inherit;gap:10px"><div><h3>Real past papers</h3><p class="small muted">Sit the board's own papers under a timer and track your scores.</p></div><span class="btn sm">${ic('papers')} Past papers</span></a>
     ${ownCardHTML(EXAM_FILTER)}
     ${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>{ const qs = setQs(id), tot = qs.reduce((a,q)=>a+q.marks,0), done = EXAMQ.filter(q=>q.set===id && S.exam[q.id]).length; return `<section class="card row between s-${d.s}" style="gap:10px"><div><h3>${esc(d.name)}</h3><p class="small muted">${esc(d.sub)} · ${plural(qs.length,'question')} · ${tot} marks · about ${qs.reduce((a,q)=>a+minsFor(q),0)} minutes${d.either?' · EITHER/OR gives you the one you have tried less':''}${done?` · ${done} tried`:''}</p></div><button class="btn primary sm" data-setgo="${id}">${ic('exam')} Sit it</button></section>`; }).join('')}
     <section class="card stack s-${EXAM_FILTER}" style="gap:10px"><div><h3>Timed mock paper</h3><p class="small muted">A set of questions under one timer, then marked against the mark schemes, or by Claude in one go. Questions you haven't tried come first.</p></div>
-      <div class="row" style="gap:8px"><select id="ppP" style="width:auto">${mockOn() && mockExamQs(EXAM_FILTER).length ? `<option value="mock" ${paperSel(EXAM_FILTER)==='mock'?'selected':''}>${esc(mockCfg().title)} topics</option>` : ''}${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>`<option value="${id}" ${paperSel(EXAM_FILTER)===id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="all" ${paperSel(EXAM_FILTER)==='all'?'selected':''}>All papers</option>${papers.map(p=>`<option ${paperSel(EXAM_FILTER)===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
+      <div class="row" style="gap:8px"><select id="ppP" style="width:auto">${EXAM_FILTER === 'maths' ? `<option value="mymock" ${paperSel('maths')==='mymock'?'selected':''}>My Mock Exam chapters</option>${mfOn() && !mf().preset ? `<option value="filter" ${paperSel('maths')==='filter'?'selected':''}>${esc(mfLabel())}</option>` : ''}` : ''}${EXAM_FILTER !== 'maths' && mockOn() && mockExamQs(EXAM_FILTER).length ? `<option value="mock" ${paperSel(EXAM_FILTER)==='mock'?'selected':''}>${esc(mockCfg().title)} topics</option>` : ''}${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>`<option value="${id}" ${paperSel(EXAM_FILTER)===id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="all" ${paperSel(EXAM_FILTER)==='all'?'selected':''}>All papers</option>${papers.map(p=>`<option ${paperSel(EXAM_FILTER)===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
     <div class="seg" role="group" aria-label="Question length">${[['all','All'],['s','Short (≤5)'],['m','Medium (6-10)'],['l','Extended (12+)'],...(EXAMQ.some(q=>q.s===EXAM_FILTER && q.draw)?[['d','Diagrams']]:[]),['new','Not tried']].map(([k,l])=>`<button data-len="${k}" aria-pressed="${EXAM_LEN===k}">${l}</button>`).join('')}</div>
     ${EXAM_TOPIC?`<div class="row"><span class="pill subj s-${EXAM_FILTER}">${esc(TOPIC[EXAM_TOPIC].name)}</span><button class="btn ghost sm" id="clearT">Show all topics</button></div>`:''}
-    <div class="stack" style="gap:10px">${list.length ? '' : '<div class="empty">No questions match. Try another filter.</div>'}${list.map(q=>{ const b = bestExam(q.id); const n = (S.exam[q.id]||[]).length; return `<button class="topic-row s-${q.s}" data-q="${q.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${esc(q.paper)} · ${esc(TOPIC[q.t].name)} · <b>${q.marks} marks</b>${q.draw ? ' · <b style="color:var(--sc,var(--accent))">Diagram</b>' : ''}</div><div class="nm" style="margin-top:3px">${esc(q.q.length>150?q.q.slice(0,150)+'…':q.q)}</div></div><div style="text-align:right">${b==null?'<span class="pill neutral">Not tried</span>':`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span><div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div>`}</div></button>`; }).join('')}</div>
+    <div class="stack" style="gap:10px">${list.length ? '' : '<div class="empty">No questions match. Try another filter.</div>'}${list.map(q=>{ const b = bestExam(q.id); const n = (S.exam[q.id]||[]).length; return `<button class="topic-row s-${q.s}" data-q="${q.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)} · <b>${q.marks} marks</b>${q.draw ? ' · <b style="color:var(--sc,var(--accent))">Diagram</b>' : ''}${q.gen ? ' · Written by Claude' : ''}</div><div class="nm" style="margin-top:3px">${esc(q.q.length>150?q.q.slice(0,150)+'…':q.q)}</div></div><div style="text-align:right">${pausedFor(q.id) ? '<span class="pill warn">Paused</span> ' : ''}${b==null?'<span class="pill neutral">Not tried</span>':`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span><div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div>`}</div></button>`; }).join('')}</div>
   </div>`;
   on(m,'[data-s]','click',e=>{ EXAM_FILTER = e.currentTarget.dataset.s; EXAM_TOPIC = null; render(); });
   on(m,'#clearT','click',()=>{ EXAM_TOPIC = null; render(); });
@@ -2036,7 +2179,8 @@ function vExam(m){
   on(m,'#ppM','change',e=>{ PAPER_SEL.m = +e.target.value; });
   on(m,'[data-setgo]','click',e=>{ STUDY = modePaper(EXAM_FILTER, e.currentTarget.dataset.setgo, 0); window.scrollTo(0,0); render(); });
   on(m,'#ppGo','click',()=>{ STUDY = modePaper(EXAM_FILTER, paperSel(EXAM_FILTER), PAPER_SEL.m); window.scrollTo(0,0); render(); });
-  bindOwnCard(m, EXAM_FILTER);
+  bindOwnCard(m, EXAM_FILTER); bindPaused(m);
+  if (isM) { bindMf(m, render); bindGenCard(m); }
   on(m,'[data-q]','click',e=>openExam(e.currentTarget.dataset.q));
 }
 function vCustomExam(m, s){
@@ -2250,19 +2394,23 @@ function drawPromptLine(q){ return q.draw ? `\nDIAGRAM REQUIRED: ${q.draw}. Mark
 function minsFor(q){ return q.s==='maths' ? Math.round(q.marks * 1.2) : q.s==='psych' ? Math.round(q.marks * 1.25) : Math.round(q.marks * 1.2); }
 function openExam(qid, taskKey){ const q = EXAMQ.find(x=>x.id===qid); STUDY = modeExam(q, taskKey); window.scrollTo(0,0); render(); }
 function modeExam(q, taskKey){
-  const st = { answer:'', phase:'write', ticks:new Set(), level:null, ai:null, aiBusy:false, start:Date.now(), timer:null, saved:false };
-  const t = TOPIC[q.t], pk = 'exam:' + q.id; padClear(pk); if (q.draw) padGet(pk).open = true;
-  const o = { render(m){
+  const P = pausedFor(q.id), pkey = 'x:' + q.id;
+  const st = { answer: P ? P.answer || '' : '', phase:'write', ticks:new Set(), level:null, ai:null, aiBusy:false, start: Date.now() - (P ? (P.used || 0) * 1000 : 0), timer:null, saved:false };
+  const t = TOPIC[q.t], pk = 'exam:' + q.id; if (!P) padClear(pk); if (q.draw) padGet(pk).open = true;
+  if (P) toast('Carrying on from where you paused');
+  // Pause: keep the answer and time used in S.paused (the drawing stays on its pad), to finish later.
+  const park = () => { S.paused[pkey] = { kind:'x', key:pkey, qid:q.id, s:q.s, answer:st.answer, used: Math.round((Date.now() - st.start) / 1000), at:Date.now(), taskKey }; save(); };
+  const o = { guard: () => st.phase === 'write' && !st.saved && (st.answer.trim().length > 0 || padHasInk(pk)), park: () => { if (st.phase !== 'write' || st.saved) return false; clearInterval(st.timer); park(); return true; }, render(m){
     const mins = minsFor(q);
-    tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, ans:() => st.answer, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).\nQuestion: ${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad shows it.' : ''}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
-    let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
+    tutorHere({ key:'x:'+q.id, kind:'question', padKey:pk, ans:() => st.answer, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).${q.book ? '\nTextbook: ' + qChapTxt(q) + '. Keep hints, explanations and any practice questions you set inside this chapter.' : ''}\nQuestion: ${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad shows it.' : ''}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, 4000) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
+    let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
       <div class="row" style="justify-content:flex-end">${hlBtn(['xe:'+q.id, 'x:'+q.id])}</div>
       <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${q.q.includes('\n\n') ? `<div style="min-width:0;flex:1"><div class="feedback small" style="white-space:pre-line;line-height:1.55;margin-bottom:10px">${hasTbl(q.q) ? srcHTML(q.q.slice(0, q.q.lastIndexOf('\n\n'))) : hlText('xe:'+q.id, q.q.slice(0, q.q.lastIndexOf('\n\n')))}</div><div style="font-size:1.08rem;font-weight:600;line-height:1.5">${hlText('x:'+q.id, q.q.slice(q.q.lastIndexOf('\n\n') + 2))}</div></div>` : `<div style="font-size:1.08rem;font-weight:600;line-height:1.5">${hlText('x:'+q.id, q.q)}</div>`}${sayBtn(q.q)}</div>${q.ref ? `<div class="tiny muted"><b>Based on:</b> ${esc(q.ref)}</div>` : ''}<div class="tiny muted">Suggested time: about ${mins} minutes</div></section>`;
     if (st.phase==='write') {
       inner += watchCtaHTML() + drawNeedHTML(q);
       inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper. Or draw it below.':'Write your answer here.'}">${esc(st.answer)}</textarea>
         ${padBoxHTML(pk, padLabelQ(q), padTplQ(q))}
-        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
+        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="parkBtn" title="Save your answer and time, and finish it later">${ic('pause')} Pause, finish later</button><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
     } else {
       const auto = st.level ? null : null;
       inner += `<section class="card stack"><div class="row between"><h3>Mark scheme points</h3><span class="tiny muted">Tick each point your answer clearly makes</span></div>
@@ -2285,13 +2433,14 @@ function modeExam(q, taskKey){
     bindPadBox(m, pk, () => tutorWatchPoke());
     on(m,'#hintBtn','click',()=>{ tutorOpen({ ask:"I'm stuck on this question. Give me one hint to get me started, without giving me the answer.", withPad: padHasInk(pk) ? pk : false }); });
     on(m,'#talkBtn','click',()=>tutorOpen({ ask:'Go through your marking with me. What should I change first, and how would I write it?' }));
+    on(m,'#parkBtn','click',()=>{ clearInterval(st.timer); park(); STUDY = null; render(); window.scrollTo(0,0); toast('Paused. Carry on from Exam questions or Home whenever you are ready.'); });
     on(m,'#markBtn','click',()=>{ st.phase='mark'; o.render(m); window.scrollTo(0,0); });
     on(m,'#showMs','click',()=>{ st.phase='mark'; o.render(m); });
     on(m,'#edit','click',()=>{ st.phase='write'; o.render(m); });
     on(m,'[data-tick]','change',e=>{ const i = +e.target.dataset.tick; e.target.checked ? st.ticks.add(i) : st.ticks.delete(i); st.score = null; m.querySelector('#score').value = suggestScore(); });
     on(m,'[data-level]','click',e=>{ st.level = +e.currentTarget.dataset.level; st.score = null; o.render(m); });
     on(m,'#score','input',e=>{ st.score = Math.max(0, Math.min(q.marks, +e.target.value||0)); });
-    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); const rec = { at:Date.now(), score:sc, max:q.marks, by: st.ai ? 'claude+self':'self' }; if (st.answer.trim()) rec.ans = st.answer.slice(0, 3000); if (st.ai && st.ai.summary) rec.fb = [st.ai.summary, ...(st.ai.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); today().x++; markDone(taskKey); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
+    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); const rec = { at:Date.now(), score:sc, max:q.marks, by: st.ai ? 'claude+self':'self' }; if (st.answer.trim()) rec.ans = st.answer.slice(0, 3000); if (st.ai && st.ai.summary) rec.fb = [st.ai.summary, ...(st.ai.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); unpause(pkey); today().x++; markDone(taskKey || (P && P.taskKey)); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
       try { st.ai = await markWithDrawing(examPrompt(q, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default' }); if (typeof st.ai.mark === 'number') { st.score = Math.max(0, Math.min(q.marks, Math.round(st.ai.mark))); } }
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : 'Marking failed just now. Try again in a moment.' }; }
@@ -2317,7 +2466,7 @@ ${q.q}
 INDICATIVE CONTENT / MARK POINTS:
 ${q.points.map(p=>'- '+p).join('\n')}
 ${q.levels?'\nLEVELS:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}
-${q.s==='maths'?'\nFor maths, award method (M) and accuracy (A) marks; an answer with no working can lose method marks.':''}${drawPromptLine(q)}
+${q.s==='maths'?'\nFor maths, award method (M) and accuracy (A) marks; an answer with no working can lose method marks.':''}${mathsScopeLine(q)}${drawPromptLine(q)}
 
 STUDENT ANSWER:
 """${answer.slice(0, 6000)}"""
@@ -2329,15 +2478,28 @@ Give 2-4 strengths and 2-4 improvements. Address the student as "you". No markdo
 
 // ---------- maths drills ----------
 let DRILL_SEL = null;
-function startDrill(tid, taskKey){ STUDY = modeDrill(tid, taskKey); window.scrollTo(0,0); render(); }
+function startDrill(tid, taskKey){ const md = modeDrill(tid, taskKey); if (!md) { toast('No drills for that choice yet'); return; } STUDY = md; window.scrollTo(0,0); render(); }
+// Every drill generator carries book, chapter and subtopic (DRILL_TAGS in drills.js).
+function allDrillGens(){ return Object.values(GEN).flat().filter(g => g.book); }
+function drillPool(tid){ const gens = allDrillGens();
+  if (tid === 'mock' || tid === 'mymock') return gens.filter(inMyMock);
+  if (tid === 'filter') return gens.filter(mfMatch);
+  if (tid.startsWith('ch:')) { const [b, c] = tid.slice(3).split('|'); return gens.filter(g => g.book === b && g.chapter === c); }
+  const ts = tid === 'mixed' ? TOPICS.filter(t => t.s === 'maths' && GEN[t.id] && GEN[t.id].length).sort((a,b) => weakness(b) - weakness(a)).slice(0, 5).map(t => t.id) : [tid];
+  return gens.filter(g => ts.includes(g.t)); }
+function drillName(tid){ if (tid === 'mock' || tid === 'mymock') return 'My Mock Exam'; if (tid === 'filter') return mfLabel(); if (tid === 'mixed') return 'Mixed'; if (tid.startsWith('ch:')) { const [b, c] = tid.slice(3).split('|'); return chapFull(b, c); } return (TOPIC[tid] || {}).name || 'Drill'; }
 function vDrills(m){
-  const ts = TOPICS.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length);
-  m.innerHTML = `<div class="stack s-maths"><div><div class="eyebrow">Edexcel 9MA0</div><h1>Maths drills</h1><p class="muted" style="margin-top:6px;max-width:64ch">Unlimited questions with new numbers every time, checked instantly with a worked solution. Rounding: give the accuracy asked for; small rounding differences are accepted.</p></div>
-    <div class="row">${mockOn() && mockTopics('maths').some(id=>GEN[id]&&GEN[id].length) ? `<button class="btn primary" id="mockDrill">${ic('drills')} ${esc(mockCfg().title)} drill</button>` : ''}<button class="btn ${mockOn()?'':'primary'}" id="mixed">${ic('shuffle')} Mixed drill from your weakest topics</button></div>
-    <div class="grid g2">${ts.map(t=>{ const d = S.drills[t.id]; return `<button class="topic-row s-maths" data-t="${t.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="nm">${esc(t.name)}</div><div class="tiny muted">${esc(t.spec)} · Paper ${t.papers.map(p=>p.slice(1)).join(' & ')}</div></div><div>${d?`<span class="pill ${d.r/d.n>=.8?'good':d.r/d.n>=.6?'warn':'bad'}">${d.r}/${d.n}</span>`:'<span class="pill neutral">New</span>'}</div></button>`; }).join('')}</div></div>`;
-  on(m,'[data-t]','click',e=>startDrill(e.currentTarget.dataset.t));
+  const gens = allDrillGens(), f = mf();
+  const chs = []; MCH.books.forEach(b => b.chapters.forEach(c => { const g = gens.filter(x => x.book === b.id && x.chapter === c.id); if (g.length && (!mfOn() || g.some(mfMatch))) chs.push([b, c, g]); }));
+  m.innerHTML = `<div class="stack s-maths"><div><div class="eyebrow">Edexcel 9MA0</div><h1>Maths drills</h1><p class="muted" style="margin-top:6px;max-width:64ch">Unlimited questions with new numbers every time, checked instantly with a worked solution. Each drill belongs to one textbook chapter and skill. Rounding: give the accuracy asked for; small rounding differences are accepted.</p></div>
+    ${mfHTML(gens, 'drill type')}
+    <div class="row"><button class="btn ${!mfOn() || f.preset ? 'primary' : ''}" id="myMockDrill">${ic('star')} My Mock Exam drill</button>${mfOn() && !f.preset ? `<button class="btn primary" id="fDrill" ${gens.some(mfMatch) ? '' : 'disabled'}>${ic('drills')} Drill: ${esc(mfLabel())}</button>` : ''}<button class="btn" id="mixed">${ic('shuffle')} Mixed drill from your weakest topics</button></div>
+    ${MCH.books.filter(b => chs.some(x => x[0] === b)).map(b => `<div class="stack" style="gap:8px"><h3>${esc(b.name)}</h3><div class="grid g2">${chs.filter(x => x[0] === b).map(([B, c, g]) => { const d = (S.drillsCh || {})[B.id + '|' + c.id]; const skills = [...new Set(g.map(x => x.subtopic))]; return `<button class="topic-row s-maths" data-ch="${B.id}|${c.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="nm">Ch${c.n} ${esc(c.name)}${inMyMock({ book:B.id, chapter:c.id }) ? ` <span class="pill" style="font-size:.68rem">Mock</span>` : ''}</div><div class="tiny muted">${esc(skills.join(' · '))}</div></div><div>${d ? `<span class="pill ${d.r/d.n>=.8?'good':d.r/d.n>=.6?'warn':'bad'}">${d.r}/${d.n}</span>` : '<span class="pill neutral">New</span>'}</div></button>`; }).join('')}</div></div>`).join('') || '<div class="empty">No drills in these chapters yet. Try Exam questions, or ask Claude for a question there.</div>'}</div>`;
+  bindMf(m, render);
+  on(m,'[data-ch]','click',e=>startDrill('ch:' + e.currentTarget.dataset.ch));
   on(m,'#mixed','click',()=>startDrill('mixed'));
-  on(m,'#mockDrill','click',()=>startDrill('mock'));
+  on(m,'#myMockDrill','click',()=>startDrill('mymock'));
+  on(m,'#fDrill','click',()=>startDrill('filter'));
 }
 // Accepts 2.35, 7/4, -3, x = 4, 2√3, √(5)/2, 3π, 2pi/3, e^2, 2^10, 45° (exact forms are evaluated).
 function parseNum(s){
@@ -2350,16 +2512,17 @@ function parseNum(s){
 }
 function closeEnough(x, ans, dp){ if (!isFinite(x)) return false; const tol = Math.max(0.51 * Math.pow(10, -dp), Math.abs(ans) * 0.0015, 1e-9); return Math.abs(x - ans) <= tol; }
 function modeDrill(tid, taskKey){
-  const pool = tid==='mock' ? mockTopics('maths').filter(id=>GEN[id] && GEN[id].length) : tid==='mixed' ? TOPICS.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length).sort((a,b)=>weakness(b)-weakness(a)).slice(0, 5).map(t=>t.id) : [tid];
+  const pool = drillPool(tid), name = drillName(tid); if (!pool.length) return null;
   const st = { i:0, n:10, cur:null, val:'', res:null, right:0 };
-  const gen = () => { const t = pool[Math.floor(Math.random()*pool.length)]; const mf = MOCK_FOCUS[t], sl = mf ? GEN[t].filter(f=>f[mf.flag]) : []; const g = pick(tid==='mock' && sl.length ? sl : GEN[t]); st.cur = Object.assign({ t }, g()); st.val=''; st.res=null; padClear('drill'); };
+  // Each question comes from a generator in one chapter, so a chapter or My Mock Exam drill never strays outside it.
+  const gen = () => { const g = pick(pool); st.cur = Object.assign({ t:g.t, book:g.book, chapter:g.chapter, subtopic:g.subtopic }, g()); st.val=''; st.res=null; padClear('drill'); };
   gen();
   const o = { render(m){
     if (st.i >= st.n) { markDone(taskKey); m.innerHTML = summaryCard('Drill complete', `${st.right}/${st.n}`, 'correct', 'maths', true); on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeDrill(tid, taskKey); render(); }); return; }
     const q = st.cur;
-    tutorHere({ key:'d:'+st.i+':'+q.q, kind:'question', padKey:'drill', title:`Drill: ${TOPIC[q.t].name}`, text:`A drill question (${SUBJ[TOPIC[q.t].s] ? SUBJ[TOPIC[q.t].s].name + ', ' : ''}${TOPIC[q.t].name}). The app checks a typed numerical answer.\nQuestion: ${q.q}\nCorrect answer (for you; do not reveal unless they have answered or ask): ${fmt(q.ans, q.dp)}\nWorked solution: ${q.sol}`,
+    tutorHere({ key:'d:'+st.i+':'+q.q, kind:'question', padKey:'drill', title:`Drill: ${q.book ? chapLabel(q.book, q.chapter) : TOPIC[q.t].name}`, text:`A drill question (${SUBJ[TOPIC[q.t].s] ? SUBJ[TOPIC[q.t].s].name + ', ' : ''}${q.book ? 'textbook: ' + qChapTxt(q) + '; keep hints and any extra practice inside this chapter' : TOPIC[q.t].name}). The app checks a typed numerical answer.\nQuestion: ${q.q}\nCorrect answer (for you; do not reveal unless they have answered or ask): ${fmt(q.ans, q.dp)}\nWorked solution: ${q.sol}`,
       live: () => `The number they typed in the answer box: ${st.val.trim() ? st.val.trim() : '(nothing yet)'}${st.res ? (st.res.ok ? ' — marked correct.' : st.val.trim() ? ' — marked wrong.' : ' — they pressed Show solution.') : ' — not checked yet.'}${padHasInk('drill') ? ' Their handwritten working is on the drawing pad and is attached as an image: compare it with the worked solution step by step and point to the exact line where it first goes wrong.' : ' They have not written any working on the drawing pad.'}` });
-    m.innerHTML = studyShell(`Drill · ${tid==='mixed'?'Mixed':tid==='mock'?mockCfg().title:TOPIC[tid].name}`, 'maths', st.i/st.n*100, `<div class="qbox stack"><span class="pill subj s-maths" style="align-self:flex-start">${esc(TOPIC[q.t].name)}</span><div class="prompt" style="font-family:var(--f-body);font-weight:600;font-size:1.15rem">${esc(q.q)}</div>
+    m.innerHTML = studyShell(`Drill · ${name}`, 'maths', st.i/st.n*100, `<div class="qbox stack"><span class="pill subj s-maths" style="align-self:flex-start">${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)}</span><div class="prompt" style="font-family:var(--f-body);font-weight:600;font-size:1.15rem">${esc(q.q)}</div>
       <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="decimal" id="val" placeholder="Your answer" value="${esc(st.val)}" ${st.res?'disabled':''} autocomplete="off"><button class="btn primary" id="chk" ${st.res?'hidden':''}>Check</button></div>
       ${padBoxHTML('drill', 'Working out (scrap paper)', 'grid')}
       ${st.res?`<div class="feedback ${st.res.ok?'ok':'no'}"><b>${st.res.ok?'Correct.':'Not this time.'}</b> Answer: <span class="mono">${esc(fmt(q.ans, q.dp))}</span><div class="small" style="margin-top:6px">${esc(q.sol)}</div></div><button class="btn primary" id="nx" style="align-self:flex-end">Next</button>`:`<div class="row"><button class="btn ghost sm" id="dHint">${ic('spark')} I'm stuck</button><button class="btn ghost sm" id="reveal">Show solution</button></div>`}</div>`, `${st.i+1}/${st.n}`);
@@ -2368,7 +2531,7 @@ function modeDrill(tid, taskKey){
     const inp = m.querySelector('#val'); if (inp && !st.res) inp.focus();
     on(m,'#val','input',e=>{ st.val = e.target.value; });
     on(m,'#val','keydown',e=>{ if (e.key==='Enter') { e.preventDefault(); m.querySelector('#chk')?.click(); } });
-    const finish = (ok) => { st.res = { ok }; if (ok) st.right++; const d = S.drills[q.t] ||= { r:0, n:0, at:0 }; d.n++; if (ok) d.r++; d.at = Date.now(); today().d++; save(); o.render(m); m.querySelector('#nx')?.focus(); };
+    const finish = (ok) => { st.res = { ok }; if (ok) st.right++; const d = S.drills[q.t] ||= { r:0, n:0, at:0 }; d.n++; if (ok) d.r++; d.at = Date.now(); if (q.book) { const dc = (S.drillsCh ||= {})[q.book + '|' + q.chapter] ||= { r:0, n:0, at:0 }; dc.n++; if (ok) dc.r++; dc.at = Date.now(); } today().d++; save(); o.render(m); m.querySelector('#nx')?.focus(); };
     on(m,'#chk','click',()=>{ const x = parseNum(st.val); if (!isFinite(x)) { toast('Enter a number, e.g. 2.35, 7/4, 2√3 or 3π'); return; } finish(closeEnough(x, q.ans, q.dp)); });
     on(m,'#reveal','click',()=>finish(false));
     on(m,'#nx','click',()=>{ st.i++; gen(); o.render(m); });
