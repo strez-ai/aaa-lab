@@ -1,0 +1,567 @@
+{
+ "_about": "Pearson Edexcel A level Mathematics (9MA0) textbooks: book -> chapter -> sub-topics. Every maths exam question and drill is tagged with one book, chapter and subtopic from this list (tools/build.py checks). Mechanics chapters use the combined Statistics and Mechanics book numbering (Y1 Ch8-11, Y2 Ch4-8). mock = the My Mock Exam preset.",
+ "books": [
+  {
+   "id": "Y1_Pure",
+   "name": "Pure Year 1",
+   "year": 1,
+   "part": "Pure",
+   "chapters": [
+    {
+     "id": "Ch1_Algebraic_Expressions",
+     "n": 1,
+     "name": "Algebraic expressions",
+     "topic": "m-alg",
+     "subs": [
+      "Index laws",
+      "Expanding & factorising",
+      "Surds & rationalising denominators"
+     ]
+    },
+    {
+     "id": "Ch2_Quadratics",
+     "n": 2,
+     "name": "Quadratics",
+     "topic": "m-alg",
+     "subs": [
+      "Solving quadratics & completing the square",
+      "Quadratic functions & the discriminant",
+      "Modelling with quadratics"
+     ]
+    },
+    {
+     "id": "Ch3_Equations_and_Inequalities",
+     "n": 3,
+     "name": "Equations and inequalities",
+     "topic": "m-alg",
+     "subs": [
+      "Simultaneous equations",
+      "Linear & quadratic inequalities",
+      "Regions & inequalities on graphs"
+     ]
+    },
+    {
+     "id": "Ch4_Graphs_and_Transformations",
+     "n": 4,
+     "name": "Graphs and transformations",
+     "topic": "m-alg",
+     "subs": [
+      "Cubic, quartic & reciprocal graphs",
+      "Points of intersection",
+      "Graph transformations"
+     ]
+    },
+    {
+     "id": "Ch5_Straight_Line_Graphs",
+     "n": 5,
+     "name": "Straight line graphs",
+     "topic": "m-coord",
+     "subs": [
+      "Equations of straight lines",
+      "Parallel & perpendicular lines",
+      "Length & area",
+      "Modelling with straight lines"
+     ]
+    },
+    {
+     "id": "Ch6_Circles",
+     "n": 6,
+     "name": "Circles",
+     "topic": "m-coord",
+     "subs": [
+      "Equation of a circle",
+      "Tangents, chords & perpendicular bisectors",
+      "Intersections of lines & circles"
+     ]
+    },
+    {
+     "id": "Ch7_Algebraic_Methods",
+     "n": 7,
+     "name": "Algebraic methods",
+     "topic": "m-alg",
+     "subs": [
+      "Algebraic division & the factor theorem",
+      "Proof by deduction & exhaustion",
+      "Disproof by counter-example"
+     ]
+    },
+    {
+     "id": "Ch8_The_Binomial_Expansion",
+     "n": 8,
+     "name": "The binomial expansion",
+     "topic": "m-seq",
+     "subs": [
+      "Pascal's triangle & nCr",
+      "Binomial expansion (positive integer n)",
+      "Estimating with binomial expansions"
+     ]
+    },
+    {
+     "id": "Ch9_Trigonometric_Ratios",
+     "n": 9,
+     "name": "Trigonometric ratios",
+     "topic": "m-trig",
+     "subs": [
+      "Sine & cosine rules, area of a triangle",
+      "Trig graphs & transformations"
+     ]
+    },
+    {
+     "id": "Ch10_Trigonometric_Identities_and_Equations",
+     "n": 10,
+     "name": "Trigonometric identities and equations",
+     "topic": "m-trig",
+     "subs": [
+      "tan θ & sin²θ + cos²θ identities",
+      "Solving trig equations"
+     ]
+    },
+    {
+     "id": "Ch11_Vectors",
+     "n": 11,
+     "name": "Vectors",
+     "topic": "m-vec",
+     "subs": [
+      "Magnitude & direction",
+      "Position vectors & vector geometry",
+      "Modelling with vectors"
+     ]
+    },
+    {
+     "id": "Ch12_Differentiation",
+     "n": 12,
+     "name": "Differentiation",
+     "topic": "m-diff",
+     "subs": [
+      "Differentiating from first principles",
+      "Differentiating xⁿ, tangents & normals",
+      "Increasing/decreasing functions & second derivatives",
+      "Stationary points & optimisation",
+      "Sketching gradient functions"
+     ]
+    },
+    {
+     "id": "Ch13_Integration",
+     "n": 13,
+     "name": "Integration",
+     "topic": "m-int",
+     "subs": [
+      "Indefinite integration & finding constants",
+      "Definite integrals",
+      "Areas under & between curves"
+     ]
+    },
+    {
+     "id": "Ch14_Exponentials_and_Logarithms",
+     "n": 14,
+     "name": "Exponentials and logarithms",
+     "topic": "m-exp",
+     "subs": [
+      "Exponential functions & graphs",
+      "Laws of logarithms & solving equations",
+      "Exponential modelling",
+      "Logarithmic graphs (y = abˣ, y = axⁿ)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "Y2_Pure",
+   "name": "Pure Year 2",
+   "year": 2,
+   "part": "Pure",
+   "chapters": [
+    {
+     "id": "Ch1_Algebraic_Methods",
+     "n": 1,
+     "name": "Algebraic methods",
+     "topic": "m-alg",
+     "subs": [
+      "Proof by contradiction",
+      "Algebraic fractions",
+      "Partial fractions"
+     ]
+    },
+    {
+     "id": "Ch2_Functions_and_Graphs",
+     "n": 2,
+     "name": "Functions and graphs",
+     "topic": "m-alg",
+     "subs": [
+      "Modulus functions & inequalities",
+      "Domain, range, composite & inverse functions",
+      "Combined transformations & y = |f(x)|, y = f(|x|)"
+     ]
+    },
+    {
+     "id": "Ch3_Sequences_and_Series",
+     "n": 3,
+     "name": "Sequences and series",
+     "topic": "m-seq",
+     "subs": [
+      "Arithmetic & geometric series",
+      "Sum to infinity",
+      "Sigma notation",
+      "Recurrence relations & types of sequence",
+      "Modelling with series"
+     ]
+    },
+    {
+     "id": "Ch4_Binomial_Expansion",
+     "n": 4,
+     "name": "Binomial expansion",
+     "topic": "m-seq",
+     "subs": [
+      "Expanding (a + bx)ⁿ for rational n & validity",
+      "Binomial expansion with partial fractions"
+     ]
+    },
+    {
+     "id": "Ch5_Radians",
+     "n": 5,
+     "name": "Radians",
+     "topic": "m-trig",
+     "subs": [
+      "Arc length & sector area",
+      "Small angle approximations"
+     ]
+    },
+    {
+     "id": "Ch6_Trigonometric_Functions",
+     "n": 6,
+     "name": "Trigonometric functions",
+     "topic": "m-trig",
+     "subs": [
+      "sec, cosec & cot",
+      "Inverse trig functions"
+     ]
+    },
+    {
+     "id": "Ch7_Trigonometry_and_Modelling",
+     "n": 7,
+     "name": "Trigonometry and modelling",
+     "topic": "m-trig",
+     "subs": [
+      "Compound & double angle formulae",
+      "R cos(θ ± α) and R sin(θ ± α) form",
+      "Proving identities & modelling"
+     ]
+    },
+    {
+     "id": "Ch8_Parametric_Equations",
+     "n": 8,
+     "name": "Parametric equations",
+     "topic": "m-coord",
+     "subs": [
+      "Parametric ↔ Cartesian equations",
+      "Sketching & modelling with parametric curves"
+     ]
+    },
+    {
+     "id": "Ch9_Differentiation",
+     "n": 9,
+     "name": "Differentiation",
+     "topic": "m-diff",
+     "subs": [
+      "Differentiating sin, cos, eˣ & ln x",
+      "Chain, product & quotient rule",
+      "Concave/convex & points of inflection",
+      "Implicit differentiation",
+      "Parametric differentiation",
+      "Connected rates of change"
+     ]
+    },
+    {
+     "id": "Ch10_Numerical_Methods",
+     "n": 10,
+     "name": "Numerical methods",
+     "topic": "m-num",
+     "subs": [
+      "Locating roots (change of sign)",
+      "Iteration",
+      "Newton–Raphson method"
+     ]
+    },
+    {
+     "id": "Ch11_Integration",
+     "n": 11,
+     "name": "Integration",
+     "topic": "m-int",
+     "subs": [
+      "Integrating standard functions & f(ax + b)",
+      "Integration by substitution",
+      "Integration by parts",
+      "Integration with partial fractions",
+      "Finding areas",
+      "Trapezium rule",
+      "Differential equations"
+     ]
+    },
+    {
+     "id": "Ch12_Vectors",
+     "n": 12,
+     "name": "Vectors",
+     "topic": "m-vec",
+     "subs": [
+      "3D vectors & magnitude",
+      "Solving geometric problems in 3D"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "Y1_Stats",
+   "name": "Statistics Year 1",
+   "year": 1,
+   "part": "Stats",
+   "chapters": [
+    {
+     "id": "Stats_Y1_Ch1_Data_Collection",
+     "n": 1,
+     "name": "Data collection",
+     "topic": "m-samp",
+     "subs": [
+      "Sampling methods",
+      "Large data set"
+     ]
+    },
+    {
+     "id": "Stats_Y1_Ch2_Measures_of_Location_and_Spread",
+     "n": 2,
+     "name": "Measures of location and spread",
+     "topic": "m-data",
+     "subs": [
+      "Mean, median & interpolation",
+      "Variance & standard deviation",
+      "Coding"
+     ]
+    },
+    {
+     "id": "Stats_Y1_Ch3_Representations_of_Data",
+     "n": 3,
+     "name": "Representations of data",
+     "topic": "m-data",
+     "subs": [
+      "Outliers & box plots",
+      "Cumulative frequency & histograms",
+      "Comparing data"
+     ]
+    },
+    {
+     "id": "Stats_Y1_Ch4_Correlation",
+     "n": 4,
+     "name": "Correlation",
+     "topic": "m-data",
+     "subs": [
+      "Correlation & scatter diagrams",
+      "Linear regression"
+     ]
+    },
+    {
+     "id": "Stats_Y1_Ch5_Probability",
+     "n": 5,
+     "name": "Probability",
+     "topic": "m-prob",
+     "subs": [
+      "Venn diagrams",
+      "Mutually exclusive & independent events",
+      "Tree diagrams"
+     ]
+    },
+    {
+     "id": "Stats_Y1_Ch6_Statistical_Distributions",
+     "n": 6,
+     "name": "Statistical distributions",
+     "topic": "m-dist",
+     "subs": [
+      "Discrete random variables",
+      "Binomial distribution"
+     ]
+    },
+    {
+     "id": "Stats_Y1_Ch7_Hypothesis_Testing",
+     "n": 7,
+     "name": "Hypothesis testing",
+     "topic": "m-hyp",
+     "subs": [
+      "Binomial hypothesis tests (one- & two-tailed)",
+      "Critical regions & actual significance level"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "Y2_Stats",
+   "name": "Statistics Year 2",
+   "year": 2,
+   "part": "Stats",
+   "chapters": [
+    {
+     "id": "Stats_Y2_Ch1_Regression_Correlation_Hypothesis_Testing",
+     "n": 1,
+     "name": "Regression, correlation and hypothesis testing",
+     "topic": "m-data",
+     "subs": [
+      "Exponential regression models",
+      "Measuring correlation (PMCC)",
+      "PMCC hypothesis testing"
+     ]
+    },
+    {
+     "id": "Stats_Y2_Ch2_Conditional_Probability",
+     "n": 2,
+     "name": "Conditional probability",
+     "topic": "m-prob",
+     "subs": [
+      "Set notation & conditional probability",
+      "Conditional probability with Venn & tree diagrams",
+      "Probability formulae & independence"
+     ]
+    },
+    {
+     "id": "Stats_Y2_Ch3_The_Normal_Distribution",
+     "n": 3,
+     "name": "The normal distribution",
+     "topic": "m-dist",
+     "subs": [
+      "Normal probabilities",
+      "Inverse normal & finding μ or σ",
+      "Normal approximation to the binomial",
+      "Normal hypothesis testing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "Y1_Mech",
+   "name": "Mechanics Year 1",
+   "year": 1,
+   "part": "Mech",
+   "chapters": [
+    {
+     "id": "Mech_Y1_Ch8_Modelling_in_Mechanics",
+     "n": 8,
+     "name": "Modelling in mechanics",
+     "topic": "m-kin",
+     "subs": [
+      "Modelling assumptions, quantities & units"
+     ]
+    },
+    {
+     "id": "Mech_Y1_Ch9_Constant_Acceleration",
+     "n": 9,
+     "name": "Constant acceleration",
+     "topic": "m-kin",
+     "subs": [
+      "Displacement–time & velocity–time graphs",
+      "suvat equations",
+      "Vertical motion under gravity"
+     ]
+    },
+    {
+     "id": "Mech_Y1_Ch10_Forces_and_Motion",
+     "n": 10,
+     "name": "Forces and motion",
+     "topic": "m-force",
+     "subs": [
+      "Force diagrams & forces as vectors",
+      "Newton's second law (F = ma)",
+      "Connected particles & pulleys"
+     ]
+    },
+    {
+     "id": "Mech_Y1_Ch11_Variable_Acceleration",
+     "n": 11,
+     "name": "Variable acceleration",
+     "topic": "m-kin",
+     "subs": [
+      "Using calculus for kinematics",
+      "Maxima & minima problems"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "Y2_Mech",
+   "name": "Mechanics Year 2",
+   "year": 2,
+   "part": "Mech",
+   "chapters": [
+    {
+     "id": "Mech_Y2_Ch4_Moments",
+     "n": 4,
+     "name": "Moments",
+     "topic": "m-mom",
+     "subs": [
+      "Resultant moments & equilibrium",
+      "Centres of mass & tilting"
+     ]
+    },
+    {
+     "id": "Mech_Y2_Ch5_Forces_and_Friction",
+     "n": 5,
+     "name": "Forces and friction",
+     "topic": "m-force",
+     "subs": [
+      "Resolving forces & friction on horizontal surfaces",
+      "Forces on inclined planes & friction",
+      "Connected particles on rough inclined planes"
+     ]
+    },
+    {
+     "id": "Mech_Y2_Ch6_Projectiles",
+     "n": 6,
+     "name": "Projectiles",
+     "topic": "m-kin",
+     "subs": [
+      "Horizontal & angled projection",
+      "Projectile motion formulae"
+     ]
+    },
+    {
+     "id": "Mech_Y2_Ch7_Applications_of_Forces",
+     "n": 7,
+     "name": "Applications of forces",
+     "topic": "m-force",
+     "subs": [
+      "Static particles & limiting equilibrium",
+      "Ladders & rigid bodies",
+      "Friction & dynamics"
+     ]
+    },
+    {
+     "id": "Mech_Y2_Ch8_Further_Kinematics",
+     "n": 8,
+     "name": "Further kinematics",
+     "topic": "m-kin",
+     "subs": [
+      "Vectors in kinematics",
+      "Calculus with vectors"
+     ]
+    }
+   ]
+  }
+ ],
+ "mock": [
+  [
+   "Y2_Pure",
+   "Ch2_Functions_and_Graphs"
+  ],
+  [
+   "Y2_Pure",
+   "Ch3_Sequences_and_Series"
+  ],
+  [
+   "Y2_Pure",
+   "Ch9_Differentiation"
+  ],
+  [
+   "Y2_Stats",
+   "Stats_Y2_Ch1_Regression_Correlation_Hypothesis_Testing"
+  ],
+  [
+   "Y2_Mech",
+   "Mech_Y2_Ch5_Forces_and_Friction"
+  ]
+ ]
+}

@@ -523,7 +523,7 @@ How to tutor:
 - Plain text only. You may use **bold** and "- " bullet lines. No LaTeX: write maths with plain symbols (x², √, ≤, π, ×, ÷, fractions like 3/4), one step per line.
 - The app's Today plan is their plan for the day. When they ask what to do today or what to focus on, go through that plan in order, say briefly why each item is there (from their progress), and suggest any tweak that would help. Never give a different plan of your own. If they agree to a change, call change_today_plan so the app's plan matches; never change it without them agreeing.
 - If an image is attached, it is their handwritten working or a graph they drew: read it carefully and comment on it specifically (labels, axes, curves, shifts, each method line).
-${tutorKnows() ? `
+${mySubj().includes('maths') && typeof mathsTutorRules === 'function' ? mathsTutorRules() + '\n' : ''}${tutorKnows() ? `
 What you know about their revision so far (from the app, always up to date; use it to personalise. You can see everything else in the app through your tools: every topic, past answers and feedback, wrong cards, past papers, exam timetable, mocks, settings, activity, starred and own questions, and any card. Look things up rather than guessing):
 ${progressBrief()}
 ` : ''}${TUTOR.watch ? `\nWatching: the app sends you a "[Live check]" message whenever they pause while answering. Those are automatic, not typed by them: keep each reply to one or two short lines, never write any of the answer, and do not repeat a nudge you already gave unless they ignored it and it still matters.\n` : ''}${c ? `\nWhat they are looking at now:\n${c.text}${c.live ? '\n' + c.live() : ''}` : ''}`;
