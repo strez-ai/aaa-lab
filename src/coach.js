@@ -154,7 +154,7 @@ function gradeEstimate(s){
   let w = 0, sum = 0; for (const a of log) { const k = a.max * decay(a.at) * (a.timed ? 1.2 : 1) * (a.self ? 0.85 : 1); w += k; sum += k * a.frac; }
   const p = sum / w, cov = topics.length ? covered.size / topics.length : 1;
   let margin = 0.3 / Math.sqrt(marks / 10) + (timedMarks < marks * 0.3 ? 0.03 : 0) + (cov < 0.4 ? 0.05 : 0) + (selfMarks > marks * 0.6 ? 0.02 : 0);
-  margin = Math.min(0.25, margin);
+  margin = Math.min(0.2, margin);
   const lo = gradeAt(Math.max(0, p - margin)), hi = gradeAt(Math.min(1, p + margin)), certainty = margin <= 0.07 ? 'fair' : margin <= 0.12 ? 'low' : 'very low';
   const firm = [];
   if (timedMarks < marks * 0.3) firm.push('a timed paper');
@@ -194,24 +194,24 @@ function profileTasks(){
 // ----- report after a timed paper -----
 function paperReport(qs, score, ai, mins, taken){
   const total = qs.reduce((a, q) => a + q.marks, 0), got = qs.reduce((a, q) => a + score(q), 0);
-  const byT = {}; qs.forEach(q => { const k = q.t; const x = byT[k] ||= { t:k, got:0, max:0 }; x.got += score(q); x.max += q.marks; });
+  const byT = {}; qs.forEach(q => { const k = q.book ? 'ch:' + q.book + '|' + q.chapter : q.t; const x = byT[k] ||= { t:q.t, name: q.book ? qTopicName(q) : null, got:0, max:0 }; x.got += score(q); x.max += q.marks; }); // maths groups by textbook chapter, never mixing chapters
   const topics = Object.values(byT).map(x => Object.assign(x, { p: x.got / x.max })).sort((a, b) => a.p - b.p);
   const aoAcc = {}; qs.forEach(q => { const ao = ai[q.id] && cleanAO(ai[q.id].ao); if (ao) for (const [k, [g, m]] of Object.entries(ao)) { const x = aoAcc[k] ||= { g:0, m:0 }; x.g += g; x.m += m; } });
   const s = qs[0].s, aos = Object.entries(aoAcc).map(([k, x]) => ({ k, label: aoLabel(s, k), p: x.g / x.m, g:x.g, m:x.m })).sort((a, b) => a.p - b.p);
   const lost = qs.map((q, i) => ({ q, i, lost: q.marks - score(q), tip: ai[q.id] && (ai[q.id].improvements || [])[0] })).filter(x => x.lost > 0).sort((a, b) => b.lost - a.lost).slice(0, 3);
   const weak = topics.filter(x => x.p < 0.6 && TOPIC[x.t]).slice(0, 2), strong = topics.filter(x => x.p >= 0.7 && TOPIC[x.t]).slice(-2).reverse();
   const bar = (p) => `<div class="bar" style="flex:1;min-width:60px"><i style="width:${Math.round(p * 100)}%"></i></div>`;
-  const nm = (t) => esc(TOPIC[t] ? TOPIC[t].name : 'Other');
+  const nm = (t) => esc(TOPIC[t] ? TOPIC[t].name : 'Other'), xn = (x) => x.name ? esc(x.name) : nm(x.t);
   const steps = [];
-  if (weak[0]) steps.push(`<b>Relearn ${nm(weak[0].t)}</b>: your weakest topic on this paper (${weak[0].got}/${weak[0].max}).`);
+  if (weak[0]) steps.push(`<b>Relearn ${xn(weak[0])}</b>: your weakest ${weak[0].name ? 'chapter' : 'topic'} on this paper (${weak[0].got}/${weak[0].max}).`);
   if (aos[0] && aos.length > 1 && aos[aos.length - 1].p - aos[0].p >= 0.15) steps.push(`<b>Work on ${esc(aos[0].label)}</b>: you got ${Math.round(aos[0].p * 100)}% of those marks, against ${Math.round(aos[aos.length - 1].p * 100)}% on ${esc(aos[aos.length - 1].label)}.`);
   if (taken && taken > mins * 1.1) steps.push(`<b>Watch the clock</b>: you took ${taken} minutes for a ${mins}-minute paper. Practise single questions against their suggested time.`);
   if (lost[0]) steps.push(`<b>Redo Q${lost[0].i + 1}</b> after relearning it: it cost you ${lost[0].lost} marks.`);
   return { total, got, topics, aos, html: `<section class="card pad-lg stack" style="gap:12px" id="pReport"><div class="row between"><h2>Your paper report</h2><span class="tiny muted">Now part of your profile: Home and the tutor use it</span></div>
-    <p class="small" style="margin:0"><b>${got}/${total} (${Math.round(got / total * 100)}%)</b>${taken ? `, in ${plural(taken, 'minute')} of ${mins}` : ''}. ${strong.length ? 'Strongest: ' + strong.map(x => nm(x.t)).join(', ') + '. ' : ''}${weak.length ? 'Needs work: ' + weak.map(x => nm(x.t)).join(', ') + '.' : 'No topic fell below 60%.'}</p>
-    <div class="stack" style="gap:6px"><div class="eyebrow">By topic</div>${topics.map(x => `<div class="row small" style="gap:10px;flex-wrap:nowrap"><span style="flex:0 0 46%;min-width:0">${nm(x.t)}</span>${bar(x.p)}<span class="mono" style="flex:none">${x.got}/${x.max}</span></div>`).join('')}</div>
+    <p class="small" style="margin:0"><b>${got}/${total} (${Math.round(got / total * 100)}%)</b>${taken ? `, in ${plural(taken, 'minute')} of ${mins}` : ''}. ${strong.length ? 'Strongest: ' + strong.map(xn).join(', ') + '. ' : ''}${weak.length ? 'Needs work: ' + weak.map(xn).join(', ') + '.' : 'No topic fell below 60%.'}</p>
+    <div class="stack" style="gap:6px"><div class="eyebrow">By ${qs[0].book ? 'chapter' : 'topic'}</div>${topics.map(x => `<div class="row small" style="gap:10px;flex-wrap:nowrap"><span style="flex:0 0 46%;min-width:0">${xn(x)}</span>${bar(x.p)}<span class="mono" style="flex:none">${x.got}/${x.max}</span></div>`).join('')}</div>
     ${aos.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">By skill (from Claude's marking)</div>${aos.map(x => `<div class="row small" style="gap:10px;flex-wrap:nowrap"><span style="flex:0 0 46%;min-width:0">${esc(x.label)}</span>${bar(x.p)}<span class="mono" style="flex:none">${Math.round(x.g)}/${Math.round(x.m)}</span></div>`).join('')}</div>` : `<p class="tiny muted" style="margin:0">Mark it with Claude to see which skills (${Object.keys(aoNames(s)).join(', ')}) lost you marks.</p>`}
-    ${lost.length ? `<div class="stack" style="gap:4px"><div class="eyebrow">Where the marks went</div><ul class="small" style="margin:0;padding-left:18px">${lost.map(x => `<li>Q${x.i + 1} (${nm(x.q.t)}): lost ${x.lost} of ${x.q.marks}${x.tip ? '. ' + esc(String(x.tip)) : ''}</li>`).join('')}</ul></div>` : ''}
+    ${lost.length ? `<div class="stack" style="gap:4px"><div class="eyebrow">Where the marks went</div><ul class="small" style="margin:0;padding-left:18px">${lost.map(x => `<li>Q${x.i + 1} (${x.q.book ? esc(qTopicName(x.q)) : nm(x.q.t)}): lost ${x.lost} of ${x.q.marks}${x.tip ? '. ' + esc(String(x.tip)) : ''}</li>`).join('')}</ul></div>` : ''}
     ${steps.length ? `<div class="stack" style="gap:4px"><div class="eyebrow">Next steps</div><ol class="small" style="margin:0;padding-left:18px">${steps.map(x => `<li>${x}</li>`).join('')}</ol></div>` : ''}
     <div class="row" style="gap:8px">${weak[0] ? `<button class="btn sm primary" data-rlearn="${weak[0].t}">Learn ${nm(weak[0].t)}</button>` : ''}${SAMPLE ? `<button class="btn sm" id="rTalk">${ic('spark')} Go through it with Claude</button>` : ''}</div></section>` };
 }
@@ -237,3 +237,16 @@ function markTrustHTML(a, s){
   return `${rows ? `<div class="stack" style="gap:5px"><div class="eyebrow">Marks by skill</div>${rows}</div>` : ''}
     <p class="tiny muted" style="margin:0">${cf ? `<span class="pill ${cls}" style="margin-right:6px">${cf === 'high' ? 'Fairly sure' : cf === 'medium' ? 'Borderline' : 'Unsure'}</span>` : ''}${a.confidence_reason ? esc(String(a.confidence_reason)) + ' ' : ''}This is Claude's estimate, not an exam board's mark. If it looks wrong, change the mark before you save.</p>`;
 }
+
+// ----- topic map: every topic as a labelled tile, shaded by evidence-based mastery -----
+function masteryLevel(tid){ const e = topicEv(tid), v = e.score; if (v == null) return { k:'n', v:null, e }; return { k: v >= .7 ? 's' : v >= .5 ? 'd' : 'w', v, e }; }
+const LEVEL_WORD = { s:'Secure', d:'Developing', w:'Needs work', n:'No evidence yet' };
+function topicMapHTML(s, max){
+  const ts = liveTopics(s).filter(t => (BYTOPIC[t.id] || []).length || EXAMQ.some(q => q.t === t.id) || t.stub);
+  const list = max ? ts.slice(0, max) : ts;
+  return `<div class="tmap s-${s}" role="list">${list.map(t => { const L = masteryLevel(t.id); return `<button type="button" role="listitem" class="tm tm-${L.k}" data-topic="${t.id}" title="${esc(t.name + ': ' + LEVEL_WORD[L.k] + (L.v != null ? ' (' + whyTopic(t) + ')' : ''))}"><span class="tm-n">${esc(t.name)}</span><span class="tm-v mono">${L.v == null ? '–' : Math.round(L.v * 100) + '%'}</span></button>`; }).join('')}</div>`;
+}
+function levelCounts(s){ const c = { s:0, d:0, w:0, n:0 }; liveTopics(s).filter(t => (BYTOPIC[t.id] || []).length || EXAMQ.some(q => q.t === t.id)).forEach(t => c[masteryLevel(t.id).k]++); return c; }
+function levelKeyHTML(c){ return `<div class="tm-key tiny muted">${['s','d','w','n'].map(k => `<span><i class="tm-${k}"></i>${LEVEL_WORD[k]}${c ? ' ' + c[k] : ''}</span>`).join('')}</div>`; }
+// A small ring for one number (0..1).
+function ringHTML(p, label, size, col){ const v = Math.max(0, Math.min(1, p || 0)); return `<div class="mring" style="--p:${Math.round(v * 100)};--z:${size || 44}px${col ? ';--rc:var(--' + col + ')' : ''}"><span class="mono">${label != null ? label : Math.round(v * 100)}</span></div>`; }
