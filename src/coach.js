@@ -250,3 +250,26 @@ function levelCounts(s){ const c = { s:0, d:0, w:0, n:0 }; liveTopics(s).filter(
 function levelKeyHTML(c){ return `<div class="tm-key tiny muted">${['s','d','w','n'].map(k => `<span><i class="tm-${k}"></i>${LEVEL_WORD[k]}${c ? ' ' + c[k] : ''}</span>`).join('')}</div>`; }
 // A small ring for one number (0..1).
 function ringHTML(p, label, size, col){ const v = Math.max(0, Math.min(1, p || 0)); return `<div class="mring" style="--p:${Math.round(v * 100)};--z:${size || 44}px${col ? ';--rc:var(--' + col + ')' : ''}"><span class="mono">${label != null ? label : Math.round(v * 100)}</span></div>`; }
+
+// ----- progress analytics: real numbers only, each from marked answers -----
+const wAvg = (arr) => { let w = 0, x = 0; arr.forEach(a => { const k = Math.sqrt(a.max); w += k; x += k * a.frac; }); return w ? x / w : null; };
+// Weighted average mark per week, oldest first; null for weeks with no marked answers.
+function weeklyMarks(s, weeks){ const now = Date.now(), W = 7 * CO_DAY, b = Array.from({ length: weeks }, () => []);
+  for (const a of answerLog(s)) { const k = weeks - 1 - Math.floor((now - a.at) / W); if (k >= 0 && k < weeks) b[k].push(a); }
+  return b.map(x => x.length ? { v: wAvg(x), n: x.length } : null); }
+// Latest answers against the ones before them (last 90 days, up to 5 each side).
+function markChange(s){ const log = answerLog(s).filter(a => Date.now() - a.at < 90 * CO_DAY); if (log.length < 4) return null;
+  const h = Math.min(5, Math.floor(log.length / 2)), now = wAvg(log.slice(0, h)), before = wAvg(log.slice(h, h * 2));
+  return { now, before, d: now - before, n: h }; }
+function deltaHTML(c){ if (!c) return '<span class="delta flat" title="Needs at least 4 marked answers">–</span>';
+  const p = Math.round(c.d * 100), k = p >= 3 ? 'up' : p <= -3 ? 'down' : 'flat';
+  return `<span class="delta ${k}" title="Your latest ${c.n} answers averaged ${Math.round(c.now * 100)}%, the ${c.n} before ${Math.round(c.before * 100)}%">${k === 'up' ? '▲ +' : k === 'down' ? '▼ ' : '● '}${p}</span>`; }
+function trendChartHTML(subs, weeks){
+  weeks = weeks || 10; const series = subs.map(s => ({ s, pts: weeklyMarks(s, weeks) }));
+  if (series.reduce((x, o) => x + o.pts.filter(Boolean).length, 0) < 2) return `<div class="empty"><b>No trend yet</b><span class="small">Mark a few exam answers over the next weeks. Each week's average appears here, so you can see whether your marks are rising.</span></div>`;
+  const X = (k) => (k / (weeks - 1)) * 100, Y = (v) => (1 - v) * 100;
+  const lines = series.map(({ s, pts }) => { const p = pts.map((o, k) => o ? `${X(k).toFixed(2)},${Y(o.v).toFixed(2)}` : null).filter(Boolean); return p.length > 1 ? `<polyline class="s-${s}" style="color:var(--sc)" points="${p.join(' ')}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : ''; }).join('');
+  const dots = series.map(({ s, pts }) => pts.map((o, k) => o ? `<i class="pt s-${s}" style="left:${X(k)}%;top:${Y(o.v)}%" title="${esc(SUBJ[s].name)}: ${Math.round(o.v * 100)}% from ${plural(o.n, 'answer')}, ${weeks - 1 - k === 0 ? 'this week' : (weeks - 1 - k) + ' weeks ago'}"></i>` : '').join('')).join('');
+  const grid = [[1, '100%'], [.7, 'A'], [.5, '50%'], [.25, '25%'], [0, '0']].map(([v, l]) => `<div class="gl ${l === 'A' ? 'a' : ''}" style="top:${Y(v)}%"><span>${l}</span></div>`).join('');
+  return `<div class="trend" role="img" aria-label="Weekly average exam marks by subject">${grid}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${dots}</div><div class="trend-x"><span>${weeks - 1} weeks ago</span><span>this week</span></div>`;
+}

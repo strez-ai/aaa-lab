@@ -19,17 +19,17 @@
 [hidden]{display:none!important}
 /* Layout: app shell with sticky top bar, side rail on wide screens, bottom tab bar on phones; content column max 980px */
 :root{
-  --bg:#edebe6; --surface:#ffffff; --surface-2:#f4f2ed; --line:#e0dcd3; --fg:#17150f; --muted:#5e5950; --faint:#968f84;
+  --bg:#e8e5de; --surface:#ffffff; --surface-2:#f1eee8; --line:#d5cfc3; --fg:#14120d; --muted:#46423a; --faint:#736c61;
   --accent:#17150f; --accent-ink:#ffffff; --accent-soft:#e9e6df; --hot:#c8371e; --hot-soft:#f7e2dc;
-  --rail:#17150f; --rail-fg:#bdb6aa; --rail-hi:#ffffff;
+  --rail:#14120d; --rail-fg:#d2ccc1; --rail-hi:#ffffff;
   --psych:#7a3ff0; --psych-soft:#eee7fd; --maths:#0b7d72; --maths-soft:#dbeeea; --econ:#bf5707; --econ-soft:#f9e7d8;
-  --good:#1e7843; --good-soft:#dcefe2; --warn:#a2650c; --warn-soft:#f5ead2; --bad:#b0261b; --bad-soft:#f6dfda;
+  --good:#17703c; --good-soft:#d2eadb; --warn:#8f5300; --warn-soft:#f7e4bf; --bad:#a8231a; --bad-soft:#f6d6d0;
   --shadow:0 1px 0 rgba(23,21,15,.04),0 10px 30px -14px rgba(23,21,15,.18);
   --f-display:"Schibsted Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   --r:14px; --r-sm:9px; color-scheme:light;
 }
 :root[data-theme="dark"]{
-  --bg:#141310; --surface:#1c1a16; --surface-2:#25221d; --line:#35312a; --fg:#f1ede5; --muted:#b2ab9f; --faint:#7f786d;
+  --bg:#12110e; --surface:#1d1b17; --surface-2:#27241e; --line:#3e3930; --fg:#f4f0e8; --muted:#c6bfb3; --faint:#999185;
   --accent:#f1ede5; --accent-ink:#141310; --accent-soft:#2d2a24; --hot:#ff7b5e; --hot-soft:#3b211a;
   --rail:#0c0b09; --rail-fg:#a49d91; --rail-hi:#ffffff;
   --psych:#b48cff; --psych-soft:#2a2140; --maths:#4cc9b8; --maths-soft:#12322e; --econ:#f0a05a; --econ-soft:#3a2716;
@@ -429,6 +429,120 @@ body::before{background:var(--bg)}
 .pnav a{flex:none;min-width:40px;height:36px;padding:0 8px;border-radius:8px;display:grid;place-items:center;text-decoration:none;font-family:var(--f-mono);font-size:.8rem;font-weight:700;border:1px solid var(--line);color:var(--muted)}
 .pnav a.on{background:var(--good-soft);border-color:transparent;color:var(--good)}
 .pnav .pn-t{margin-left:auto;flex:none;font-family:var(--f-mono);font-weight:700;padding:0 6px}
+/* ===== Design system v3 (polish): higher contrast, clearer hierarchy, one focal action per screen ===== */
+body{font-size:16px}
+.small{font-size:.9rem}.tiny{font-size:.8rem;line-height:1.45}
+.muted{color:var(--muted)}
+.eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+h2{letter-spacing:-.025em}
+.pill{font-size:.78rem;font-weight:700}
+.panel,.card{border-color:var(--line);box-shadow:0 1px 2px rgba(20,18,13,.05)}
+.panel-hd h2,.panel>h3,.panel-hd h3{color:var(--fg)}
+.bar{height:8px;border-radius:99px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
+.bar>i{border-radius:99px}
+.btn{border-width:1.5px}
+.btn:not(.primary):not(.ghost){border-color:color-mix(in srgb,var(--fg) 22%,var(--line))}
+.btn.ghost{color:var(--fg)}
+input[type=text],input[type=number],input[type=email],input[type=password],input[type=date],textarea,select{border:1.5px solid color-mix(in srgb,var(--fg) 18%,var(--line))}
+.tm{font-size:.8rem;border:1px solid transparent}
+.tm-v{opacity:1;font-size:.8rem}
+.tm-s,.tm-d,.tm-w{border-left:4px solid}
+.tm-s{border-left-color:var(--good)}.tm-d{border-left-color:var(--warn)}.tm-w{border-left-color:var(--bad)}
+.tm.tm-n{border:1.5px dashed var(--line)}
+.tm-key i{width:14px;height:14px}
+.tm-key i.tm-s{background:var(--good)}.tm-key i.tm-d{background:var(--warn)}.tm-key i.tm-w{background:var(--bad)}
+.empty{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:18px;border:1.5px dashed var(--line);border-radius:12px;color:var(--muted)}
+.empty b{color:var(--fg)}
+
+/* dashboard: one focal action */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:center;padding:clamp(20px,3vw,30px);border-radius:var(--r);background:var(--rail);color:var(--rail-hi)}
+.hero .eyebrow{color:var(--rail-fg)}
+.hero .eyebrow b{color:var(--hot);font-weight:800}
+.hero h2{font-size:clamp(1.45rem,3.2vw,2rem);line-height:1.1;color:#fff;margin-top:6px}
+.hero p{color:var(--rail-fg);margin-top:8px;max-width:62ch;font-size:.95rem}
+.hero .btn.go{background:#fff;color:#14120d;border-color:#fff;min-height:52px;padding:0 26px;font-size:1.02rem;font-weight:700}
+.hero .btn.go:hover{background:var(--hot);border-color:var(--hot);color:#fff}
+.hero .hero-meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;font-size:.85rem;color:var(--rail-fg)}
+.hero .hero-meta b{color:#fff}
+@media (max-width:640px){.dash-hd .dash-count{display:none}}
+@media (max-width:560px){.tasks .task{grid-template-columns:30px minmax(0,1fr) auto;column-gap:10px}.tasks .task .btn{grid-column:auto;justify-self:end;min-height:36px;padding:0 12px}}
+.hero-prog{display:flex;gap:4px;margin-top:16px}.hero-prog i{flex:1;height:5px;border-radius:9px;background:rgba(255,255,255,.16)}.hero-prog i.d{background:var(--good)}.hero-prog i.n{background:var(--hot)}
+@media (max-width:640px){.hero{grid-template-columns:minmax(0,1fr)}.hero .btn.go{width:100%}}
+:root[data-theme="dark"] .hero{background:#26231d}
+.tasks .task.next{background:transparent;margin:0;padding:14px 0;border-top:1px solid var(--line)}
+.task.next .tx b{font-size:1rem}
+.task .tx b{font-size:1rem}
+.task .why{color:var(--muted);font-size:.86rem}
+.dash-hd h1{font-size:clamp(2rem,4.8vw,3rem)}
+.dash-count{border:1.5px solid var(--sc);background:var(--surface)}
+.dash-count .mono{font-size:1.9rem}
+.dash-count span:last-child{color:var(--fg)}
+/* exam countdown */
+.cd{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.cd li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline}
+.cd .cd-n{font-weight:650;font-size:.92rem;min-width:0}.cd .cd-n span{display:block;font-weight:500;font-size:.8rem;color:var(--muted)}
+.cd .cd-d{font-family:var(--f-mono);font-weight:700;font-size:1.25rem;color:var(--sc)}.cd .cd-d small{font-size:.72rem;color:var(--muted);font-weight:600;margin-left:2px}
+.cd .cd-t{grid-column:1/-1;height:6px;border-radius:9px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.cd .cd-t i{display:block;height:100%;background:var(--sc);border-radius:9px}
+.cd li.soon .cd-d{color:var(--hot)}
+
+/* progress: analytics */
+.cmp{display:flex;flex-direction:column}
+.cmp-hd,.cmp-row{display:grid;grid-template-columns:minmax(150px,1.2fr) repeat(3,minmax(0,1fr)) minmax(110px,.9fr) 84px;gap:16px;align-items:center}
+.cmp-hd{font-size:.78rem;font-weight:700;color:var(--muted);padding-bottom:8px;border-bottom:1.5px solid var(--fg)}
+.cmp-row{padding:14px 0;border-bottom:1px solid var(--line)}
+.cmp-row:last-child{border-bottom:0}
+.cmp-s b{display:block;font-family:var(--f-display);font-size:1.05rem;color:var(--sc)}
+.cmp-s span{font-size:.8rem;color:var(--muted)}
+.cmp-m{display:flex;flex-direction:column;gap:5px}
+.cmp-m .v{font-family:var(--f-mono);font-weight:700;font-size:.95rem}
+.cmp-m .bar>i{background:var(--sc)}
+.cmp-m .v.na{color:var(--faint);font-weight:500}
+.cmp-g b{font-family:var(--f-display);font-size:1.35rem}.cmp-g span{display:block;font-size:.78rem;color:var(--muted)}
+.delta{font-family:var(--f-mono);font-weight:700;font-size:.9rem;white-space:nowrap}
+.delta.up{color:var(--good)}.delta.down{color:var(--bad)}.delta.flat{color:var(--muted)}
+.cmp-m label{display:none;font-size:.75rem;color:var(--muted);font-weight:600}
+@media (max-width:760px){.cmp-hd{display:none}.cmp-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}.cmp-s{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px}.cmp-m label{display:block}.cmp-g{grid-column:1/3}.cmp-row .delta{justify-self:end}}
+.trend{position:relative;height:220px;margin:8px 0 0 36px}
+.trend svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.trend .gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.trend .gl.a{border-top:1.5px dashed color-mix(in srgb,var(--fg) 35%,transparent)}
+.trend .gl span{position:absolute;left:-36px;top:-.6em;width:30px;text-align:right;font-size:.72rem;font-family:var(--f-mono);color:var(--muted)}
+.trend .gl.a span{color:var(--fg);font-weight:700}
+.trend .pt{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--sc);box-shadow:0 0 0 2px var(--surface)}
+.trend-x{display:flex;justify-content:space-between;margin:6px 0 0 36px;font-size:.72rem;color:var(--muted);font-family:var(--f-mono)}
+.trend-key{display:flex;flex-wrap:wrap;gap:8px 18px}
+.trend-key span{display:inline-flex;gap:7px;align-items:center;font-size:.86rem;font-weight:600}
+.trend-key i{width:14px;height:4px;border-radius:2px;background:var(--sc)}
+.weak{list-style:none;margin:0;padding:0}
+.weak li{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.weak li:first-child{border-top:0}
+.weak .wn b{font-weight:650}.weak .wn .pill{margin-left:6px;vertical-align:1px}
+.weak .wn span.why{display:block;font-size:.8rem;color:var(--muted);margin-top:2px}
+.weak .wb{display:flex;align-items:center;gap:10px}
+.weak .wb .bar{flex:1}.weak .wb .mono{font-weight:700;font-size:.9rem;min-width:3.2em;text-align:right}
+.weak .lv-w .bar>i{background:var(--bad)}.weak .lv-d .bar>i{background:var(--warn)}.weak .lv-s .bar>i{background:var(--good)}.weak .lv-n .bar>i{background:transparent}
+.weak .lv-w .mono{color:var(--bad)}.weak .lv-d .mono{color:var(--warn)}.weak .lv-s .mono{color:var(--good)}.weak .lv-n .mono{color:var(--faint);font-weight:500}
+@media (max-width:640px){.weak li{grid-template-columns:minmax(0,1fr) auto}.weak .wb{grid-column:1/2;grid-row:2}.weak li .btn{grid-row:1/3;grid-column:2}}
+
+/* marking feedback */
+.mk{display:flex;flex-direction:column;gap:14px}
+.mk-hd{display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.mk-hd .result-big{font-size:2.4rem!important;line-height:1;font-weight:800}
+.mk-hd .lvl{font-weight:650}
+.mk-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:640px){.mk-cols{grid-template-columns:minmax(0,1fr)}}
+.mk-col{padding:12px 14px;border-radius:12px;border:1px solid var(--line);border-top:4px solid}
+.mk-col.g{border-top-color:var(--good)}.mk-col.w{border-top-color:var(--warn)}
+.mk-col h4{margin:0;font-size:.9rem}.mk-col.g h4{color:var(--good)}.mk-col.w h4{color:var(--warn)}
+.mk-col ul{margin:6px 0 0;padding-left:18px}.mk-col li{margin:3px 0}
+
+/* subject pages */
+.subj-band{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:3px solid var(--sc)}
+.kpis b{font-size:1.9rem}
+.kpis span{color:var(--fg);font-weight:600;font-size:.8rem}
+.topic-row{border:1px solid var(--line);background:var(--surface)}
+.topic-row .lvl{font-size:.8rem;font-weight:700}
 </style>
 
 <header class="top"><div class="top-in">
@@ -952,6 +1066,7 @@ const ICON = {
   spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
   star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   back:'<path d="M15 18 9 12l6-6"/>',
+  arrow:'<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
   x:'<path d="M6 6l12 12M18 6 6 18"/>',
   check:'<path d="m5 12 5 5 9-10"/>',
   speaker:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
@@ -1383,22 +1498,31 @@ function vHome(m){
   const upcoming = EXAMS.filter(e => subs.includes(e.s) && daysTo(e.d) >= 0).slice(0, 4);
   const dn = dayNum(); let wkCards = 0, wkX = 0; for (let d = dn - 6; d <= dn; d++) { const v = S.days[d]; if (v) { wkCards += v.c || 0; wkX += v.x || 0; } }
   const recent = answerLog().slice(0, 4);
-  const improving = myTopics().filter(x => { const e = topicEv(x.id); return e.trend != null && e.trend >= .1; });
   const taskRow = (x, i) => { const lp = !isDone(x.key) && x.key.startsWith('learn-') && TOPIC[x.key.slice(6)] ? learnProg(x.key.slice(6)) : null, part = lp && lp.k > 0, done = isDone(x.key), nx = i === nextIdx;
-    return `<li class="task ${done?'done':''} ${nx?'next':''} ${x.s?'s-'+x.s:''}"><span class="tnum" aria-hidden="true">${done ? ic('check') : i + 1}</span><div class="tx"><b>${esc(x.title)}</b><span class="why">${esc(x.sub)}${part ? ` · ${lp.k}/${lp.n} cards learnt` : ''}</span></div><button class="btn ${nx ? 'primary' : 'sm'}" data-task="${i}">${done?'Again':part?'Resume':'Start'}</button></li>`; };
+    return `<li class="task ${done?'done':''} ${nx?'next':''} ${x.s?'s-'+x.s:''}"><span class="tnum" aria-hidden="true">${done ? ic('check') : i + 1}</span><div class="tx"><b>${esc(x.title)}</b><span class="why">${esc(x.sub)}${part ? ` · ${lp.k}/${lp.n} cards learnt` : ''}</span></div><button class="btn sm" data-task="${i}">${done?'Again':part?'Resume':'Start'}</button></li>`; };
+  const heroHTML = () => { if (!tasks.length) return '';
+    const segs = `<div class="hero-prog" aria-hidden="true">${tasks.map((x, i) => `<i class="${isDone(x.key) ? 'd' : i === nextIdx ? 'n' : ''}"></i>`).join('')}</div>`;
+    if (nextIdx < 0) return `<section class="hero" aria-label="Today's plan"><div><p class="eyebrow">Today's plan · <b>all ${tasks.length} done</b></p><h2>Plan done. Well worked.</h2><p>Anything more is a bonus. A short review keeps today's work from fading.</p>${segs}</div><button class="btn go" id="heroReview">${ic('review')} Quick review</button></section>`;
+    const x = tasks[nextIdx], lp = x.key.startsWith('learn-') && TOPIC[x.key.slice(6)] ? learnProg(x.key.slice(6)) : null, part = lp && lp.k > 0;
+    return `<section class="hero ${x.s ? 's-' + x.s : ''}" aria-label="Do this next"><div><p class="eyebrow">Do this next · <b>step ${nextIdx + 1} of ${tasks.length}</b></p><h2>${esc(x.title)}</h2><p>${esc(x.sub)}${part ? ` · ${lp.k}/${lp.n} cards learnt` : ''}</p>
+      <div class="hero-meta">${x.s && SUBJ[x.s] ? `<span><b>${esc(SUBJ[x.s].name)}</b></span>` : ''}<span><b>${doneN}</b> of ${tasks.length} done today</span>${ne ? `<span><b>${daysTo(ne.d)}</b> days to ${esc(SUBJ[ne.s].short)} ${esc(ne.p)}</span>` : ''}</div>${segs}</div>
+      <button class="btn go" data-task="${nextIdx}">${part ? 'Resume' : 'Start'} ${ic('arrow')}</button></section>`; };
+  const cdMax = 200;
   m.innerHTML = `<div class="dash">
     <header class="dash-hd"><div><p class="dash-date">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})} · ${phaseTxt}</p><h1>${greeting()}${S.settings.name?', '+esc(S.settings.name):''}</h1></div>
       ${ne ? `<a class="dash-count s-${ne.s}" href="#progress"><span class="mono">${daysTo(ne.d)}</span><span>days to ${esc(SUBJ[ne.s].short)} ${esc(ne.p)}</span></a>` : ''}</header>
     ${pausedHTML()}
+    ${heroHTML()}
     <div class="dash-grid">
-      <section class="panel today"><div class="panel-hd"><div><h2>What to do today</h2><p class="small muted">Picked from your recent marks, drills and cards. Each line says why.</p></div>
+      <section class="panel today"><div class="panel-hd"><div><h2>Today's plan</h2><p class="small muted">Picked from your recent marks, drills and cards. Each line says why.</p></div>
         <div class="row" style="gap:8px;flex-wrap:nowrap"><span class="mono small muted">${doneN}/${tasks.length}</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
         ${tasks.length ? `<ol class="tasks">${tasks.map(taskRow).join('')}</ol>` : '<p class="small muted">Nothing planned. Pick a topic in Sets, or ask Claude what to do.</p>'}
       </section>
       <aside class="dash-side">
         ${mockOn() ? mockBanner() : ''}
-        <section class="panel goal"><div class="row" style="gap:16px;flex-wrap:nowrap;align-items:center">${ringHTML(t.c/goal, t.c, 72)}<div class="stack" style="gap:4px;min-width:0"><h3>Daily review</h3><p class="small muted">${t.c>=goal?'Goal hit. Anything more is a bonus.':`${t.c} of ${goal} cards today${streak ? ` · ${streak}-day streak` : ''}`}</p><button class="btn primary sm" id="quickReview" style="align-self:flex-start">${ic('review')} Start review</button></div></div></section>
-        ${upcoming.length ? `<section class="panel exams"><h3>Exams coming up</h3><ul class="xlist">${upcoming.map(e => `<li class="s-${e.s}"><span class="xd mono">${fmtDate(e.d,{day:'numeric',month:'short'})}</span><span class="xn"><b>${esc(SUBJ[e.s].name)} ${esc(e.p)}</b><span class="tiny muted">${esc(e.title || '')}</span></span><span class="xc mono">${daysTo(e.d)}d</span></li>`).join('')}</ul><a class="small" href="#progress" style="color:var(--muted)">All dates and the revision plan →</a></section>` : !EXAMS.some(e => subs.includes(e.s)) ? `<section class="panel"><h3>Add your exam dates</h3><p class="small muted">Add them to each subject in <a href="#sets">Sets</a> (Edit subject) to get a countdown here.</p></section>` : ''}
+        <section class="panel goal"><div class="row" style="gap:16px;flex-wrap:nowrap;align-items:center">${ringHTML(t.c/goal, t.c, 72)}<div class="stack" style="gap:4px;min-width:0"><h3>Daily review</h3><p class="small muted">${t.c>=goal?'Goal hit. Anything more is a bonus.':`${t.c} of ${goal} cards today${streak ? ` · ${streak}-day streak` : ''}`}<br><span class="tiny">This week: ${wkCards} cards · ${plural(wkX, 'exam answer')}</span></p><button class="btn primary sm" id="quickReview" style="align-self:flex-start">${ic('review')} Start review</button></div></div></section>
+        ${upcoming.length ? `<section class="panel exams"><div class="row between"><h3>Exam countdown</h3><a class="tiny" href="#progress" style="color:var(--muted)">Revision plan →</a></div><ul class="cd">${upcoming.map(e => { const k = daysTo(e.d); return `<li class="s-${e.s} ${k <= 14 ? 'soon' : ''}"><span class="cd-n">${esc(SUBJ[e.s].name)} ${esc(e.p)}<span>${fmtDate(e.d,{weekday:'short',day:'numeric',month:'short'})}${e.title ? ' · ' + esc(e.title) : ''}</span></span><span class="cd-d">${k}<small>${k === 1 ? 'day' : 'days'}</small></span><span class="cd-t"><i style="width:${Math.max(3, Math.round(100 - k / cdMax * 100))}%"></i></span></li>`; }).join('')}</ul><p class="tiny muted" style="margin:0">Bars fill as each exam gets closer.</p></section>` : !EXAMS.some(e => subs.includes(e.s)) ? `<section class="panel"><h3>Add your exam dates</h3><p class="small muted">Add them to each subject in <a href="#sets">Sets</a> (Edit subject) to get a countdown here.</p></section>` : ''}
+        <section class="panel"><h3>Latest marks</h3>${recent.length ? `<ul class="marks">${recent.map(a => `<li class="s-${a.s}"><span class="pill ${a.frac>=.7?'good':a.frac>=.5?'warn':'bad'} mono">${a.score}/${a.max}</span><span class="small" style="flex:1;min-width:0">${esc(SUBJ[a.s] ? SUBJ[a.s].short : '')} · ${esc(a.t && TOPIC[a.t] ? TOPIC[a.t].name : 'Your question')}</span><span class="tiny muted">${esc(dayAgo(a.at))}</span></li>`).join('')}</ul>` : '<p class="small muted">No marked answers yet. Try an exam question: your marks shape the plan.</p>'}</section>
       </aside>
     </div>
     <section class="panel stand"><div class="panel-hd"><div><h2>Where you stand</h2><p class="small muted">Each tile is a topic, shaded by your recent marks, drills and cards. Tap one to open it.</p></div></div>
@@ -1409,10 +1533,6 @@ function vHome(m){
           <div class="tiny muted">${c.s} secure · ${c.d} developing · ${c.w} need work · ${c.n} no evidence${st.due ? ` · <b style="color:var(--sc)">${st.due} cards due</b>` : ''}</div>
           ${ranked.length >= 2 ? `<div class="tiny"><span class="muted">Strongest</span> <a href="#sets" data-topic="${ranked[0].x.id}">${esc(ranked[0].x.name)}</a> · <span class="muted">weakest</span> <a href="#sets" data-topic="${ranked[ranked.length-1].x.id}">${esc(ranked[ranked.length-1].x.name)}</a></div>` : !live.length || !st.n ? `<a href="#sets" data-setup="${s}" class="small">${isCustom(s) && !live.length ? 'Add your topics' : 'Make your first cards'} →</a>` : ''}</div>
           ${topicMapHTML(s)}</div>`; }).join('')}</div>${levelKeyHTML()}</section>
-    <div class="dash-grid2">
-      <section class="panel"><h3>This week</h3><div class="stats"><div><b class="mono">${wkCards}</b><span>cards reviewed</span></div><div><b class="mono">${wkX}</b><span>exam answers</span></div><div><b class="mono">${streak}</b><span>day streak</span></div><div><b class="mono">${improving.length}</b><span>topics improving</span></div></div>${improving.length ? `<p class="tiny muted" style="margin-top:8px">Improving: ${improving.slice(0,3).map(x => esc(x.name)).join(', ')}</p>` : ''}</section>
-      <section class="panel"><h3>Latest marks</h3>${recent.length ? `<ul class="marks">${recent.map(a => `<li class="s-${a.s}"><span class="pill ${a.frac>=.7?'good':a.frac>=.5?'warn':'bad'} mono">${a.score}/${a.max}</span><span class="small" style="flex:1;min-width:0">${esc(SUBJ[a.s] ? SUBJ[a.s].short : '')} · ${esc(a.t && TOPIC[a.t] ? TOPIC[a.t].name : 'Your question')}</span><span class="tiny muted">${esc(dayAgo(a.at))}</span></li>`).join('')}</ul>` : '<p class="small muted">No marked answers yet. Try an exam question: your marks shape the plan above.</p>'}</section>
-    </div>
     ${S.settings.tipsHidden ? '' : `<details class="panel tipsbox"><summary><b>How to revise so it sticks</b><button class="btn ghost sm" id="hideTips" aria-label="Hide these tips">${ic('x')}</button></summary>
       <ul class="tips small" style="margin:10px 0 0;padding-left:18px">
         <li><b>Test yourself, don't reread.</b> Pulling an answer out of memory is what builds it. Rereading and highlighting feel useful but do little.</li>
@@ -1425,7 +1545,7 @@ function vHome(m){
   </div>`;
   on(m,'#planTalk','click',()=>tutorOpen({ ctx:null, fresh:true, ask:"Talk me through today's plan: why each thing is on it, and is there anything you would change?" }));
   on(m,'[data-task]','click',e=>tasks[+e.currentTarget.dataset.task].go());
-  on(m,'#quickReview','click',()=>examReviewQs(1).length ? startExamReview('review') : mockOn() && dueIds(null,'mock').length ? startReview(null,'mock') : startReview());
+  on(m,'#quickReview, #heroReview','click',()=>examReviewQs(1).length ? startExamReview('review') : mockOn() && dueIds(null,'mock').length ? startReview(null,'mock') : startReview());
   on(m,'#hideTips','click',e=>{ e.preventDefault(); S.settings.tipsHidden = true; save(); render(); });
   on(m,'[data-mockrev]','click',e=>startMockReview(e.currentTarget.dataset.mockrev || null));
   on(m,'[data-mockq]','click',e=>{ const q = nextMockQ(e.currentTarget.dataset.mockq); if (q) openExam(q.id); else toast('No exam questions for these topics yet'); });
@@ -1462,7 +1582,7 @@ function vSets(m){
   const stars = Object.keys(S.star).filter(id=>S.star[id] && CARD[id]);
   const lc = levelCounts(s), ss = subjStats(s);
   m.innerHTML = `<div class="stack s-${s}" style="gap:20px">
-    <div class="row between" style="align-items:flex-end"><div><p class="dash-date">Study sets · ${esc(SUBJ[s].board)}</p><h1>${esc(SUBJ[s].name)}</h1></div>
+    <div class="subj-band"><div><p class="dash-date">Study sets · ${esc(SUBJ[s].board)}</p><h1>${esc(SUBJ[s].name)}</h1></div>
       ${subjSeg(s)}</div>
     <section class="panel"><div class="subj-hero"><div class="stack" style="gap:14px"><div class="kpis"><div><b style="color:var(--good)">${lc.s}</b><span>secure</span></div><div><b style="color:var(--warn)">${lc.d}</b><span>developing</span></div><div><b style="color:var(--bad)">${lc.w}</b><span>need work</span></div><div><b class="faint">${lc.n}</b><span>no evidence</span></div><div><b style="color:var(--sc)">${ss.due}</b><span>cards due</span></div></div>${gradeEvHTML(s)}</div>
       <div class="stack" style="gap:10px">${topicMapHTML(s)}${levelKeyHTML()}</div></div></section>
@@ -1662,7 +1782,7 @@ function modePaper(s, paper, target, resume){
         <div>${q.points.map((p,j)=>`<label class="ms-item"><input type="checkbox" data-pt="${q.id}" data-j="${j}" ${(st.ticks[q.id]||new Set()).has(j)?'checked':''}><span class="small">${esc(p)}</span></label>`).join('')}</div>
         ${q.levels?`<div class="row">${q.levels.map((L,j)=>`<button class="btn sm" data-pl="${q.id}" data-j="${j}" aria-pressed="${st.level[q.id]===j}" style="${st.level[q.id]===j?'border-color:var(--accent);background:var(--accent-soft)':''}">L${q.levels.length-j} · ${L[0]}-${L[1]}</button>`).join('')}</div>`:''}
         <div class="row" style="gap:8px"><span class="small muted">Mark</span><input type="number" data-ps="${q.id}" min="0" max="${q.marks}" value="${st.score[q.id] ?? sug(q)}" style="width:80px"><span class="small muted">/ ${q.marks}</span></div>
-        ${st.ai[q.id] ? `<div class="feedback stack" style="gap:8px"><div class="eyebrow">${ic('spark','style="width:14px;height:14px;vertical-align:-2px"')} Claude as examiner</div>${aiHTML(st.ai[q.id], q.s)}</div>` : ''}
+        ${st.ai[q.id] ? `<div class="feedback stack" style="gap:8px"><div class="eyebrow">${ic('spark','style="width:14px;height:14px;vertical-align:-2px"')} Claude as examiner</div>${aiHTML(st.ai[q.id], q.s, q.marks)}</div>` : ''}
         <div class="tiny muted"><b>Examiner tip.</b> ${esc(q.tip)}</div></section>`).join('')}`, '');
     quitHandler(m);
     const y = () => window.scrollY;
@@ -2594,7 +2714,7 @@ Write maths in plain text with Unicode where it helps (x², √, ≤, π, a/b). 
           <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row">${st.s==='maths' ? fsBtn(st) : ''}<button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="oEdit">Edit question</button>${saved() ? '<button class="btn ghost" id="oDel" style="color:var(--bad)">Delete</button>' : ''}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
       } else {
         inner += `<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3></div>
-          ${st.ai ? aiHTML(st.ai, st.s) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
+          ${st.ai ? aiHTML(st.ai, st.s, st.marks) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
           ${SAMPLE ? `<div class="row"><button class="btn ${st.ai?'':'primary'}" id="aiBtn" ${st.aiBusy?'disabled':''}>${st.aiBusy?'Marking…':st.ai && !st.ai.handoff?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error && !st.ai.handoff ? '<button class="btn ghost" id="talkBtn">Go through it with Claude</button>' : ''}</div>` : ''}</section>
           <section class="card stack"><div class="row between" style="gap:8px"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${st.marks}" style="width:84px" value="${st.score ?? ''}" placeholder="?"><span class="small muted">/ ${st.marks}</span></div><button class="btn primary" id="oSave">${st.saved?'Saved':'Save'}</button></div>
           <p class="tiny muted">Saving keeps the question so you can try it again later.</p></section>
@@ -2674,7 +2794,7 @@ function modeExam(q, taskKey){
         <div class="row between"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${q.marks}" style="width:84px" value="${st.score ?? suggestScore()}"><span class="small muted">/ ${q.marks}</span></div><button class="btn primary" id="saveScore">${st.saved?'Saved':'Save mark'}</button></div>
       </section>
       ${SAMPLE?`<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3>${!answered()?'<span class="tiny muted">Write an answer first</span>':''}</div>
-        ${st.ai?aiHTML(st.ai, q.s):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks.${padHasInk(pk) && claudeSees() ? ' Claude reads your drawing too.' : ''} Treat it as a second opinion; it can be wrong.</p>`}
+        ${st.ai?aiHTML(st.ai, q.s, q.marks):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks.${padHasInk(pk) && claudeSees() ? ' Claude reads your drawing too.' : ''} Treat it as a second opinion; it can be wrong.</p>`}
         <div class="row"><button class="btn" id="aiBtn" ${st.aiBusy||!answered()?'disabled':''}>${st.aiBusy?'Marking…':st.ai?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error ? `<button class="btn ghost" id="talkBtn">Go through it with Claude</button>` : ''}</div></section>`:''}
       <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer||(padHasInk(pk)?'(drawn by hand)':'(no answer written)'))}</div>${padShowHTML(pk)}<button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
     }
@@ -2704,14 +2824,14 @@ function modeExam(q, taskKey){
   function suggestScore(){ if (q.levels && st.level!=null) { const L = q.levels[st.level]; const frac = st.ticks.size / q.points.length; return Math.round(L[0] + (L[1]-L[0]) * Math.min(1, frac*1.2)); } return Math.min(q.marks, Math.round(st.ticks.size / q.points.length * q.marks)); }
   return o;
 }
-function aiHTML(a, s){ if (a.handoff) return `<p class="small">Opened Claude with your answer ready to send (also copied, so paste it if the box is empty). When Claude gives you a mark, type it into <b>Your mark</b> and save it. To mark inside the app instead, add an API key in Progress, Settings.</p>`; if (a.error) return `<p class="small" style="color:var(--bad)">${esc(a.error)}</p>`; const list = (arr) => (Array.isArray(arr)?arr:[]).map(x=>`<li>${esc(String(x))}</li>`).join('');
-  return `<div class="row" style="gap:14px;align-items:baseline"><span class="result-big mono" style="font-size:2.2rem">${esc(String(a.mark ?? '?'))}</span><span class="muted">${a.level?esc(String(a.level)):''}</span></div>
+function aiHTML(a, s, max){ if (a.handoff) return `<p class="small">Opened Claude with your answer ready to send (also copied, so paste it if the box is empty). When Claude gives you a mark, type it into <b>Your mark</b> and save it. To mark inside the app instead, add an API key in Progress, Settings.</p>`; if (a.error) return `<p class="small" style="color:var(--bad)">${esc(a.error)}</p>`; const list = (arr) => (Array.isArray(arr)?arr:[]).map(x=>`<li>${esc(String(x))}</li>`).join('');
+  const raw = String(a.mark ?? '?'), m = max && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? `${raw.trim()}/${max}` : raw, mm = m.match(/^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+)/), fr = mm ? +mm[1] / +mm[2] : null, band = fr == null ? '' : fr >= .7 ? 'good' : fr >= .5 ? 'warn' : 'bad';
+  return `<div class="mk"><div class="mk-hd"><span class="result-big mono" ${band ? `style="color:var(--${band})"` : ''}>${esc(m)}</span><div class="stack" style="gap:2px;min-width:0">${a.level ? `<span class="lvl">${esc(String(a.level))}</span>` : ''}${fr != null ? `<span class="small muted">${Math.round(fr * 100)}% · ${fr >= .7 ? 'strong' : fr >= .5 ? 'getting there' : 'needs more'}</span>` : ''}</div></div>
     ${a.question_check?`<div class="feedback small"><b>Your question.</b> ${esc(String(a.question_check))}</div>`:''}
-    ${a.summary?`<p class="small">${esc(String(a.summary))}</p>`:''}
-    ${a.strengths&&a.strengths.length?`<div><div class="eyebrow" style="color:var(--good)">What earned credit</div><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.strengths)}</ul></div>`:''}
-    ${a.improvements&&a.improvements.length?`<div><div class="eyebrow" style="color:var(--warn)">To get more marks</div><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.improvements)}</ul></div>`:''}
+    ${a.summary?`<p style="margin:0">${esc(String(a.summary))}</p>`:''}
+    ${(a.strengths&&a.strengths.length)||(a.improvements&&a.improvements.length)?`<div class="mk-cols">${a.strengths&&a.strengths.length?`<div class="mk-col g"><h4>What earned credit</h4><ul class="small">${list(a.strengths)}</ul></div>`:''}${a.improvements&&a.improvements.length?`<div class="mk-col w"><h4>To get more marks</h4><ul class="small">${list(a.improvements)}</ul></div>`:''}</div>`:''}
     ${a.mark_scheme&&a.mark_scheme.length?`<details><summary class="small"><b>Mark scheme Claude used</b></summary><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.mark_scheme)}</ul></details>`:''}
-    ${markTrustHTML(a, s)}`; }
+    ${markTrustHTML(a, s)}</div>`; }
 function examPrompt(q, answer){
   return withMarkGuide(`You are a senior A-level examiner for ${SUBJ[q.s].board} ${SUBJ[q.s].name}, marking a student's answer for the summer ${examYear()} exams. Mark strictly but fairly, as a real examiner would.
 
@@ -2866,13 +2986,19 @@ function vProgress(m){
     [3,`${dm(Y+'-04-12')} → ${dm(lastD)}`,'Exam season',`Follow the paper order${first ? `: ${SUBJ[first.s].short} ${first.p} (${dm(first.d)}) first` : ''}. In the week before each paper, focus on that paper\'s topics and its exam questions. Keep daily review going throughout.`],
   ];
   m.innerHTML = `<div class="stack"><div><div class="eyebrow">How you are doing</div><h1>Progress</h1></div>
-    <div class="grid g3">${mySubj().map(s=>{ const st = subjStats(s); return `<section class="card subj-card s-${s} stack" style="gap:8px"><div class="row between"><h3>${SUBJ[s].name}</h3><span class="mono" style="font-weight:700;font-size:1.3rem">${st.ready}%</span></div><div class="bar"><i style="width:${st.ready}%"></i></div>
-      <div class="small muted">Mastery ${Math.round(st.mastery*100)}% · Accuracy ${st.acc==null?'–':Math.round(st.acc*100)+'%'} · Exam Qs ${st.exPct==null?'–':Math.round(st.exPct*100)+'%'} (${st.exN})</div>
-      <div class="hr"></div>${gradeEvHTML(s)}${(()=>{ const p = aoProfile(s); return p.aos.length ? `<div class="tiny muted"><b>By skill</b> (last ${plural(p.n, 'Claude-marked answer')}): ${p.aos.map(x => `${esc(x.label)} ${x.pct}%`).join(' · ')}${p.weak ? `. <b style="color:var(--warn)">Keeps losing marks on ${esc(p.weak.label)}.</b>` : ''}</div>` : ''; })()}</section>`; }).join('')}</div>
-    <p class="tiny muted">Readiness blends card mastery (55%), answer accuracy (20%) and exam-question marks (25%). It is a guide to effort, not a grade. The evidence estimate uses only marked answers, weights recent and timed ones most, and shows how much it rests on.</p>
+    <section class="panel"><div class="panel-hd"><div><h2>How your subjects compare</h2><p class="small muted">Same measures side by side. Exam marks count most: they are closest to the real thing.</p></div></div>
+      <div class="cmp" role="table"><div class="cmp-hd" role="row"><span>Subject</span><span>Cards mastered</span><span>Card accuracy</span><span>Exam marks</span><span>Evidence grade</span><span title="Your latest marked answers against the ones before">Change</span></div>
+      ${subs.map(s=>{ const st = subjStats(s), g = gradeEstimate(s), tg = (S.settings.grades||{})[s], ch = markChange(s), m3 = (lab, v, n) => `<div class="cmp-m"><label>${lab}</label><span class="v ${v==null?'na':''}">${v==null?'none yet':Math.round(v*100)+'%'}${n ? `<span class="tiny muted" style="font-weight:500"> · ${n}</span>` : ''}</span><div class="bar"><i style="width:${v==null?0:Math.round(v*100)}%"></i></div></div>`;
+        return `<div class="cmp-row s-${s}" role="row"><div class="cmp-s"><b>${esc(SUBJ[s].name)}</b><span>${tg ? `Target ${esc(tg[1])} · ` : ''}${st.due} cards due</span></div>${m3('Cards mastered', st.mastery)}${m3('Card accuracy', st.acc)}${m3('Exam marks', st.exPct, st.exN ? plural(st.exN, 'Q') : '')}
+          <div class="cmp-g">${g.enough ? `<b>${esc(g.grade)}</b><span>${esc(g.lo === g.hi ? g.grade : g.hi + '–' + g.lo)} · ${g.certainty} certainty</span>` : `<b class="faint">–</b><span>needs ${g.n < 3 ? plural(3 - g.n, 'more answer') : 'more marks'}</span>`}</div>${deltaHTML(ch)}</div>`; }).join('')}</div>
+      ${subs.map(s => { const p = aoProfile(s); return p.aos.length ? `<p class="small s-${s}" style="margin:0"><b style="color:var(--sc)">${esc(SUBJ[s].name)} by skill</b> <span class="muted">(last ${plural(p.n, 'Claude-marked answer')}):</span> ${p.aos.map(x => `${esc(x.label)} <b class="mono">${x.pct}%</b>`).join(' · ')}${p.weak ? `. <b style="color:var(--bad)">Keeps losing marks on ${esc(p.weak.label)}.</b>` : ''}</p>` : ''; }).join('')}
+      <details class="tiny muted"><summary>How these are worked out</summary><p style="margin:6px 0 0">Cards mastered and accuracy come from your flashcards. Exam marks are your best mark on each question you have tried. The evidence grade uses only marked answers from the last 5 months, weights recent and timed ones most, and uses rough boundaries, so treat it as a range. Change compares your latest marked answers (up to 5) with the ones before them.</p></details>
+    </section>
+    <section class="panel"><div class="panel-hd"><div><h2>Exam marks over time</h2><p class="small muted">Average mark each week, from every answer you have marked. The dashed line is a rough A.</p></div><div class="trend-key">${subs.map(s => `<span class="s-${s}"><i></i>${esc(SUBJ[s].short)}</span>`).join('')}</div></div>
+      ${trendChartHTML(subs, 10)}</section>
+    <section class="panel"><div class="panel-hd"><div><h2>Topics that need work</h2><p class="small muted">Weakest first. The bar is your recent evidence on that topic: marks, drills and cards, newest counting most.</p></div>${levelKeyHTML()}</div>
+      <ul class="weak">${weakest.map(({t})=>{ const L = masteryLevel(t.id); return `<li class="s-${t.s} lv-${L.k}"><div class="wn"><b>${esc(t.name)}</b><span class="pill subj">${esc(SUBJ[t.s].short)}</span><span class="why">${esc(whyTopic(t))}</span></div><div class="wb"><div class="bar"><i style="width:${L.v==null?0:Math.round(L.v*100)}%"></i></div><span class="mono">${L.v==null?'none':Math.round(L.v*100)+'%'}</span></div><button class="btn sm" data-learn="${t.id}">Work on it</button></li>`; }).join('')}</ul></section>
     <section class="card stack" style="gap:8px"><div class="row between"><h3>Spec checklist</h3><span class="tiny muted">Rate topics on their page in Sets</span></div>${(()=>{ const ts = myTopics(); const n = k => ts.filter(t=>(S.conf[t.id]||[])[0]===k).length; const none = ts.length - n('r') - n('a') - n('g'); return `<div class="row small"><span><span class="conf g"></span>${n('g')} confident</span><span><span class="conf a"></span>${n('a')} getting there</span><span><span class="conf r"></span>${n('r')} not yet</span><span class="muted"><span class="conf"></span>${none} not rated</span></div>`; })()}</section>
-    <section class="card pad-lg stack"><div class="row between"><h2>Weakest topics</h2><span class="tiny muted">Ranked by mastery, accuracy, exam marks and how soon the paper is</span></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Topic</th><th>Subject</th><th>Mastery</th><th>Accuracy</th><th></th></tr></thead><tbody>${weakest.map(({t,st})=>`<tr class="s-${t.s}"><td style="font-weight:600">${esc(t.name)}<div class="tiny muted" style="font-weight:400">${esc(whyTopic(t))}</div></td><td><span class="pill subj">${SUBJ[t.s].short}</span></td><td style="min-width:110px"><div class="bar"><i style="width:${Math.round(st.mastery*100)}%"></i></div></td><td class="mono">${st.acc==null?'–':Math.round(st.acc*100)+'%'}</td><td><button class="btn sm" data-learn="${t.id}">Learn</button></td></tr>`).join('')}</tbody></table></div></section>
     <div class="grid g2">
       <section class="card stack"><div class="row between"><h3>Activity</h3><span class="tiny muted">${totalCards} cards studied in total</span></div><div style="overflow-x:auto"><div class="heat">${cells.join('')}</div></div><span class="tiny muted">Last 12 weeks</span></section>
       <section class="card stack"><h3>Exam questions</h3>${(()=>{ const rows = EXAMQ.filter(q=>S.exam[q.id]).map(q=>({q, b:bestExam(q.id)})).sort((a,b)=>a.b-b.b).slice(0,6); return rows.length ? rows.map(({q,b})=>`<div class="row between small"><span style="min-width:0;flex:1">${esc(SUBJ[q.s].short)} · ${esc(TOPIC[q.t].name)} (${q.marks})</span><span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">${Math.round(b*100)}%</span></div>`).join('') : '<p class="small muted">No questions marked yet. Your lowest scores will show here so you can retry them.</p>'; })()}</section>
