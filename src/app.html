@@ -278,6 +278,7 @@ th{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mu
 /*CHAPTERS*/
 /*DRILLS*/
 /*TUTOR*/
+/*COACH*/
 </script>
 <script>
 "use strict";
@@ -1068,11 +1069,13 @@ function topicStats(tid){
 }
 function weakness(t){ // higher = needs work
   const st = topicStats(t.id); const w = subjWeight(t.s);
-  const acc = st.acc == null ? .5 : st.acc; const ex = st.exPct == null ? .5 : st.exPct;
+  // Exam evidence: recent marks weighted most (from the learning profile), not the best mark ever.
+  const ev = topicEv(t.id), acc = st.acc == null ? .5 : st.acc; const ex = ev.xScore != null ? ev.xScore : st.exPct == null ? .5 : st.exPct;
+  const stale = ev.lastAt && Date.now() - ev.lastAt > 21 * 864e5 ? .06 : 0, slip = ev.trend != null && ev.trend <= -.1 ? .05 : 0;
   const next = EXAMS.filter(e=>e.s===t.s && t.papers.includes(e.p) && daysTo(e.d) >= 0).map(e=>daysTo(e.d)).sort((a,b)=>a-b)[0];
   const urgency = next == null ? 0 : next < 30 ? .25 : next < 75 ? .12 : 0;
   const cf = ((S.conf||{})[t.id]||[])[0]; const conf = cf==='r' ? .15 : cf==='a' ? .07 : cf==='g' ? -.05 : 0;
-  return ((1 - st.mastery) * .5 + (1 - acc) * .3 + (1 - ex) * .2 + urgency + conf) * w;
+  return ((1 - st.mastery) * .45 + (1 - acc) * .25 + (1 - ex) * .3 + urgency + conf + stale + slip) * w;
 }
 function bestExam(qid){ const a = S.exam[qid]; if (!a || !a.length) return null; return Math.max(...a.map(x => x.score / x.max)); }
 function subjStats(s){
@@ -1139,13 +1142,14 @@ function baseTasks(){
     const pri = (t) => doneToday.includes(t.id) ? 2 : learnStarted(t.id) ? 1 : 0;
     const t = ranked.filter(t=>t.s===s && (BYTOPIC[t.id]||[]).length).sort((a,b)=>pri(b)-pri(a))[i===0?0:(s1===s2?1:0)];
     if (!t) return;
-    if (t) tasks.push({ key:'learn-'+t.id, s, icon:'learn', title:`Learn: ${t.name}`, sub:`${SUBJ[s].short} · ${mockPool && mockPool.includes(t) ? 'mock topic, one of your weakest' : 'one of your weakest topics right now'}`, go:()=>startMode('learn', setFromTopic(t.id), 'learn-'+t.id) });
+    if (t) tasks.push({ key:'learn-'+t.id, s, icon:'learn', title:`Learn: ${t.name}`, sub:`${SUBJ[s].short} · ${mockPool && mockPool.includes(t) ? 'mock topic · ' : ''}${whyTopic(t)}`, go:()=>startMode('learn', setFromTopic(t.id), 'learn-'+t.id) });
   });
   const mt = subs.includes('maths') ? ranked.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length)[0] : null;
-  if (mt) tasks.push({ key:'drill-'+mt.id, s:'maths', icon:'drills', title:`Maths drill: ${mt.name}`, sub:'10 fresh questions with worked solutions', go:()=>startDrill(mt.id, 'drill-'+mt.id) });
+  if (mt) tasks.push({ key:'drill-'+mt.id, s:'maths', icon:'drills', title:`Maths drill: ${mt.name}`, sub:`10 fresh questions with worked solutions · ${whyTopic(mt)}`, go:()=>startDrill(mt.id, 'drill-'+mt.id) });
   const xsl = (ph >= 2 ? ['psych','econ','maths'] : ['psych','econ']).filter(x=>subs.includes(x)), xs = ms && mockExamQs(ms).length ? ms : xsl.length ? xsl[d % xsl.length] : subs[0];
   const xq = (mockPool && mockExamQs(xs).length ? mockExamQs(xs) : EXAMQ.filter(q=>q.s===xs && topicOn(TOPIC[q.t]))).slice().sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || (mockPool ? slopeFirst(a,b) : 0))[0];
-  if (xq && !xr.length) tasks.push({ key:'exam-'+xq.id, s:xs, icon:'exam', title:`Exam question: ${xq.marks}-marker`, sub:`${SUBJ[xs].short} · ${TOPIC[xq.t].name}`, go:()=>openExam(xq.id, 'exam-'+xq.id) });
+  profileTasks().forEach(x => { if (!tasks.some(y => y.key === x.key)) tasks.push(x); });
+  if (xq && !xr.length) tasks.push({ key:'exam-'+xq.id, s:xs, icon:'exam', title:`Exam question: ${xq.marks}-marker`, sub:`${SUBJ[xs].short} · ${TOPIC[xq.t].name} · ${bestExam(xq.id) == null ? 'not tried yet, ' : ''}${whyTopic(TOPIC[xq.t])}`, go:()=>openExam(xq.id, 'exam-'+xq.id) });
   return tasks;
 }
 function markDone(key){ if (!key) return; const d = dayNum(); const a = S.done[d] ||= []; if (!a.includes(key)) a.push(key); save(); }
@@ -1223,7 +1227,7 @@ function vHome(m){
           <button class="btn primary sm" id="quickReview">${ic('review')} Start daily review</button></div>
       </section>
     </div>
-    <section class="card pad-lg"><div class="row between"><h2>Today's plan</h2><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
+    <section class="card pad-lg"><div class="row between"><div><h2>What to do today</h2><p class="tiny muted" style="margin:2px 0 0">Picked from your recent marks, drills and cards. The grey line under each says why.</p></div><div class="row" style="gap:8px"><span class="tiny muted">${tasks.filter(x=>isDone(x.key)).length}/${tasks.length} done</span>${SAMPLE ? `<button class="btn sm ghost" id="planTalk">${ic('spark')} Talk it through</button>` : ''}</div></div>
       <div style="margin-top:6px">${tasks.map((x,i)=>{ const lp = !isDone(x.key) && x.key.startsWith('learn-') && TOPIC[x.key.slice(6)] ? learnProg(x.key.slice(6)) : null, part = lp && lp.k > 0; return `<div class="task ${isDone(x.key)?'done':''} ${x.s?'s-'+x.s:''}"><div class="ic">${ic(x.icon)}</div><div class="tx"><b>${esc(x.title)}</b><span class="small muted">${esc(x.sub)}${part ? ` · ${lp.k}/${lp.n} cards learnt` : ''}</span></div><button class="btn sm" data-task="${i}">${isDone(x.key)?'Again':part?'Resume':'Start'}</button></div>`; }).join('')}</div>
     </section>
     ${S.settings.tipsHidden ? '' : `<section class="card pad-lg stack" style="gap:8px"><div class="row between"><h3>How to revise so it sticks</h3><button class="btn ghost sm" id="hideTips" aria-label="Hide these tips">${ic('x')}</button></div>
@@ -1238,6 +1242,7 @@ function vHome(m){
     <div class="grid g3">${mySubj().map(s=>{const st=subjStats(s);const weak=liveTopics(s).sort((a,b)=>weakness(b)-weakness(a)).slice(0,2);return `<section class="card subj-card s-${s} stack" style="gap:10px">
       <div class="row between"><div><div class="eyebrow">${SUBJ[s].board}</div><h3>${SUBJ[s].name}</h3></div><div class="grade">${S.settings.grades[s][0]}<span class="arrow">→</span><span style="color:var(--sc)">${S.settings.grades[s][1]}</span></div></div>
       <div><div class="row between small"><span class="muted">Readiness</span><b class="mono">${st.ready}%</b></div><div class="bar" style="margin-top:4px"><i style="width:${st.ready}%"></i></div></div>
+      ${gradeEvHTML(s, true)}
       ${st.n ? `<div class="small muted">Cards seen ${st.seen}/${st.n}${st.due?` · <b style="color:var(--sc)">${st.due} due</b>`:''}</div>
       <div class="small"><span class="muted">Focus next:</span> ${weak.map(w=>`<a href="#sets" data-topic="${w.id}" style="color:var(--sc);font-weight:600">${esc(w.name)}</a>`).join(', ')}</div>` : `<div class="small muted">No cards yet.</div><a href="#sets" data-setup="${s}" class="small" style="color:var(--sc);font-weight:600">${isCustom(s) && !liveTopics(s).length ? 'Add your topics' : 'Make your first cards'} →</a>`}
     </section>`}).join('')}</div>
@@ -1470,13 +1475,14 @@ function modePaper(s, paper, target, resume){
     const got = qs.reduce((a,q)=>a+(st.score[q.id] ?? sug(q)),0);
     m.innerHTML = studyShell(title, s, 100, `<section class="card pad-lg row between"><div><div class="eyebrow">${st.saved?'Saved':'Your mark so far'}</div><div class="result-big mono">${got}/${total}</div><p class="small muted">${Math.round(got/total*100)}% · took ${plural(st.taken||0,'minute')} of ${mins}</p></div>
         <div class="stack" style="gap:8px">${SAMPLE?`<button class="btn" id="pai" ${st.aiBusy?'disabled':''}>${ic('spark')} ${st.aiBusy ? `Marking ${st.aiBusy} of ${qs.length}…` : Object.keys(st.ai).length ? 'Mark again with Claude' : 'Mark it with Claude'}</button>`:''}<button class="btn primary" id="psave">${st.saved?'Done':'Save marks'}</button></div></section>
+      ${st.saved && st.report ? st.report.html : ''}
       <p class="small muted">Tick each mark-scheme point your answer clearly makes${qs.some(q=>q.levels)?', and pick a level for extended answers':''}. Or press Mark it with Claude for an examiner's view of the whole paper.</p>
       ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px"><div class="row between"><b class="small">Q${i+1} · ${esc(qTopicName(q))}</b><span class="mono small">${st.score[q.id] ?? sug(q)}/${q.marks}</span></div><div class="small" style="font-weight:600;white-space:pre-line">${hlText('p:'+q.id, q.q)}</div>
         <div class="feedback small"><div class="eyebrow" style="margin-bottom:4px">Your answer</div>${esc(st.ans[q.id]||(padHasInk('paper:'+q.id)?'(drawn by hand)':'(blank)'))}${padShowHTML('paper:'+q.id, ' ')}</div>
         <div>${q.points.map((p,j)=>`<label class="ms-item"><input type="checkbox" data-pt="${q.id}" data-j="${j}" ${(st.ticks[q.id]||new Set()).has(j)?'checked':''}><span class="small">${esc(p)}</span></label>`).join('')}</div>
         ${q.levels?`<div class="row">${q.levels.map((L,j)=>`<button class="btn sm" data-pl="${q.id}" data-j="${j}" aria-pressed="${st.level[q.id]===j}" style="${st.level[q.id]===j?'border-color:var(--accent);background:var(--accent-soft)':''}">L${q.levels.length-j} · ${L[0]}-${L[1]}</button>`).join('')}</div>`:''}
         <div class="row" style="gap:8px"><span class="small muted">Mark</span><input type="number" data-ps="${q.id}" min="0" max="${q.marks}" value="${st.score[q.id] ?? sug(q)}" style="width:80px"><span class="small muted">/ ${q.marks}</span></div>
-        ${st.ai[q.id] ? `<div class="feedback stack" style="gap:8px"><div class="eyebrow">${ic('spark','style="width:14px;height:14px;vertical-align:-2px"')} Claude as examiner</div>${aiHTML(st.ai[q.id])}</div>` : ''}
+        ${st.ai[q.id] ? `<div class="feedback stack" style="gap:8px"><div class="eyebrow">${ic('spark','style="width:14px;height:14px;vertical-align:-2px"')} Claude as examiner</div>${aiHTML(st.ai[q.id], q.s)}</div>` : ''}
         <div class="tiny muted"><b>Examiner tip.</b> ${esc(q.tip)}</div></section>`).join('')}`, '');
     quitHandler(m);
     const y = () => window.scrollY;
@@ -1495,7 +1501,9 @@ function modePaper(s, paper, target, resume){
       }
       st.aiBusy = 0; st.saved = false; if (STUDY === o) { o.render(m); window.scrollTo(0, k0); }
       const ok = qs.filter(q => st.ai[q.id] && !st.ai[q.id].error).length; toast(ok === qs.length ? 'Claude marked every question. Check the marks, then save.' : `Claude marked ${ok} of ${qs.length} questions`); });
-    on(m,'#psave','click',()=>{ if (st.saved) { endStudy(); return; } qs.forEach(q=>{ const rec = { at:Date.now(), score: st.score[q.id] ?? sug(q), max:q.marks, by:'paper' }, a = st.ai[q.id]; if ((st.ans[q.id]||'').trim()) rec.ans = st.ans[q.id].slice(0, 3000); if (a && a.summary) rec.fb = [a.summary, ...(a.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); }); unpause(st.key); today().x += qs.length; save(); st.saved = true; toast(`Saved ${got}/${total}`); o.render(m); });
+    on(m,'#psave','click',()=>{ if (st.saved) { endStudy(); return; } qs.forEach(q=>{ const a = st.ai[q.id], rec = Object.assign({ at:Date.now(), score: st.score[q.id] ?? sug(q), max:q.marks, by:'paper', tm:1 }, markMeta(a)); if ((st.ans[q.id]||'').trim()) rec.ans = st.ans[q.id].slice(0, 3000); if (a && a.summary) rec.fb = [a.summary, ...(a.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); }); unpause(st.key); today().x += qs.length; save(); st.saved = true; st.report = paperReport(qs, q => st.score[q.id] ?? sug(q), st.ai, mins, st.taken); toast(`Saved ${got}/${total}`); o.render(m); document.getElementById('pReport')?.scrollIntoView({ block:'start' }); });
+    on(m,'[data-rlearn]','click',e=>{ const tid = e.currentTarget.dataset.rlearn; STUDY = null; startMode('learn', setFromTopic(tid), 'learn-'+tid); });
+    on(m,'#rTalk','click',()=>{ const r = st.report; tutorOpen({ ctx:{ key:'rep:'+st.key, kind:'review', title:`Your ${title}: ${r.got}/${r.total}`, text:`They just finished a timed paper in the app: ${title}, ${r.got}/${r.total}${st.taken ? ', in ' + st.taken + ' of ' + mins + ' minutes' : ''}.\nBy topic: ${r.topics.map(x => (TOPIC[x.t] ? TOPIC[x.t].name : 'other') + ' ' + x.got + '/' + x.max).join('; ')}.${r.aos.length ? '\nBy skill: ' + r.aos.map(x => x.label + ' ' + Math.round(x.g) + '/' + Math.round(x.m)).join('; ') + '.' : ''}\nQuestions:\n${qs.map((q, i) => 'Q' + (i+1) + ' (' + q.marks + ' marks, ' + TOPIC[q.t].name + '): ' + q.q.slice(0, 200) + '\nTheir mark: ' + (st.score[q.id] ?? sug(q)) + '/' + q.marks + (st.ai[q.id] && st.ai[q.id].summary ? '. Feedback: ' + st.ai[q.id].summary : '')).join('\n')}` }, fresh:true, ask:'Go through my paper with me. What cost me the most marks, what should I fix first, and what should I do this week?' }); });
   }};
   return o;
 }
@@ -2281,7 +2289,7 @@ function bindOwnCard(m, s){
 }
 function ownPrompt(o, answer){
   const t = o.t && TOPIC[o.t];
-  return `You are a senior examiner for ${subjLabel(o.s)}, marking for the summer ${examYear()} exams. The student wrote the question below themselves, then answered it. Mark strictly but fairly, as a real examiner would.
+  return withMarkGuide(`You are a senior examiner for ${subjLabel(o.s)}, marking for the summer ${examYear()} exams. The student wrote the question below themselves, then answered it. Mark strictly but fairly, as a real examiner would.
 
 First, check the question: is it a fair exam-style question for this specification${t ? ' and the topic "' + t.name + '"' : ''}, and are ${o.marks} marks about right? If something is wrong (off-spec content, unclear wording, too many or too few marks), say so briefly and mark as if the question were fixed.
 Then write the mark scheme a real examiner would use for ${o.marks} marks (mark points, and levels for extended answers), and mark the answer against it.
@@ -2294,7 +2302,7 @@ STUDENT ANSWER:
 
 Reply with JSON only, in this shape:
 {${o.imgs && o.imgs.length ? '"question_text": "<the question as written in the screenshot, word for word, without any long source text>", ' : ''}"mark": <integer 0-${o.marks}>, "level": "<e.g. Level 3 (9-12) or 'Point-marked'>", "question_check": "<one or two sentences on whether the question and its marks are right for the spec>", "mark_scheme": ["<mark point or level descriptor>", ...], "summary": "<one or two sentences on the overall quality>", "strengths": ["<specific thing that earned credit>", ...], "improvements": ["<specific, actionable change that would gain marks, naming the content to add>", ...]}
-Give 3-8 mark scheme points, 2-4 strengths and 2-4 improvements. Address the student as "you". No markdown.`;
+Give 3-8 mark scheme points, 2-4 strengths and 2-4 improvements. Address the student as "you". There is no official mark scheme for this question, so confidence should be medium at most. No markdown.`, o.s, null, o.marks);
 }
 const OWN_HANDOFF = 'First tell me briefly whether my question and its marks suit the specification. Then give the mark scheme you would use, my mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you". Treat this as a real exam board would.';
 function modeOwn(id, s0, files0){
@@ -2317,7 +2325,7 @@ function modeOwn(id, s0, files0){
     if (st.imgs.length && st.ai && st.ai.question_text) rec.qt = String(st.ai.question_text).slice(0, 1500);
     if (withTry) {
       const ai = st.ai && !st.ai.error && !st.ai.handoff ? { mark: st.ai.mark, level: st.ai.level, summary: st.ai.summary, strengths: st.ai.strengths, improvements: st.ai.improvements, question_check: st.ai.question_check, mark_scheme: st.ai.mark_scheme } : null;
-      rec.tries = [...(rec.tries || []), { at: now, answer: st.answer.slice(0, 6000), score: st.score, max: st.marks, by: ai ? (st.score === ai.mark ? 'claude' : 'claude+self') : 'self', ai }];
+      rec.tries = [...(rec.tries || []), Object.assign({ at: now, answer: st.answer.slice(0, 6000), score: st.score, max: st.marks, by: ai ? (st.score === ai.mark ? 'claude' : 'claude+self') : 'self', ai }, markMeta(st.ai))];
       today().x++;
     }
     rec.upd = now; S.own[st.id] = rec; save();
@@ -2406,7 +2414,7 @@ Write maths in plain text with Unicode where it helps (x², √, ≤, π, a/b). 
           <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row">${st.s==='maths' ? fsBtn(st) : ''}<button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="oEdit">Edit question</button>${saved() ? '<button class="btn ghost" id="oDel" style="color:var(--bad)">Delete</button>' : ''}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
       } else {
         inner += `<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3></div>
-          ${st.ai ? aiHTML(st.ai) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
+          ${st.ai ? aiHTML(st.ai, st.s) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
           ${SAMPLE ? `<div class="row"><button class="btn ${st.ai?'':'primary'}" id="aiBtn" ${st.aiBusy?'disabled':''}>${st.aiBusy?'Marking…':st.ai && !st.ai.handoff?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error && !st.ai.handoff ? '<button class="btn ghost" id="talkBtn">Go through it with Claude</button>' : ''}</div>` : ''}</section>
           <section class="card stack"><div class="row between" style="gap:8px"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${st.marks}" style="width:84px" value="${st.score ?? ''}" placeholder="?"><span class="small muted">/ ${st.marks}</span></div><button class="btn primary" id="oSave">${st.saved?'Saved':'Save'}</button></div>
           <p class="tiny muted">Saving keeps the question so you can try it again later.</p></section>
@@ -2486,7 +2494,7 @@ function modeExam(q, taskKey){
         <div class="row between"><div class="row" style="gap:8px"><span class="small muted">Your mark</span><input type="number" id="score" min="0" max="${q.marks}" style="width:84px" value="${st.score ?? suggestScore()}"><span class="small muted">/ ${q.marks}</span></div><button class="btn primary" id="saveScore">${st.saved?'Saved':'Save mark'}</button></div>
       </section>
       ${SAMPLE?`<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3>${!answered()?'<span class="tiny muted">Write an answer first</span>':''}</div>
-        ${st.ai?aiHTML(st.ai):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks.${padHasInk(pk) && claudeSees() ? ' Claude reads your drawing too.' : ''} Treat it as a second opinion; it can be wrong.</p>`}
+        ${st.ai?aiHTML(st.ai, q.s):`<p class="small muted">Get a mark, the level, what earned credit and exactly what to add for more marks.${padHasInk(pk) && claudeSees() ? ' Claude reads your drawing too.' : ''} Treat it as a second opinion; it can be wrong.</p>`}
         <div class="row"><button class="btn" id="aiBtn" ${st.aiBusy||!answered()?'disabled':''}>${st.aiBusy?'Marking…':st.ai?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error ? `<button class="btn ghost" id="talkBtn">Go through it with Claude</button>` : ''}</div></section>`:''}
       <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer||(padHasInk(pk)?'(drawn by hand)':'(no answer written)'))}</div>${padShowHTML(pk)}<button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
     }
@@ -2506,7 +2514,7 @@ function modeExam(q, taskKey){
     on(m,'[data-tick]','change',e=>{ const i = +e.target.dataset.tick; e.target.checked ? st.ticks.add(i) : st.ticks.delete(i); st.score = null; m.querySelector('#score').value = suggestScore(); });
     on(m,'[data-level]','click',e=>{ st.level = +e.currentTarget.dataset.level; st.score = null; o.render(m); });
     on(m,'#score','input',e=>{ st.score = Math.max(0, Math.min(q.marks, +e.target.value||0)); });
-    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); const rec = { at:Date.now(), score:sc, max:q.marks, by: st.ai ? 'claude+self':'self' }; if (st.answer.trim()) rec.ans = st.answer.slice(0, 3000); if (st.ai && st.ai.summary) rec.fb = [st.ai.summary, ...(st.ai.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); unpause(pkey); today().x++; markDone(taskKey || (P && P.taskKey)); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
+    on(m,'#saveScore','click',()=>{ const sc = Math.max(0, Math.min(q.marks, +m.querySelector('#score').value || 0)); const secs = Math.round((Date.now() - st.start) / 1000), rec = Object.assign({ at:Date.now(), score:sc, max:q.marks, by: st.ai && !st.ai.error && !st.ai.handoff ? (st.ai.mark === sc ? 'claude' : 'claude+self') : 'self', secs }, markMeta(st.ai, secs <= minsFor(q) * 66 ? { tm:1 } : null)); if (st.answer.trim()) rec.ans = st.answer.slice(0, 3000); if (st.ai && st.ai.summary) rec.fb = [st.ai.summary, ...(st.ai.improvements||[])].join(' ').slice(0, 800); (S.exam[q.id] ||= []).push(rec); unpause(pkey); today().x++; markDone(taskKey || (P && P.taskKey)); save(); st.saved = true; toast(`Saved ${sc}/${q.marks}`); o.render(m); });
     on(m,'#aiBtn','click',async ()=>{ st.aiBusy = true; o.render(m);
       try { st.ai = await markWithDrawing(examPrompt(q, st.answer || '(written answer left blank; see the drawing)'), pk, { modelTier:'default' }); if (typeof st.ai.mark === 'number') { st.score = Math.max(0, Math.min(q.marks, Math.round(st.ai.mark))); } }
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : 'Marking failed just now. Try again in a moment.' }; }
@@ -2516,15 +2524,16 @@ function modeExam(q, taskKey){
   function suggestScore(){ if (q.levels && st.level!=null) { const L = q.levels[st.level]; const frac = st.ticks.size / q.points.length; return Math.round(L[0] + (L[1]-L[0]) * Math.min(1, frac*1.2)); } return Math.min(q.marks, Math.round(st.ticks.size / q.points.length * q.marks)); }
   return o;
 }
-function aiHTML(a){ if (a.handoff) return `<p class="small">Opened Claude with your answer ready to send (also copied, so paste it if the box is empty). When Claude gives you a mark, type it into <b>Your mark</b> and save it. To mark inside the app instead, add an API key in Progress, Settings.</p>`; if (a.error) return `<p class="small" style="color:var(--bad)">${esc(a.error)}</p>`; const list = (arr) => (Array.isArray(arr)?arr:[]).map(x=>`<li>${esc(String(x))}</li>`).join('');
+function aiHTML(a, s){ if (a.handoff) return `<p class="small">Opened Claude with your answer ready to send (also copied, so paste it if the box is empty). When Claude gives you a mark, type it into <b>Your mark</b> and save it. To mark inside the app instead, add an API key in Progress, Settings.</p>`; if (a.error) return `<p class="small" style="color:var(--bad)">${esc(a.error)}</p>`; const list = (arr) => (Array.isArray(arr)?arr:[]).map(x=>`<li>${esc(String(x))}</li>`).join('');
   return `<div class="row" style="gap:14px;align-items:baseline"><span class="result-big mono" style="font-size:2.2rem">${esc(String(a.mark ?? '?'))}</span><span class="muted">${a.level?esc(String(a.level)):''}</span></div>
     ${a.question_check?`<div class="feedback small"><b>Your question.</b> ${esc(String(a.question_check))}</div>`:''}
     ${a.summary?`<p class="small">${esc(String(a.summary))}</p>`:''}
     ${a.strengths&&a.strengths.length?`<div><div class="eyebrow" style="color:var(--good)">What earned credit</div><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.strengths)}</ul></div>`:''}
     ${a.improvements&&a.improvements.length?`<div><div class="eyebrow" style="color:var(--warn)">To get more marks</div><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.improvements)}</ul></div>`:''}
-    ${a.mark_scheme&&a.mark_scheme.length?`<details><summary class="small"><b>Mark scheme Claude used</b></summary><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.mark_scheme)}</ul></details>`:''}`; }
+    ${a.mark_scheme&&a.mark_scheme.length?`<details><summary class="small"><b>Mark scheme Claude used</b></summary><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.mark_scheme)}</ul></details>`:''}
+    ${markTrustHTML(a, s)}`; }
 function examPrompt(q, answer){
-  return `You are a senior A-level examiner for ${SUBJ[q.s].board} ${SUBJ[q.s].name}, marking a student's answer for the summer ${examYear()} exams. Mark strictly but fairly, as a real examiner would.
+  return withMarkGuide(`You are a senior A-level examiner for ${SUBJ[q.s].board} ${SUBJ[q.s].name}, marking a student's answer for the summer ${examYear()} exams. Mark strictly but fairly, as a real examiner would.
 
 QUESTION (${q.marks} marks${q.ao?', '+q.ao:''}):
 ${q.q}
@@ -2539,7 +2548,7 @@ STUDENT ANSWER:
 
 Reply with JSON only, in this shape:
 {"mark": <integer 0-${q.marks}>, "level": "<e.g. Level 3 (9-12) or 'Point-marked'>", "summary": "<one or two sentences on the overall quality>", "strengths": ["<specific thing that earned credit>", ...], "improvements": ["<specific, actionable change that would gain marks, naming the content to add>", ...]}
-Give 2-4 strengths and 2-4 improvements. Address the student as "you". No markdown.`;
+Give 2-4 strengths and 2-4 improvements. Address the student as "you". No markdown.`, q.s, aoSplit(q), q.marks);
 }
 
 // ---------- maths drills ----------
@@ -2678,11 +2687,12 @@ function vProgress(m){
   ];
   m.innerHTML = `<div class="stack"><div><div class="eyebrow">How you are doing</div><h1>Progress</h1></div>
     <div class="grid g3">${mySubj().map(s=>{ const st = subjStats(s); return `<section class="card subj-card s-${s} stack" style="gap:8px"><div class="row between"><h3>${SUBJ[s].name}</h3><span class="mono" style="font-weight:700;font-size:1.3rem">${st.ready}%</span></div><div class="bar"><i style="width:${st.ready}%"></i></div>
-      <div class="small muted">Mastery ${Math.round(st.mastery*100)}% · Accuracy ${st.acc==null?'–':Math.round(st.acc*100)+'%'} · Exam Qs ${st.exPct==null?'–':Math.round(st.exPct*100)+'%'} (${st.exN})</div></section>`; }).join('')}</div>
-    <p class="tiny muted">Readiness blends card mastery (55%), answer accuracy (20%) and exam-question marks (25%). It is a guide to effort, not a grade prediction.</p>
+      <div class="small muted">Mastery ${Math.round(st.mastery*100)}% · Accuracy ${st.acc==null?'–':Math.round(st.acc*100)+'%'} · Exam Qs ${st.exPct==null?'–':Math.round(st.exPct*100)+'%'} (${st.exN})</div>
+      <div class="hr"></div>${gradeEvHTML(s)}${(()=>{ const p = aoProfile(s); return p.aos.length ? `<div class="tiny muted"><b>By skill</b> (last ${plural(p.n, 'Claude-marked answer')}): ${p.aos.map(x => `${esc(x.label)} ${x.pct}%`).join(' · ')}${p.weak ? `. <b style="color:var(--warn)">Keeps losing marks on ${esc(p.weak.label)}.</b>` : ''}</div>` : ''; })()}</section>`; }).join('')}</div>
+    <p class="tiny muted">Readiness blends card mastery (55%), answer accuracy (20%) and exam-question marks (25%). It is a guide to effort, not a grade. The evidence estimate uses only marked answers, weights recent and timed ones most, and shows how much it rests on.</p>
     <section class="card stack" style="gap:8px"><div class="row between"><h3>Spec checklist</h3><span class="tiny muted">Rate topics on their page in Sets</span></div>${(()=>{ const ts = myTopics(); const n = k => ts.filter(t=>(S.conf[t.id]||[])[0]===k).length; const none = ts.length - n('r') - n('a') - n('g'); return `<div class="row small"><span><span class="conf g"></span>${n('g')} confident</span><span><span class="conf a"></span>${n('a')} getting there</span><span><span class="conf r"></span>${n('r')} not yet</span><span class="muted"><span class="conf"></span>${none} not rated</span></div>`; })()}</section>
     <section class="card pad-lg stack"><div class="row between"><h2>Weakest topics</h2><span class="tiny muted">Ranked by mastery, accuracy, exam marks and how soon the paper is</span></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Topic</th><th>Subject</th><th>Mastery</th><th>Accuracy</th><th></th></tr></thead><tbody>${weakest.map(({t,st})=>`<tr class="s-${t.s}"><td style="font-weight:600">${esc(t.name)}</td><td><span class="pill subj">${SUBJ[t.s].short}</span></td><td style="min-width:110px"><div class="bar"><i style="width:${Math.round(st.mastery*100)}%"></i></div></td><td class="mono">${st.acc==null?'–':Math.round(st.acc*100)+'%'}</td><td><button class="btn sm" data-learn="${t.id}">Learn</button></td></tr>`).join('')}</tbody></table></div></section>
+      <div class="tbl-wrap"><table><thead><tr><th>Topic</th><th>Subject</th><th>Mastery</th><th>Accuracy</th><th></th></tr></thead><tbody>${weakest.map(({t,st})=>`<tr class="s-${t.s}"><td style="font-weight:600">${esc(t.name)}<div class="tiny muted" style="font-weight:400">${esc(whyTopic(t))}</div></td><td><span class="pill subj">${SUBJ[t.s].short}</span></td><td style="min-width:110px"><div class="bar"><i style="width:${Math.round(st.mastery*100)}%"></i></div></td><td class="mono">${st.acc==null?'–':Math.round(st.acc*100)+'%'}</td><td><button class="btn sm" data-learn="${t.id}">Learn</button></td></tr>`).join('')}</tbody></table></div></section>
     <div class="grid g2">
       <section class="card stack"><div class="row between"><h3>Activity</h3><span class="tiny muted">${totalCards} cards studied in total</span></div><div style="overflow-x:auto"><div class="heat">${cells.join('')}</div></div><span class="tiny muted">Last 12 weeks</span></section>
       <section class="card stack"><h3>Exam questions</h3>${(()=>{ const rows = EXAMQ.filter(q=>S.exam[q.id]).map(q=>({q, b:bestExam(q.id)})).sort((a,b)=>a.b-b.b).slice(0,6); return rows.length ? rows.map(({q,b})=>`<div class="row between small"><span style="min-width:0;flex:1">${esc(SUBJ[q.s].short)} · ${esc(TOPIC[q.t].name)} (${q.marks})</span><span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">${Math.round(b*100)}%</span></div>`).join('') : '<p class="small muted">No questions marked yet. Your lowest scores will show here so you can retry them.</p>'; })()}</section>

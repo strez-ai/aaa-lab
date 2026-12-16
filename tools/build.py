@@ -1,4 +1,4 @@
-# Rebuilds content.json (cards + exam questions) and index.html (app.html with the maths chapter list, drills.js and tutor.js inlined).
+# Rebuilds content.json (cards + exam questions) and index.html (app.html with the maths chapter list, drills.js, tutor.js and coach.js inlined).
 import json, hashlib, sys, os
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = os.path.join(root, 'src') + '/'
@@ -87,9 +87,9 @@ for q in exam:
 s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib}, ensure_ascii=False, separators=(',', ':'))
 open(os.path.join(root, 'content.json'), 'w', encoding='utf8').write(s)
 app = open(src + 'app.html', encoding='utf8').read()
-assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1
+assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1 and app.count('/*COACH*/') == 1
 app = app.replace('/*CHAPTERS*/', 'const MCH = ' + json.dumps({'books': chap['books'], 'mock': chap['mock']}, ensure_ascii=False, separators=(',', ':')) + ';')
-for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js')]:
+for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js'), ('/*COACH*/', 'coach.js')]:
     app = app.replace(mark, open(src + fn, encoding='utf8').read().rstrip('\n'))
 open(os.path.join(root, 'index.html'), 'w', encoding='utf8').write(app)
 print(len(cards), 'cards,', len(exam), 'exam questions,', len(s) // 1024, 'KB')
