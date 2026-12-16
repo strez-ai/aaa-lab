@@ -121,6 +121,13 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 
 textarea{resize:vertical;min-height:120px;line-height:1.55}
 .hr{height:1px;background:var(--line);margin:4px 0}
 .empty{padding:28px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:var(--r)}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.86em;line-height:1.15;margin:0 2px}.fr>span:first-child{border-bottom:1px solid currentColor;padding:0 2px}.fr>span:last-child{padding:0 2px}
+#fsheet{position:fixed;inset:0;z-index:40;pointer-events:none}
+.fs-panel{pointer-events:auto;position:absolute;right:0;top:0;bottom:0;width:min(440px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.fs-tabs{display:flex;gap:6px;flex-wrap:wrap}.fs-tabs button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:6px 10px;font-weight:600;font-size:.82rem}.fs-tabs button[aria-pressed=true]{background:var(--sc);border-color:var(--sc);color:#fff}
+.fs-body{overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch}.fs-g{margin-bottom:14px}.fs-g h4{margin:0 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--sc)}
+.fs-r{display:flex;flex-direction:column;gap:2px;padding:7px 0;border-top:1px solid var(--line)}.fs-l{font-size:.78rem;color:var(--muted)}.fs-f{font-size:.98rem;line-height:1.7}
+@media (max-width:720px){.fs-panel{top:auto;left:0;width:auto;height:62vh;border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0}}
 .toast{pointer-events:none;position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:11px;font-weight:600;font-size:.9rem;z-index:50;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
 @media (min-width:821px){.toast{bottom:28px}}
 
@@ -1494,6 +1501,64 @@ function startMockReview(s){ const ids = mockCards(s); if (!ids.length) { toast(
 // The maths mock's forces questions are mainly on slopes, so slope questions come first within that topic.
 const slopeFirst = (a,b) => !!(b.slope || b.ag) - !!(a.slope || a.ag);
 function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || slopeFirst(a,b))[0]; }
+// ---------- maths formula sheet ----------
+// The Pearson Edexcel 9MA0 formula booklet ("Mathematical formulae and statistical tables", A Level Mathematics section),
+// plus a separate tab of the formulae that are NOT in the booklet and must be learnt. Opens beside any maths question.
+const FR = (a, b) => `<span class="fr"><span>${a}</span><span>${b}</span></span>`;
+const FSHEET = {
+  pure: { name:'Pure', groups:[
+    ['Mensuration', [['Surface area of sphere', '4πr²'], ['Area of curved surface of cone', 'πr × slant height']]],
+    ['Arithmetic series', [['', `S<sub>n</sub> = ½n(a + l) = ½n[2a + (n − 1)d]`]]],
+    ['Binomial series', [['', `(a + b)<sup>n</sup> = a<sup>n</sup> + <sup>n</sup>C<sub>1</sub>a<sup>n−1</sup>b + <sup>n</sup>C<sub>2</sub>a<sup>n−2</sup>b² + … + <sup>n</sup>C<sub>r</sub>a<sup>n−r</sup>b<sup>r</sup> + … + b<sup>n</sup>&nbsp; (n ∈ ℕ)`], ['', `<sup>n</sup>C<sub>r</sub> = ${FR('n!', 'r!(n − r)!')}`], ['', `(1 + x)<sup>n</sup> = 1 + nx + ${FR('n(n − 1)', '1 × 2')}x² + … + ${FR('n(n − 1)…(n − r + 1)', '1 × 2 × … × r')}x<sup>r</sup> + …&nbsp; (|x| &lt; 1, n ∈ ℝ)`]]],
+    ['Logarithms and exponentials', [['', `log<sub>a</sub>x = ${FR('log<sub>b</sub>x', 'log<sub>b</sub>a')}`], ['', 'e<sup>x ln a</sup> = a<sup>x</sup>']]],
+    ['Geometric series', [['', `S<sub>n</sub> = ${FR('a(1 − r<sup>n</sup>)', '1 − r')}`], ['', `S<sub>∞</sub> = ${FR('a', '1 − r')}&nbsp; for |r| &lt; 1`]]],
+    ['Trigonometric identities', [['', 'sin(A ± B) = sin A cos B ± cos A sin B'], ['', 'cos(A ± B) = cos A cos B ∓ sin A sin B'], ['', `tan(A ± B) = ${FR('tan A ± tan B', '1 ∓ tan A tan B')}&nbsp; (A ± B ≠ (k + ½)π)`],
+      ['', `sin A + sin B = 2 sin ${FR('A + B', '2')} cos ${FR('A − B', '2')}`], ['', `sin A − sin B = 2 cos ${FR('A + B', '2')} sin ${FR('A − B', '2')}`], ['', `cos A + cos B = 2 cos ${FR('A + B', '2')} cos ${FR('A − B', '2')}`], ['', `cos A − cos B = −2 sin ${FR('A + B', '2')} sin ${FR('A − B', '2')}`]]],
+    ['Small angle approximations (θ in radians)', [['', 'sin θ ≈ θ'], ['', `cos θ ≈ 1 − ${FR('θ²', '2')}`], ['', 'tan θ ≈ θ']]],
+    ['Differentiation', [['First principles', `f′(x) = lim<sub>h→0</sub> ${FR('f(x + h) − f(x)', 'h')}`], ['tan kx', 'k sec² kx'], ['sec kx', 'k sec kx tan kx'], ['cot kx', '−k cosec² kx'], ['cosec kx', '−k cosec kx cot kx'], [FR('f(x)', 'g(x)'), FR('f′(x)g(x) − f(x)g′(x)', '(g(x))²')]]],
+    ['Integration (+ constant)', [['sec² kx', `${FR('1', 'k')} tan kx`], ['tan kx', `${FR('1', 'k')} ln|sec kx|`], ['cot kx', `${FR('1', 'k')} ln|sin kx|`], ['cosec kx', `−${FR('1', 'k')} ln|cosec kx + cot kx|, &nbsp;${FR('1', 'k')} ln|tan(½kx)|`], ['sec kx', `${FR('1', 'k')} ln|sec kx + tan kx|, &nbsp;${FR('1', 'k')} ln|tan(½kx + ¼π)|`], ['By parts', `∫ u ${FR('dv', 'dx')} dx = uv − ∫ v ${FR('du', 'dx')} dx`]]],
+    ['Numerical methods', [['Trapezium rule', `∫<sub>a</sub><sup>b</sup> y dx ≈ ½h{(y<sub>0</sub> + y<sub>n</sub>) + 2(y<sub>1</sub> + y<sub>2</sub> + … + y<sub>n−1</sub>)}, &nbsp;h = ${FR('b − a', 'n')}`], ['Newton-Raphson', `x<sub>n+1</sub> = x<sub>n</sub> − ${FR('f(x<sub>n</sub>)', 'f′(x<sub>n</sub>)')}`]]],
+  ]},
+  stats: { name:'Statistics', groups:[
+    ['Probability', [['', "P(A′) = 1 − P(A)"], ['', 'P(A ∪ B) = P(A) + P(B) − P(A ∩ B)'], ['', 'P(A ∩ B) = P(A) P(B | A)'], ['', `P(A | B) = ${FR('P(B | A) P(A)', "P(B | A) P(A) + P(B | A′) P(A′)")}`], ['Independent A and B', 'P(B | A) = P(B), &nbsp;P(A | B) = P(A), &nbsp;P(A ∩ B) = P(A) P(B)']]],
+    ['Standard deviation', [['', 'Standard deviation = √(Variance)'], ['Interquartile range', 'IQR = Q<sub>3</sub> − Q<sub>1</sub>'], ['', `S<sub>xx</sub> = Σ(x<sub>i</sub> − x̄)² = Σx<sub>i</sub>² − ${FR('(Σx<sub>i</sub>)²', 'n')}`], ['', `Standard deviation = √${FR('S<sub>xx</sub>', 'n')} &nbsp;or&nbsp; √(${FR('Σx²', 'n')} − x̄²)`]]],
+    ['Discrete distributions', [['Binomial B(n, p)', `P(X = x) = <sup>n</sup>C<sub>x</sub> p<sup>x</sup>(1 − p)<sup>n−x</sup>`], ['', 'Mean np, &nbsp;Variance np(1 − p)']]],
+    ['Sampling distributions', [['Random sample of n from N(μ, σ²)', `${FR('X̄ − μ', 'σ / √n')} ~ N(0, 1)`]]],
+    ['Statistical tables', [['', 'The booklet also has the binomial cumulative distribution function, percentage points of the normal distribution, critical values for the product moment correlation coefficient, and random numbers. Use your calculator for binomial and normal probabilities.']]],
+  ]},
+  mech: { name:'Mechanics', groups:[
+    ['Kinematics (constant acceleration in a straight line)', [['', 'v = u + at'], ['', 's = ut + ½at²'], ['', 's = vt − ½at²'], ['', 'v² = u² + 2as'], ['', 's = ½(u + v)t']]],
+  ]},
+  learn: { name:'Learn these', note:'Not in the exam booklet. You have to remember these.', groups:[
+    ['Algebra', [['Quadratic formula', `x = ${FR('−b ± √(b² − 4ac)', '2a')}`], ['Discriminant', 'b² − 4ac: &gt; 0 two roots, = 0 one repeated root, &lt; 0 no real roots'], ['Laws of indices', 'a<sup>m</sup> × a<sup>n</sup> = a<sup>m+n</sup>, &nbsp;(a<sup>m</sup>)<sup>n</sup> = a<sup>mn</sup>, &nbsp;a<sup>−n</sup> = 1/a<sup>n</sup>, &nbsp;a<sup>1/n</sup> = <sup>n</sup>√a']]],
+    ['Coordinate geometry', [['Gradient', `m = ${FR('y<sub>2</sub> − y<sub>1</sub>', 'x<sub>2</sub> − x<sub>1</sub>')}`], ['Straight line', 'y − y<sub>1</sub> = m(x − x<sub>1</sub>); perpendicular gradients multiply to −1'], ['Distance', '√((x<sub>2</sub> − x<sub>1</sub>)² + (y<sub>2</sub> − y<sub>1</sub>)²)'], ['Circle', '(x − a)² + (y − b)² = r²']]],
+    ['Sequences', [['Arithmetic nth term', 'u<sub>n</sub> = a + (n − 1)d'], ['Geometric nth term', 'u<sub>n</sub> = ar<sup>n−1</sup>']]],
+    ['Trigonometry', [['Sine rule', `${FR('a', 'sin A')} = ${FR('b', 'sin B')} = ${FR('c', 'sin C')}`], ['Cosine rule', 'a² = b² + c² − 2bc cos A'], ['Area of triangle', '½ab sin C'], ['Arc and sector (radians)', 'arc = rθ, &nbsp;sector = ½r²θ'], ['Identities', 'sin²θ + cos²θ = 1, &nbsp;tan θ = sin θ / cos θ'], ['', '1 + tan²θ = sec²θ, &nbsp;1 + cot²θ = cosec²θ'], ['Double angle', 'sin 2A = 2 sin A cos A'], ['', 'cos 2A = cos²A − sin²A = 2cos²A − 1 = 1 − 2sin²A'], ['', `tan 2A = ${FR('2 tan A', '1 − tan²A')}`], ['R form', 'a sin θ ± b cos θ = R sin(θ ± α), &nbsp;R = √(a² + b²), &nbsp;tan α = b/a']]],
+    ['Logarithms', [['Laws', 'log a + log b = log ab, &nbsp;log a − log b = log(a/b), &nbsp;n log a = log a<sup>n</sup>'], ['', 'log<sub>a</sub>x = y ⇔ a<sup>y</sup> = x']]],
+    ['Differentiation', [['', 'xⁿ → nxⁿ⁻¹, &nbsp;e<sup>kx</sup> → ke<sup>kx</sup>, &nbsp;ln x → 1/x, &nbsp;a<sup>x</sup> → a<sup>x</sup> ln a'], ['', 'sin kx → k cos kx, &nbsp;cos kx → −k sin kx'], ['Product rule', '(uv)′ = u′v + uv′'], ['Chain rule', `${FR('dy', 'dx')} = ${FR('dy', 'du')} × ${FR('du', 'dx')}`], ['Parametric', `${FR('dy', 'dx')} = ${FR('dy/dt', 'dx/dt')}`]]],
+    ['Integration', [['', `xⁿ → ${FR('xⁿ⁺¹', 'n + 1')} (n ≠ −1), &nbsp;1/x → ln|x|, &nbsp;e<sup>kx</sup> → ${FR('1', 'k')}e<sup>kx</sup>`], ['', `sin kx → −${FR('1', 'k')} cos kx, &nbsp;cos kx → ${FR('1', 'k')} sin kx`], ['', `${FR('f′(x)', 'f(x)')} → ln|f(x)|`]]],
+    ['Vectors', [['Magnitude', '|a<b>i</b> + b<b>j</b>| = √(a² + b²)']]],
+    ['Statistics', [['Mean', `x̄ = ${FR('Σx', 'n')} = ${FR('Σfx', 'Σf')}`], ['Variance', `σ² = ${FR('Σx²', 'n')} − x̄²`], ['Standard normal', `Z = ${FR('X − μ', 'σ')}`], ['Outlier (often)', 'below Q<sub>1</sub> − 1.5 × IQR or above Q<sub>3</sub> + 1.5 × IQR']]],
+    ['Mechanics', [["Newton's second law", 'F = ma'], ['Weight', 'W = mg, &nbsp;g = 9.8 m s⁻²'], ['Friction', 'F ≤ μR, &nbsp;F = μR when moving or about to move'], ['Slope (angle α)', 'Weight components: mg sin α down the slope, mg cos α into it'], ['Moments', 'Moment = force × perpendicular distance'], ['Constant acceleration as vectors', '<b>v</b> = <b>u</b> + <b>a</b>t, &nbsp;<b>r</b> = <b>u</b>t + ½<b>a</b>t²'], ['Variable acceleration', `v = ${FR('ds', 'dt')}, &nbsp;a = ${FR('dv', 'dt')} = ${FR('d²s', 'dt²')}, &nbsp;s = ∫v dt, &nbsp;v = ∫a dt`]]],
+  ]},
+};
+let FS_TAB = '';
+// Which tab a question opens on: its textbook part (Pure, Stats or Mech).
+function fsPart(q){ const b = q && q.book ? String(q.book) : ''; return /Stats/.test(b) ? 'stats' : /Mech/.test(b) ? 'mech' : 'pure'; }
+function fsBtn(q, sm){ return `<button type="button" class="btn ghost${sm ? ' sm' : ''}" data-fsheet="${fsPart(q)}" title="The formula booklet you get in the exam">${ic('fx')} Formula sheet</button>`; }
+function fsBody(tab){ const T = FSHEET[tab]; return (T.note ? `<div class="feedback small" style="margin-bottom:10px"><b>${esc(T.note)}</b></div>` : `<p class="tiny muted" style="margin:0 0 10px">From the Pearson Edexcel formula booklet you are given in the exam.</p>`) +
+  T.groups.map(([h, rows]) => `<div class="fs-g"><h4>${esc(h)}</h4>${rows.map(([l, f]) => `<div class="fs-r">${l ? `<span class="fs-l">${l}</span>` : ''}<span class="fs-f">${f}</span></div>`).join('')}</div>`).join(''); }
+function fsOpen(tab){ FS_TAB = FSHEET[tab] ? tab : FS_TAB || 'pure'; let el = document.getElementById('fsheet');
+  if (!el) { el = document.createElement('div'); el.id = 'fsheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Formula sheet'); document.body.appendChild(el); }
+  el.innerHTML = `<div class="fs-panel s-maths"><div class="row between" style="flex-wrap:nowrap;gap:8px"><h3 style="margin:0">${ic('fx','style="width:18px;height:18px;vertical-align:-3px"')} Formula sheet</h3><button type="button" class="btn ghost sm" data-fsclose aria-label="Close formula sheet">${ic('x')}</button></div>
+    <div class="fs-tabs">${Object.entries(FSHEET).map(([k, T]) => `<button type="button" data-fstab="${k}" aria-pressed="${k === FS_TAB}">${esc(T.name)}</button>`).join('')}</div><div class="fs-body">${fsBody(FS_TAB)}</div></div>`;
+  el.hidden = false; }
+function fsClose(){ const el = document.getElementById('fsheet'); if (el) el.hidden = true; }
+document.addEventListener('click', e => { const t = e.target.closest && e.target; if (!t) return;
+  const b = t.closest('[data-fsheet]'); if (b) { e.preventDefault(); const el = document.getElementById('fsheet'); if (el && !el.hidden) fsClose(); else fsOpen(b.dataset.fsheet); return; }
+  const tb = t.closest('[data-fstab]'); if (tb) { fsOpen(tb.dataset.fstab); return; }
+  if (t.closest('[data-fsclose]')) fsClose(); });
+document.addEventListener('keydown', e => { const el = document.getElementById('fsheet'); if (e.key === 'Escape' && el && !el.hidden) { e.stopImmediatePropagation(); fsClose(); } }, true);
 // ---------- maths: Pearson Edexcel textbook chapters ----------
 // Every maths question and drill carries book, chapter and subtopic from src/chapters.json (inlined as MCH by tools/build.py).
 // Year 1 and Year 2 books, and neighbouring chapters, are kept apart in filters, mock papers, drills and everything Claude writes.
@@ -1667,6 +1732,7 @@ const ICON = {
   papers:'<path d="M8 3h9l3 3v13H8z"/><path d="M5 6v15h11"/><path d="M11 9h5M11 13h5"/>',
   shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
   pause:'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+  fx:'<path d="M18 4H6l6 8-6 8h12"/>',
   camera:'<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
 };
 const ic = (n, attrs='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${attrs}>${ICON[n]}</svg>`;
@@ -2053,7 +2119,7 @@ function renderNav(){
 }
 function railFoot(){ const t = today(); const g = S.settings.goal; return `<div class="rail-foot"><div class="eyebrow">Today</div><div class="mono" style="font-size:1.4rem;font-weight:700">${t.c}<span class="faint" style="font-size:.9rem">/${g}</span></div><div class="tiny muted">cards studied</div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, t.c/g*100)}%"></i></div></div>`; }
 function render(){
-  applyTextSize(); applyTheme();
+  applyTextSize(); applyTheme(); if (!STUDY) fsClose();
   if (EXAMQ.length) { applyCustom(); applyGenQ(); }
   renderNav();
   const m = document.getElementById('main');
@@ -2332,7 +2398,7 @@ function modePaper(s, paper, target, resume){
           return `The question they are working on now: ${qLabel(q)} (${q.marks} marks${q.ao ? ', ' + q.ao : ''}, ${q.book ? 'textbook: ' + qChapTxt(q) + '; keep hints inside this chapter' : TOPIC[q.t].name}).\n${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad for it ' + (padHasInk('paper:'+q.id) ? 'is attached when it has changed.' : 'is still empty.') : ''}\nMark scheme points (for you; do not read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels ? '\nLevels:\n' + q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n') : ''}\nExaminer tip: ${q.tip}\nSuggested time for this question: about ${minsFor(q)} minutes. Time used on the paper so far: ${used} of ${mins} minutes.\nWhat they have written for ${qLabel(q)} so far:\n"""${a.slice(0, 4000) || '(nothing yet)'}"""${padHasInk('paper:'+q.id) ? '\n(They have also drawn on the pad for this question.)' : ''}\nOther questions: ${qs.filter(x => x !== q).map(x => `${qLabel(x)} ${(st.ans[x.id]||'').trim() ? (st.ans[x.id].trim().split(/\s+/).length + ' words written') : padHasInk('paper:'+x.id) ? 'drawn only' : 'not started'}`).join('; ')}.`; } });
       m.innerHTML = studyShell(title, s, 0, `<div class="row between" style="gap:8px"><p class="small muted" style="margin:0">${plural(qs.length,'question')} · ${total} marks · about ${mins} minutes. Answer everything, then mark it.</p>${hlBtn(qs.map(q=>'p:'+q.id))}</div>
         ${watchCtaHTML()}
-        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px" data-pq="${q.id}"><div class="row between"><span class="tiny muted mono">${q.sub ? esc(q.sub) : 'Q'+(i+1)} · ${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${SAMPLE ? `<button type="button" class="btn ghost sm" data-phelp="${q.id}" title="Ask Claude about this question">${ic('spark')} Help</button>` : ''}<span class="mono small"><b>${q.marks}</b> marks</span></span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${paperQHTML(qs, i)}${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${drawNeedHTML(q)}${q.s==='psych' && !q.draw ? '' : padBoxHTML('paper:'+q.id, padLabelQ(q), padTplQ(q))}</section>`).join('')}
+        ${qs.map((q,i)=>`<section class="card stack s-${q.s}" style="gap:10px" data-pq="${q.id}"><div class="row between"><span class="tiny muted mono">${q.sub ? esc(q.sub) : 'Q'+(i+1)} · ${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${q.s==='maths' ? fsBtn(q, true) : ''}${SAMPLE ? `<button type="button" class="btn ghost sm" data-phelp="${q.id}" title="Ask Claude about this question">${ic('spark')} Help</button>` : ''}<span class="mono small"><b>${q.marks}</b> marks</span></span></div><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${paperQHTML(qs, i)}${sayBtn(q.q)}</div><textarea data-pa="${q.id}" style="min-height:${q.marks>=12?260:140}px" placeholder="Your answer…">${esc(st.ans[q.id]||'')}</textarea>${drawNeedHTML(q)}${q.s==='psych' && !q.draw ? '' : padBoxHTML('paper:'+q.id, padLabelQ(q), padTplQ(q))}</section>`).join('')}
         <div class="row between"><span class="small muted mono" id="pclock">0:00 / ${mins}:00</span><div class="row" style="gap:8px"><button class="btn" id="ppark" title="Save your answers and time, and finish this paper later">${ic('pause')} Pause, finish later</button><button class="btn primary" id="pfin">Finish and mark</button></div></div>`, `<span id="ptop">${mins}:00</span>`);
       quitHandler(m);
       clearInterval(st.timer); st.timer = setInterval(()=>{ const c = document.getElementById('pclock'); if (!c) { clearInterval(st.timer); return; } const sec = Math.floor((Date.now()-st.start)/1000); c.textContent = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} / ${mins}:00`; const left = Math.max(0, mins*60 - sec); const tp = document.getElementById('ptop'); if (tp) tp.textContent = `${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`; if (sec > mins*60) c.style.color = 'var(--bad)'; }, 1000);
@@ -3281,7 +3347,7 @@ Write maths in plain text with Unicode where it helps (x², √, ≤, π, a/b). 
       if (st.phase === 'write') {
         inner += watchCtaHTML() + `<textarea id="ans" style="min-height:${st.marks>=12?320:180}px" placeholder="${st.s==='maths'?'Write your working and answer. Show every step.':'Write your answer here.'}">${esc(st.answer)}</textarea>
           ${padBoxHTML(pk, st.s==='maths' ? 'Write your working by hand' : st.s==='econ' ? 'Draw a diagram' : 'Draw or write by hand', st.s==='maths' ? 'grid' : st.s==='econ' ? 'axes' : '')}
-          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="oEdit">Edit question</button>${saved() ? '<button class="btn ghost" id="oDel" style="color:var(--bad)">Delete</button>' : ''}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
+          <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row">${st.s==='maths' ? fsBtn(st) : ''}<button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="oEdit">Edit question</button>${saved() ? '<button class="btn ghost" id="oDel" style="color:var(--bad)">Delete</button>' : ''}<button class="btn primary" id="oDone" ${!ok() ? 'disabled' : ''}>Check my answer</button></div></div>`;
       } else {
         inner += `<section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3></div>
           ${st.ai ? aiHTML(st.ai) : `<p class="small muted">Claude checks your question, writes the mark scheme, then marks your answer with what earned credit and what to add. Treat it as a second opinion; it can be wrong.</p>`}
@@ -3354,7 +3420,7 @@ function modeExam(q, taskKey){
       inner += watchCtaHTML() + drawNeedHTML(q);
       inner += `<textarea id="ans" style="min-height:${q.marks>=12?320:180}px" placeholder="${q.s==='maths'?'Write your working and answer. Show every step, as you would on the paper. Or draw it below.':'Write your answer here.'}">${esc(st.answer)}</textarea>
         ${padBoxHTML(pk, padLabelQ(q), padTplQ(q))}
-        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row"><button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="parkBtn" title="Save your answer and time, and finish it later">${ic('pause')} Pause, finish later</button><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
+        <div class="row between"><span class="small muted mono" id="clock">0:00 / ${mins}:00</span><div class="row">${q.s==='maths' ? fsBtn(q) : ''}<button class="btn ghost" id="hintBtn">${ic('spark')} I'm stuck</button><button class="btn ghost" id="parkBtn" title="Save your answer and time, and finish it later">${ic('pause')} Pause, finish later</button><button class="btn ghost" id="showMs">Skip to mark scheme</button><button class="btn primary" id="markBtn">Check against mark scheme</button></div></div>`;
     } else {
       const auto = st.level ? null : null;
       inner += `<section class="card stack"><div class="row between"><h3>Mark scheme points</h3><span class="tiny muted">Tick each point your answer clearly makes</span></div>
@@ -3469,7 +3535,7 @@ function modeDrill(tid, taskKey){
     m.innerHTML = studyShell(`Drill · ${name}`, 'maths', st.i/st.n*100, `<div class="qbox stack"><span class="pill subj s-maths" style="align-self:flex-start">${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)}</span><div class="prompt" style="font-family:var(--f-body);font-weight:600;font-size:1.15rem">${esc(q.q)}</div>
       <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="decimal" id="val" placeholder="Your answer" value="${esc(st.val)}" ${st.res?'disabled':''} autocomplete="off"><button class="btn primary" id="chk" ${st.res?'hidden':''}>Check</button></div>
       ${padBoxHTML('drill', 'Working out (scrap paper)', 'grid')}
-      ${st.res?`<div class="feedback ${st.res.ok?'ok':'no'}"><b>${st.res.ok?'Correct.':'Not this time.'}</b> Answer: <span class="mono">${esc(fmt(q.ans, q.dp))}</span><div class="small" style="margin-top:6px">${esc(q.sol)}</div></div><button class="btn primary" id="nx" style="align-self:flex-end">Next</button>`:`<div class="row"><button class="btn ghost sm" id="dHint">${ic('spark')} I'm stuck</button><button class="btn ghost sm" id="reveal">Show solution</button></div>`}</div>`, `${st.i+1}/${st.n}`);
+      ${st.res?`<div class="feedback ${st.res.ok?'ok':'no'}"><b>${st.res.ok?'Correct.':'Not this time.'}</b> Answer: <span class="mono">${esc(fmt(q.ans, q.dp))}</span><div class="small" style="margin-top:6px">${esc(q.sol)}</div></div><button class="btn primary" id="nx" style="align-self:flex-end">Next</button>`:`<div class="row">${fsBtn(q, true)}<button class="btn ghost sm" id="dHint">${ic('spark')} I'm stuck</button><button class="btn ghost sm" id="reveal">Show solution</button></div>`}</div>`, `${st.i+1}/${st.n}`);
     quitHandler(m); bindPadBox(m, 'drill');
     on(m,'#dHint','click',()=>tutorOpen({ ask:"I'm stuck on this one. Give me one hint for the next step, without giving me the answer.", withPad: padHasInk('drill') ? 'drill' : false }));
     const inp = m.querySelector('#val'); if (inp && !st.res) inp.focus();
