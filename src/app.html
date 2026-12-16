@@ -3009,6 +3009,7 @@ function vProgress(m){
       <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Name</span><input type="text" id="mockTitle" value="${esc(mockCfg().title)}"></label><label class="stack" style="gap:4px"><span class="small muted">${mockCfg().school ? 'Date for any other subject' : 'First mock date'}</span><input type="date" id="mockDate" value="${esc(mockCfg().date||'')}"></label></div>
       <div class="grid g3">${mySubj().map(s=>`<div class="stack s-${s}" style="gap:4px"><b class="small">${SUBJ[s].name}</b><input type="date" data-mdate="${s}" value="${esc(mockDate(s))}" aria-label="${esc(SUBJ[s].name)} mock date">${mockRow(s) ? `<span class="tiny muted">${esc(mockRow(s).p)} · ${esc(mockRow(s).room)} · ${esc(mockRow(s).dur)}</span>` : ''}${liveTopics(s).map(t=>`<label class="row small" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" data-mtopic="${t.id}" ${mockCfg().topics.includes(t.id)?'checked':''} style="margin-top:3px"><span>${esc(t.name)}</span></label>`).join('')}</div>`).join('')}</div>
     </section>
+    ${usagePanelHTML()}
     <section class="card pad-lg stack"><h2>Settings</h2>
       <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Name</span><input type="text" id="setName" value="${esc(S.settings.name)}"></label>
       <label class="stack" style="gap:4px"><span class="small muted">Daily card goal</span><input type="number" id="setGoal" min="10" max="400" value="${S.settings.goal}"></label></div>
@@ -3029,6 +3030,7 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
         <ol class="small" style="margin:0;padding-left:20px;line-height:1.6"><li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&description=AAA%20Lab%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Leave only <b>gist</b> ticked.</li><li>Press <b>Generate token</b>, copy the code starting <span class="mono">ghp_</span> and paste it below.</li></ol>
         <p class="tiny muted">Keep that code in your phone's notes so you can paste it on your other devices. It can only read and write gists, and it is saved only on each device you paste it on.</p>
         <div class="row"><input type="password" id="ghTok" placeholder="ghp_..." autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm primary" id="ghOn">Connect</button></div>`}</div><div class="hr"></div>` : ''}
+      ${privacyHTML()}
       <div class="stack" style="gap:8px"><h3>Move progress between the app and the Claude version</h3><p class="small muted">${window.claude && window.claude.use ? 'This Claude version saves your progress in Claude, so it is the same on every device where you open it.' : 'This app saves your progress to your account or this device.'} The web app and the Claude version keep separate copies. Moving progress adds the two together and keeps the newest of everything, so nothing is lost. The same code also works as a backup.</p>
         ${window.claude && window.claude.use ? `<div class="feedback stack" style="gap:8px"><b class="small">Send this progress to the phone app</b><span class="small muted">Tap the button, then tap the link. The app opens and adds this progress. If you are signed in there, it saves to your account and reaches your phone too.</span><div class="row"><button class="btn sm primary" id="mkLink">Make the link</button><span id="linkOut"></span></div></div>` : `<div class="feedback stack" style="gap:6px"><b class="small">Coming from the Claude version?</b><span class="small muted">In the Claude version go to Progress, Settings and tap <b>Make the link</b>, then tap the link. Your progress lands here on its own. To go the other way, tap <b>Copy progress</b> below and paste it in the Claude version.</span></div>`}
         <div class="row"><button class="btn sm ${window.claude && window.claude.use ? '' : 'primary'}" id="copyBk">Copy progress</button><button class="btn sm ${window.claude && window.claude.use ? 'primary' : ''}" id="showImp">Paste progress</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
@@ -3062,7 +3064,91 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'#ghNow','click',async ()=>{ if (!SYNC.gh) await initGhSync(); else { setSync('warn','Syncing…'); try { await ghPush(); setSync('ok','Synced'); toast('Synced'); } catch(e){ setSync('warn','Sync retrying'); toast('Could not reach GitHub just now'); } } render(); });
   on(m,'#ghOff','click',()=>{ ghSet(null); SYNC.gh = false; setSync('local','Saved on this device'); toast('Sync turned off on this device'); render(); });
   on(m,'#reset','click',()=>{ m.querySelector('#resetBox').hidden = false; });
+  on(m,'#statsOn','change',e=>{ statsSetOn(e.target.checked); toast(e.target.checked ? 'Usage stats on' : 'Usage stats off. What was sent is deleted.'); });
+  fillUsage(m);
   on(m,'#doReset','click',()=>{ const keep = S.settings; SYNC.overwrite = true; S = blank(); S.settings = keep; save(); toast('Progress reset'); render(); });
+}
+
+// ---------- usage stats (Claude version only) ----------
+// Each viewer keeps one document, stats/<their opaque Claude id>: per local day, sessions, active seconds and how often each feature was opened.
+// No name, answers or progress go in it. db rules: only the artifact's owner reads stats, each person writes only their own.
+// Off switch in Settings (S.settings.stats === false) stops it and deletes what was sent.
+const STATS = { doc:{ v:1, d:{} }, ref:null, db:null, uid:null, owner:false, dirty:false, busy:false, lastAct:Date.now(), lastView:null };
+const statsOn = () => S.settings.stats !== false;
+function statDay(t){ const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function statBucket(){ return STATS.doc.d[statDay()] ||= { s:0, t:0, f:{} }; }
+function statFeat(name){ if (!statsOn()) return; const b = statBucket(); b.f[name] = (b.f[name]||0) + 1; STATS.dirty = true; }
+function statSession(){ if (!statsOn()) return; statBucket().s++; STATS.dirty = true; }
+function statMerge(into, from){ for (const [day, b] of Object.entries(from || {})) { const c = into[day] ||= { s:0, t:0, f:{} }; c.s += b.s||0; c.t += b.t||0; for (const [k, n] of Object.entries(b.f||{})) c.f[k] = (c.f[k]||0) + n; } return into; }
+async function statFlush(){
+  if (!STATS.ref || !STATS.dirty || STATS.busy || !statsOn()) return;
+  STATS.busy = true; STATS.dirty = false;
+  const cut = statDay(Date.now() - 120 * 864e5); for (const k of Object.keys(STATS.doc.d)) if (k < cut) delete STATS.doc.d[k];
+  try { await STATS.ref.set({ v:1, at: Date.now(), d: JSON.stringify(STATS.doc.d) }); }
+  catch(e){ if (e && (e.code === 'invalid_argument' || e.code === 'revoked' || e.code === 'not_granted')) STATS.ref = null; else STATS.dirty = true; }
+  STATS.busy = false;
+}
+const STAT_FEATS = { modeFlash:'Flashcards', modeQuiz:'Quiz review', modeLearn:'Learn', modeWrite:'Write', modeMatch:'Match', modeTest:'Test', modeNotes:'Notes', modePaper:'Timed exam paper', modeExamReview:'Exam question review', modePastTimer:'Past paper timer', modeExam:'Exam question', modeOwn:'Own question marking', modeDrill:'Maths drill', tutorOpen:'Claude tutor' };
+const STAT_PAGES = { home:'Home', sets:'Sets', review:'Review', exam:'Exam questions page', papers:'Past papers page', drills:'Drills page', progress:'Progress page' };
+function initStats(){
+  if (!window.claude || typeof window.claude.use !== 'function') return;
+  for (const [fn, label] of Object.entries(STAT_FEATS)) { const f = window[fn]; if (typeof f === 'function') window[fn] = function(){ statFeat(label); return f.apply(this, arguments); }; }
+  const r0 = render; render = function(){ const out = r0.apply(this, arguments); const v = STUDY || !S.settings.onboarded ? null : VIEW; if (v && v !== STATS.lastView && STAT_PAGES[v]) statFeat(STAT_PAGES[v]); STATS.lastView = v; return out; };
+  statSession();
+  const act = () => { const now = Date.now(); if (now - STATS.lastAct > 30 * 60e3) statSession(); STATS.lastAct = now; };
+  for (const ev of ['pointerdown','keydown','touchstart','wheel']) document.addEventListener(ev, act, { passive:true, capture:true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) statFlush(); else act(); });
+  window.addEventListener('pagehide', statFlush);
+  // Active time: counted while the app is on screen and touched in the last 2 minutes (15 during a study session or timed paper, where you may be writing on paper).
+  setInterval(() => { if (document.hidden || !statsOn()) return; if (Date.now() - STATS.lastAct < (STUDY ? 15 : 2) * 60e3) { statBucket().t += 15; STATS.dirty = true; } }, 15e3);
+  setInterval(statFlush, 60e3);
+  (async () => {
+    try {
+      const [user, db] = await Promise.all([window.claude.use('user'), window.claude.use('db')]);
+      if (!user || !db) return;
+      STATS.owner = !!(await user.isOwner()); STATS.db = db;
+      const uid = await user.id(); if (!uid) return; STATS.uid = uid;
+      if (STATS.owner && !STUDY && VIEW === 'progress') render();
+      if (!statsOn()) return;
+      const ref = db.doc('stats/' + uid), snap = await ref.get();
+      if (snap.exists) { let old = null; try { old = JSON.parse(snap.data().d); } catch(e){} if (old) STATS.doc.d = statMerge(old, STATS.doc.d); }
+      STATS.ref = ref; STATS.dirty = true; statFlush();
+    } catch(e){}
+  })();
+}
+async function statsSetOn(on){
+  S.settings.stats = !!on; save();
+  if (on) { if (STATS.db && STATS.uid) { STATS.ref = STATS.db.doc('stats/' + STATS.uid); statSession(); statFlush(); } }
+  else { STATS.doc = { v:1, d:{} }; STATS.dirty = false; const ref = STATS.ref || (STATS.db && STATS.uid ? STATS.db.doc('stats/' + STATS.uid) : null); STATS.ref = null; if (ref) try { await ref.delete(); } catch(e){} }
+}
+function privacyHTML(){
+  if (!(window.claude && window.claude.use)) return '';
+  return `<div class="stack" style="gap:6px"><h3>Privacy</h3><p class="small muted">AAA Lab sends its creator usage stats: when you use it, for how long and which parts. No name, answers or progress are sent. With only a few people using it, he might still be able to tell who is who.</p>
+    <label class="row small" style="gap:8px"><input type="checkbox" id="statsOn" ${statsOn() ? 'checked' : ''}> Share usage stats</label></div><div class="hr"></div>`;
+}
+// Owner-only panel on Progress: totals from everyone else's stats documents.
+function usagePanelHTML(){ return STATS.owner ? `<section class="panel" id="usageBox"><div class="panel-hd"><div><h2>Who's using AAA Lab</h2><p class="small muted">Only you see this. Totals from the people you share the app with, not you. No names.</p></div></div><div class="small muted">Loading…</div></section>` : ''; }
+async function fillUsage(m){
+  const box = m.querySelector('#usageBox'); if (!box || !STATS.db) return;
+  const body = box.lastElementChild; let snap;
+  const timer = setTimeout(() => { body.textContent = 'Stats could not load yet. Open Progress again in a minute.'; }, 10000);
+  try { snap = await STATS.db.collection('stats').get(); } catch(e){ clearTimeout(timer); body.textContent = 'Stats could not load.'; return; }
+  clearTimeout(timer);
+  const people = snap.docs.filter(d => d.id !== STATS.uid).map(d => { let days = {}; try { days = JSON.parse(d.data().d) || {}; } catch(e){} return { at: d.data().at || 0, days }; });
+  const today = statDay(), wk = statDay(Date.now() - 6 * 864e5), mo = statDay(Date.now() - 29 * 864e5);
+  const on = (p, from) => Object.entries(p.days).some(([k, b]) => k >= from && (b.s || b.t));
+  let s30 = 0, t30 = 0; const feats = {}, daily = {};
+  for (const p of people) for (const [k, b] of Object.entries(p.days)) { if (k < mo) continue; s30 += b.s||0; t30 += b.t||0; for (const [f, n] of Object.entries(b.f||{})) feats[f] = (feats[f]||0) + n; const dd = daily[k] ||= { u:0, t:0 }; if (b.s || b.t) dd.u++; dd.t += b.t||0; }
+  const mins = (sec) => sec >= 3600 ? (sec/3600).toFixed(1) + ' h' : Math.round(sec/60) + ' min';
+  const last = people.reduce((a, p) => Math.max(a, p.at), 0);
+  const top = Object.entries(feats).sort((a, b) => b[1] - a[1]).slice(0, 8), topMax = top.length ? top[0][1] : 1;
+  const days14 = Array.from({ length: 14 }, (_, i) => statDay(Date.now() - (13 - i) * 864e5)), tMax = Math.max(60, ...days14.map(k => (daily[k]||{}).t || 0));
+  if (!people.length) { body.innerHTML = `<p class="small">Nobody else has used it since stats started. Friends show up here once they open your app (not their own copy).</p>`; return; }
+  body.outerHTML = `<div class="grid g3">${[['Active today', people.filter(p => on(p, today)).length], ['Active this week', people.filter(p => on(p, wk)).length], ['People ever', people.length]].map(([l, v]) => `<div class="stack" style="gap:2px"><span class="small muted">${l}</span><b class="mono" style="font-size:1.6rem">${v}</b></div>`).join('')}</div>
+    <div class="grid g3">${[['Sessions, last 30 days', s30], ['Time, last 30 days', mins(t30)], ['Average session', s30 ? mins(t30 / s30) : '–']].map(([l, v]) => `<div class="stack" style="gap:2px"><span class="small muted">${l}</span><b class="mono" style="font-size:1.25rem">${esc(v)}</b></div>`).join('')}</div>
+    <p class="tiny muted" style="margin:0">Last activity: ${last ? esc(new Date(last).toLocaleString('en-GB', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })) : 'none yet'}</p>
+    <div class="stack" style="gap:6px"><b class="small">Time each day, last 2 weeks</b><div style="display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;height:90px">${days14.map(k => { const d = daily[k] || { u:0, t:0 }; return `<div title="${esc(k)}: ${d.u} ${d.u === 1 ? 'person' : 'people'}, ${esc(mins(d.t))}" style="background:var(--ink);opacity:${d.t ? 1 : .15};border-radius:3px 3px 0 0;height:${Math.max(3, Math.round(d.t / tMax * 100))}%"></div>`; }).join('')}</div><div class="row between tiny muted"><span>2 weeks ago</span><span>Today</span></div></div>
+    <div class="stack" style="gap:6px"><b class="small">Most used, last 30 days</b>${top.length ? top.map(([f, n]) => `<div style="display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3em;gap:8px;align-items:center" class="small"><span>${esc(f)}</span><div class="bar"><i style="width:${Math.round(n / topMax * 100)}%"></i></div><span class="mono">${n}</span></div>`).join('') : '<span class="small muted">Nothing yet</span>'}</div>`;
 }
 
 // ---------- boot ----------
@@ -3080,7 +3166,7 @@ async function boot(){
   } catch(e) { document.getElementById('main').innerHTML = '<div class="empty">The revision content could not load. Check your connection and reload the page.</div>'; return; }
   if (syncIn) await applySyncCode(syncIn);
   render();
-  initSync(); initSample();
+  initSync(); initSample(); initStats();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(r => r.update()).catch(()=>{}); // always check for a newer version, so updates reach the installed app
 }
 boot();
