@@ -105,6 +105,26 @@ body.setup .tutor-fab{display:none}
 .tutor-in{background:var(--surface);padding:10px 12px 12px}
 .tutor-in textarea{border-radius:12px;background:var(--surface-2)}
 .tutor.sheet .twatch,.tutor.sheet .tmode small{display:none}.tutor.sheet .tmode button{min-height:38px;align-items:center}.tutor.sheet.qctx .tutor-ctx{display:none}.tutor.sheet .tutor-ctx{padding-top:6px}
+/* tutor v3: each mode has its own colour, carried through the panel */
+.tutor{--tmc:var(--accent)}
+.tutor[data-tm="hint"]{--tmc:#b86e00}.tutor[data-tm="examiner"]{--tmc:#2747a8}.tutor[data-tm="live"]{--tmc:var(--hot)}
+:root[data-theme="dark"] .tutor[data-tm="hint"]{--tmc:#e8a73c}:root[data-theme="dark"] .tutor[data-tm="examiner"]{--tmc:#8aa6ff}
+.tutor[data-tm] .tutor-hd{box-shadow:inset 0 3px 0 var(--tmc)}
+.tutor[data-tm] .t-av{background:var(--tmc);color:#fff}
+.tmode .tm-l{display:flex;align-items:center;gap:7px}
+.tmode .tm-l i{width:9px;height:9px;border-radius:50%;flex:none}
+.tmode [data-tmode="hint"] .tm-l i{background:#b86e00}.tmode [data-tmode="examiner"] .tm-l i{background:#2747a8}.tmode [data-tmode="live"] .tm-l i{background:var(--hot)}
+.tmode button{border:1.5px solid var(--line)}
+.tmode button[aria-pressed="true"],.tmode button[data-tmode="live"][aria-pressed="true"]{background:color-mix(in srgb,var(--tmc) 12%,var(--surface));border-color:var(--tmc);color:var(--fg)}
+.tmode button[aria-pressed="true"] small{color:var(--muted);opacity:1}
+.tmode button[aria-pressed="true"] .tm-l{color:var(--tmc)}
+.tutor[data-tm] .twatch{border-left:3px solid var(--tmc);margin:8px 14px 0;padding:6px 10px;border-bottom:0;border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--tmc) 7%,var(--surface));color:var(--fg)}
+.tutor[data-tm] .tmsg.a::before{color:var(--tmc)}
+.tutor[data-tm="hint"] .tmsg.a::before{content:"Claude · Hint"}.tutor[data-tm="examiner"] .tmsg.a::before{content:"Claude · Examiner"}.tutor[data-tm="live"] .tmsg.a::before{content:"Claude · Live"}
+.tutor[data-tm] .tutor-log .row .btn.sm:not(.ghost){border-color:color-mix(in srgb,var(--tmc) 45%,var(--line))}
+.tmsg.a strong{color:var(--fg)}
+.tmsg.a{color:var(--fg)}
+.tutor-ctx{color:var(--muted);font-size:.84rem}
 .tutor-fab{background:var(--accent);color:var(--accent-ink);box-shadow:0 10px 28px -8px rgba(0,0,0,.45)}
 `; const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); })();
 
@@ -519,8 +539,8 @@ function tutorRender(){
           <div class="row" style="gap:6px">${TUTOR.msgs.length ? '<button type="button" class="btn sm ghost" id="tNew">New chat</button>' : ''}${TUTOR.busy ? '<button type="button" class="btn sm" id="tStop">Stop</button>' : '<button type="button" class="btn sm primary" id="tSend">Send</button>'}</div></div></div>`;
   }
   d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3><span class="t-av">${ic('spark')}</span>${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3>${tPhone() ? '' : (tPos().mode === 'float' ? `<button type="button" class="btn ghost sm" id="tDock" title="Dock beside the page">Dock</button>` : `<button type="button" class="btn ghost sm" id="tSide" title="Move to the other side">${tPos().side === 'left' ? 'Right →' : '← Left'}</button><button type="button" class="btn ghost sm" id="tFloat" title="Float it, then drag it anywhere and resize from the corner">Float</button>`)}<button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>${!tPhone() && tPos().mode !== 'float' ? '<div class="tutor-grip" title="Drag to resize"></div>' : ''}
-    ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>${c && c.kind === 'question' ? `<div class="tmode" role="group" aria-label="How Claude helps">${[['hint','Hint','Nudges, one at a time'],['examiner','Examiner','Marks what you have'],...(tutorLive() ? [['live','Live','Watches as you write']] : [])].map(([k,l,d]) => `<button type="button" data-tmode="${k}" aria-pressed="${tutorMode() === k}">${l}<small>${d}</small></button>`).join('')}</div>${tutorCardHTML()}<div class="twatch row between${TUTOR.watch ? ' on' : ''}"><span>${tutorMode() === 'live' ? '<span class="dot"></span>Live: Claude looks at your answer and drawing each time you pause, and nudges you. Switch to Hint to stop.' : tutorMode() === 'examiner' ? 'Examiner: Claude marks what you have written so far, says what is missing and how sure it is.' : 'Hint: one hint at a time, each a bit more specific. It will not give the answer unless you ask outright.'}</span></div>` : ''}` : ''}${body}`;
-  d.classList.toggle('watching', !!(TUTOR.watch && c && c.kind === 'question')); d.classList.toggle('qctx', !!(c && c.kind === 'question'));
+    ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>${c && c.kind === 'question' ? `<div class="tmode" role="group" aria-label="How Claude helps">${[['hint','Hint','Nudges, one at a time'],['examiner','Examiner','Marks what you have'],...(tutorLive() ? [['live','Live','Watches as you write']] : [])].map(([k,l,d]) => `<button type="button" data-tmode="${k}" aria-pressed="${tutorMode() === k}"><span class="tm-l"><i></i>${l}</span><small>${d}</small></button>`).join('')}</div>${tutorCardHTML()}<div class="twatch row between${TUTOR.watch ? ' on' : ''}"><span>${tutorMode() === 'live' ? '<span class="dot"></span>Live: Claude looks at your answer and drawing each time you pause, and nudges you. Switch to Hint to stop.' : tutorMode() === 'examiner' ? 'Examiner: Claude marks what you have written so far, says what is missing and how sure it is.' : 'Hint: one hint at a time, each a bit more specific. It will not give the answer unless you ask outright.'}</span></div>` : ''}` : ''}${body}`;
+  d.classList.toggle('watching', !!(TUTOR.watch && c && c.kind === 'question')); d.classList.toggle('qctx', !!(c && c.kind === 'question')); d.dataset.tm = c && c.kind === 'question' && TUTOR.view === 'chat' ? tutorMode() : '';
   tutorPlace(d); tutorDrag(d); watchCtaRefresh();
   on(d,'#tFloat','click',()=>{ const q = tPos(); q.mode = 'float'; tPosSet(q); tutorRender(); });
   on(d,'#tDock','click',()=>{ const q = tPos(); q.mode = 'dock'; tPosSet(q); tutorRender(); });
