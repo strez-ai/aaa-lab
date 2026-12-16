@@ -73,6 +73,39 @@ body.setup .tutor-fab{display:none}
 .tmist{display:flex;flex-direction:column;gap:8px}
 .tmist button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
 .tmist button:hover{border-color:var(--accent)}
+
+/* tutor v2 */
+.tutor{background:var(--surface);border-left:1px solid var(--line);box-shadow:-20px 0 50px -30px rgba(0,0,0,.35)}
+.tutor-hd{padding:12px 14px;gap:8px;border-bottom:1px solid var(--line)}
+.tutor-hd h3{font-size:1.02rem;display:flex;align-items:center;gap:8px}
+.t-av{width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:inline-grid;place-items:center;flex:none}
+.t-av svg{width:16px;height:16px}
+.tutor-ctx{background:var(--surface);border-bottom:0;padding:10px 14px 0;color:var(--muted)}
+.tmode{padding:10px 14px 0;gap:6px}
+.tmode button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 10px;min-height:48px;border-radius:10px;text-align:left;font:600 .84rem var(--f-body)}
+.tmode button small{font-weight:500;font-size:.7rem;color:var(--muted)}
+.tmode button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.tmode button[aria-pressed="true"] small{color:inherit;opacity:.75}
+.tmode button[data-tmode="live"][aria-pressed="true"]{background:var(--hot);border-color:var(--hot);color:#fff}
+.twatch{border-bottom:1px solid var(--line);padding:8px 14px 10px;font-size:.78rem}
+.twatch.on{background:transparent}
+.tcard{margin:10px 14px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);font-size:.82rem}
+.tcard summary{cursor:pointer;padding:9px 12px;display:flex;gap:8px;align-items:center;list-style:none;font-weight:600}
+.tcard summary::-webkit-details-marker{display:none}
+.tcard summary .tiny{margin-left:auto;font-weight:500}
+.tcard .tc-b{padding:0 12px 10px;display:flex;flex-direction:column;gap:6px;color:var(--fg)}
+.tcard .tc-q{white-space:pre-line;max-height:160px;overflow:auto;line-height:1.5}
+.tcard .tc-f{color:var(--warn);font-weight:600}
+.tutor-log{padding:16px 14px;gap:14px}
+.tmsg{font-size:.94rem;line-height:1.6}
+.tmsg.a{background:transparent;border:0;padding:0 2px;max-width:100%}
+.tmsg.a::before{content:"Claude";display:block;font-size:.72rem;font-weight:700;color:var(--muted);margin-bottom:3px}
+.tmsg.u{border-radius:14px 14px 4px 14px}
+.tutor-log .row .btn.sm{border-radius:999px}
+.tutor-in{background:var(--surface);padding:10px 12px 12px}
+.tutor-in textarea{border-radius:12px;background:var(--surface-2)}
+.tutor.sheet .twatch,.tutor.sheet .tmode small{display:none}.tutor.sheet .tmode button{min-height:38px;align-items:center}.tutor.sheet.qctx .tutor-ctx{display:none}.tutor.sheet .tutor-ctx{padding-top:6px}
+.tutor-fab{background:var(--accent);color:var(--accent-ink);box-shadow:0 10px 28px -8px rgba(0,0,0,.45)}
 `; const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); })();
 
 // ----- drawing pad -----
@@ -485,9 +518,9 @@ function tutorRender(){
         <div class="row between"><button type="button" class="btn sm ${TUTOR.draw?'':'ghost'}" id="tDraw" aria-pressed="${TUTOR.draw}">${TUTOR.draw ? 'Hide drawing' : 'Draw'}</button>
           <div class="row" style="gap:6px">${TUTOR.msgs.length ? '<button type="button" class="btn sm ghost" id="tNew">New chat</button>' : ''}${TUTOR.busy ? '<button type="button" class="btn sm" id="tStop">Stop</button>' : '<button type="button" class="btn sm primary" id="tSend">Send</button>'}</div></div></div>`;
   }
-  d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} ${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3>${tPhone() ? '' : (tPos().mode === 'float' ? `<button type="button" class="btn ghost sm" id="tDock" title="Dock beside the page">Dock</button>` : `<button type="button" class="btn ghost sm" id="tSide" title="Move to the other side">${tPos().side === 'left' ? 'Right →' : '← Left'}</button><button type="button" class="btn ghost sm" id="tFloat" title="Float it, then drag it anywhere and resize from the corner">Float</button>`)}<button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>${!tPhone() && tPos().mode !== 'float' ? '<div class="tutor-grip" title="Drag to resize"></div>' : ''}
-    ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>${c && c.kind === 'question' ? `<div class="tmode" role="group" aria-label="How Claude helps">${[['hint','Hint'],['examiner','Examiner'],...(tutorLive() ? [['live','Live']] : [])].map(([k,l]) => `<button type="button" data-tmode="${k}" aria-pressed="${tutorMode() === k}">${l}</button>`).join('')}</div><div class="twatch row between${TUTOR.watch ? ' on' : ''}"><span>${tutorMode() === 'live' ? '<span class="dot"></span>Live: Claude looks at your answer and drawing each time you pause, and nudges you. Switch to Hint to stop.' : tutorMode() === 'examiner' ? 'Examiner: Claude marks what you have written so far, says what is missing and how sure it is.' : 'Hint: one hint at a time, each a bit more specific. It will not give the answer unless you ask outright.'}</span></div>` : ''}` : ''}${body}`;
-  d.classList.toggle('watching', !!(TUTOR.watch && c && c.kind === 'question'));
+  d.innerHTML = `<div class="tutor-hd">${TUTOR.view==='mistakes' ? `<button type="button" class="btn ghost sm" id="tBack" aria-label="Back">←</button>` : ''}<h3><span class="t-av">${ic('spark')}</span>${TUTOR.view==='mistakes' ? 'Your mistakes' : 'Claude tutor'}</h3>${tPhone() ? '' : (tPos().mode === 'float' ? `<button type="button" class="btn ghost sm" id="tDock" title="Dock beside the page">Dock</button>` : `<button type="button" class="btn ghost sm" id="tSide" title="Move to the other side">${tPos().side === 'left' ? 'Right →' : '← Left'}</button><button type="button" class="btn ghost sm" id="tFloat" title="Float it, then drag it anywhere and resize from the corner">Float</button>`)}<button type="button" class="btn ghost sm" id="tClose" aria-label="Close">${ic('x')}</button></div>${!tPhone() && tPos().mode !== 'float' ? '<div class="tutor-grip" title="Drag to resize"></div>' : ''}
+    ${TUTOR.view==='chat' ? `<div class="tutor-ctx row between" style="gap:8px;flex-wrap:nowrap"><span>${tutorCtxLine()}</span><label class="row tiny" style="gap:5px;flex-wrap:nowrap;white-space:nowrap" title="Claude automatically sees your progress, scores and mistakes with every message"><input type="checkbox" id="tKnow" ${tutorKnows()?'checked':''}> Knows my progress</label></div>${c && c.kind === 'question' ? `<div class="tmode" role="group" aria-label="How Claude helps">${[['hint','Hint','Nudges, one at a time'],['examiner','Examiner','Marks what you have'],...(tutorLive() ? [['live','Live','Watches as you write']] : [])].map(([k,l,d]) => `<button type="button" data-tmode="${k}" aria-pressed="${tutorMode() === k}">${l}<small>${d}</small></button>`).join('')}</div>${tutorCardHTML()}<div class="twatch row between${TUTOR.watch ? ' on' : ''}"><span>${tutorMode() === 'live' ? '<span class="dot"></span>Live: Claude looks at your answer and drawing each time you pause, and nudges you. Switch to Hint to stop.' : tutorMode() === 'examiner' ? 'Examiner: Claude marks what you have written so far, says what is missing and how sure it is.' : 'Hint: one hint at a time, each a bit more specific. It will not give the answer unless you ask outright.'}</span></div>` : ''}` : ''}${body}`;
+  d.classList.toggle('watching', !!(TUTOR.watch && c && c.kind === 'question')); d.classList.toggle('qctx', !!(c && c.kind === 'question'));
   tutorPlace(d); tutorDrag(d); watchCtaRefresh();
   on(d,'#tFloat','click',()=>{ const q = tPos(); q.mode = 'float'; tPosSet(q); tutorRender(); });
   on(d,'#tDock','click',()=>{ const q = tPos(); q.mode = 'dock'; tPosSet(q); tutorRender(); });
@@ -495,6 +528,7 @@ function tutorRender(){
   const log = d.querySelector('#tlog'); if (log) log.scrollTop = log.scrollHeight;
   on(d,'#tClose','click',tutorClose);
   on(d,'[data-tmode]','click',e=>{ const k = e.currentTarget.dataset.tmode; if (k === tutorMode()) return; TUTOR.mode = k; const v = k === 'live'; if (v && !TUTOR.msgs.some(x => x.local)) TUTOR.msgs.push({ role:'assistant', content:"I'm watching. Each time you pause, I'll look at what you've written and drawn and give you a quick nudge. I won't write it for you.", local:true }); if (v !== TUTOR.watch) tutorWatchSet(v); tutorRender(); });
+  d.querySelectorAll('.tcard').forEach(x => x.addEventListener('toggle', () => { TUTOR.cardOpen = x.open; }));
   on(d,'#tKnow','change',e=>{ S.settings.tutorKnows = e.target.checked; save(); toast(e.target.checked ? 'Claude now sees your progress, scores and mistakes automatically' : 'Claude only sees the question you are on'); });
   on(d,'#tBack','click',()=>{ TUTOR.view = 'chat'; tutorRender(); });
   on(d,'#tNew','click',()=>{ TUTOR.msgs = []; TUTOR.ctx = TUTOR.here; padClear(TUTOR_PAD); TUTOR.draw = false; tutorRender(); });
@@ -509,6 +543,13 @@ function tutorRender(){
     tutorSend(ask, (k === 'check' || k === 'mark') && c && c.padKey && padHasInk(c.padKey) ? c.padKey : false); });
   on(d,'[data-mi]','click',e=>{ const x = mistakeItems()[+e.currentTarget.dataset.mi]; if (!x) return; tutorOpen({ ctx:x.ctx, fresh:true, ask:x.ask }); });
   if (TUTOR.draw && TUTOR.view === 'chat') bindPad(d, TUTOR_PAD);
+}
+// What the tutor is looking at, shown so the student can see the question, their answer and their known weak spot beside the chat.
+function tutorCardHTML(){
+  const c = TUTOR.ctx; if (!c || c.kind !== 'question') return '';
+  const q = String(c.text || '').match(/Question: ([\s\S]*?)(\n(Mark scheme|This question needs|Textbook)|$)/), a = typeof c.ans === 'function' ? c.ans() : '';
+  const words = a.trim() ? a.trim().split(/\s+/).length : 0, weak = c.s && typeof aoProfile === 'function' ? aoProfile(c.s).weak : null;
+  return `<details class="tcard"${TUTOR.cardOpen ? ' open' : ''}><summary>${esc(c.title)}<span class="tiny muted">${words ? plural(words, 'word') + ' written' : 'Nothing written yet'}</span></summary><div class="tc-b">${q ? `<div class="tc-q">${esc(q[1].trim().slice(0, 900))}</div>` : ''}${weak ? `<div class="tc-f">Watching for: ${esc(weak.label)}. You got ${weak.pct}% of those marks recently.</div>` : ''}</div></details>`;
 }
 function tutorMode(){ return TUTOR.watch ? 'live' : TUTOR.mode === 'live' ? 'hint' : TUTOR.mode; }
 function tutorKnows(){ return !(S.settings && S.settings.tutorKnows === false); }
