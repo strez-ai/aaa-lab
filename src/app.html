@@ -543,6 +543,93 @@ input[type=text],input[type=number],input[type=email],input[type=password],input
 .kpis span{color:var(--fg);font-weight:600;font-size:.8rem}
 .topic-row{border:1px solid var(--line);background:var(--surface)}
 .topic-row .lvl{font-size:.8rem;font-weight:700}
+
+/* ===== Growth: landing page, onboarding, first session, weekly summary ===== */
+body.landing .top,body.landing .rail,body.landing .tabbar,body.landing #tutorFab{display:none!important}
+body.landing .layout{grid-template-columns:minmax(0,1fr);max-width:1180px;padding-top:0}
+body.landing .main{padding-top:0}
+.btn.lg{min-height:52px;padding:0 24px;font-size:1.02rem;font-weight:700}
+.land{display:flex;flex-direction:column;gap:clamp(40px,7vw,84px);padding-bottom:40px}
+.land-nav{display:flex;align-items:center;gap:18px;padding:18px 0;position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px)}
+.land-nav .brand{font-family:var(--f-display);font-weight:800;font-size:1.15rem;display:flex;align-items:center;gap:8px;color:var(--fg)}
+.land-nav a{color:var(--fg);font-weight:600;font-size:.92rem;text-decoration:none}
+.land-nav a:hover{text-decoration:underline}
+.land-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.land-hero h1{font-size:clamp(2.1rem,5vw,3.5rem);line-height:1.02;letter-spacing:-.035em;margin-top:10px}
+.land-hero .lead{font-size:1.1rem;line-height:1.55;color:var(--muted);margin-top:16px;max-width:56ch}
+.lh-shot{margin:0}.lh-frame{position:relative}
+.lh-shot img,.land-fig img{display:block;width:100%;height:auto;border-radius:var(--r);border:1px solid var(--line);box-shadow:0 30px 60px -30px rgba(20,18,13,.45);background:var(--surface)}
+.lh-shot .lh-phone{position:absolute;width:30%;right:-14px;bottom:-26px;border-radius:22px;border:6px solid #14120d}
+.lh-shot figcaption{margin-top:44px}
+.land-fig figcaption{margin-top:10px}
+.land-fig{margin:0}
+.land-sec{display:flex;flex-direction:column;gap:18px}
+.land-sec>h2{font-size:clamp(1.6rem,3.4vw,2.3rem);letter-spacing:-.03em}
+.land-sec.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.land-sec.split h2{font-size:clamp(1.6rem,3.4vw,2.3rem);letter-spacing:-.03em;margin-bottom:12px}
+.land-sec.split p{line-height:1.6;margin-bottom:12px}
+.land-grid{display:grid;gap:14px}.land-grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.land-grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.lc h3{font-size:1.05rem;margin-bottom:6px}.lc p{color:var(--muted);line-height:1.55;font-size:.95rem}
+.land-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;counter-reset:st}
+.land-steps li{counter-increment:st;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:8px}
+.land-steps li::before{content:counter(st);font-family:var(--f-mono);font-weight:700;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--rail);color:#fff}
+.land-steps span{color:var(--muted);line-height:1.5;font-size:.93rem}
+.land-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.5}
+.land-list.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 32px}
+.land-end{align-items:flex-start;background:var(--rail);color:#fff;border-radius:var(--r);padding:clamp(24px,4vw,44px)}
+.land-end h2{color:#fff}.land-end p{color:var(--rail-fg)}
+.land-end .btn.primary{background:#fff;color:#14120d;border-color:#fff}
+.land-foot{border-top:1px solid var(--line);padding-top:16px}
+@media (max-width:900px){.land-hero,.land-sec.split{grid-template-columns:minmax(0,1fr)}.land-grid.g3,.land-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.lh-shot .lh-phone{right:6px}}
+@media (max-width:600px){.land-grid.g3,.land-grid.g2,.land-steps,.land-list.two{grid-template-columns:minmax(0,1fr)}.land-nav{gap:10px}.land-nav .btn.ghost{display:none}.lh-shot .lh-phone{width:34%}}
+.plans{display:flex;flex-direction:column;gap:10px}
+.pl-t{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;font-size:.93rem}
+.pl-t th,.pl-t td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.pl-t tr:last-child td{border-bottom:0}
+.pl-t th{background:var(--surface-2)}.pl-t th b{display:block;font-size:1.05rem}.pl-t th span{font-weight:500;font-size:.8rem;color:var(--muted)}
+.pl-t td:first-child{font-weight:600;width:40%}
+.pl-y{color:var(--good);font-weight:700}
+.seg button[aria-pressed=true] .muted{color:inherit;opacity:.8}
+@media (max-width:560px){.pl-t{font-size:.85rem}.pl-t th,.pl-t td{padding:9px 8px}}
+.ob{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.ob.wide{max-width:900px}
+.ob h1{margin-top:4px}
+.ob-steps{list-style:none;margin:0;padding:0;display:flex;gap:8px}
+.ob-steps li{flex:1;display:flex;align-items:center;gap:8px;font-weight:600;font-size:.88rem;color:var(--muted);padding-top:10px;border-top:4px solid var(--line)}
+.ob-steps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:.75rem;background:var(--surface-2);border:1px solid var(--line)}
+.ob-steps li.d{border-top-color:var(--good);color:var(--fg)}.ob-steps li.d span{background:var(--good);color:#fff;border-color:var(--good)}
+.ob-steps li.n{border-top-color:var(--hot);color:var(--fg)}.ob-steps li.n span{background:var(--hot);color:#fff;border-color:var(--hot)}
+.ob-acc summary{cursor:pointer}
+.ob-acc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.ob-sub{display:flex;gap:10px;align-items:center;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.ob-sub:has(input:checked){border-color:var(--sc,var(--fg));background:var(--ss,var(--surface-2))}
+.ob-prio{display:flex;flex-wrap:wrap;gap:8px}
+.ob-prio button,.chipbtn{border:1.5px solid color-mix(in srgb,var(--fg) 22%,var(--line));background:var(--surface);color:var(--fg);border-radius:99px;padding:8px 14px;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer}
+.chipbtn{padding:6px 12px;font-size:.85rem}
+.ob-prio button[aria-pressed=true],.chipbtn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.ob-exams{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ob-exams li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 12px;border-left:4px solid var(--sc);background:var(--surface-2);border-radius:8px;font-size:.9rem}
+.ob-exams li span{color:var(--muted)}
+.ob-foot{padding-top:6px;border-top:1px solid var(--line);margin-top:4px}
+.st-sub h3{font-size:1.1rem}
+.spec-list{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:3px;max-height:280px;overflow:auto}
+.st-cta{border:2px solid var(--fg)}
+.dq{font-size:1.25rem;font-weight:600;line-height:1.4;margin:0}
+.d-rate{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.d-rate .btn{min-height:48px}
+.d-res{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.d-res li{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.hero-prog.light i:not(.d):not(.n){background:var(--line)}
+.nudge{border:2px dashed color-mix(in srgb,var(--hot) 55%,var(--line));flex-wrap:nowrap}
+.nudge h3{font-size:1rem}
+.wk-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 12px}
+.wk-k>div{background:var(--surface-2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.wk-k b{font-size:1.5rem}.wk-k span{font-size:.8rem;color:var(--muted);font-weight:600}
+.wk-k .up{color:var(--good)}.wk-k .dn{color:var(--bad)}
+.wk-ms{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.wk-ms .pill svg{width:12px;height:12px;vertical-align:-1px}
+@media (max-width:560px){.wk-k{grid-template-columns:repeat(2,minmax(0,1fr))}.nudge{flex-wrap:wrap}}
 </style>
 
 <header class="top"><div class="top-in">
@@ -563,6 +650,7 @@ input[type=text],input[type=number],input[type=email],input[type=password],input
 /*DRILLS*/
 /*TUTOR*/
 /*COACH*/
+/*GROWTH*/
 </script>
 <script>
 "use strict";
@@ -1383,7 +1471,7 @@ function nextExam(){ return EXAMS.find(e => mySubj().includes(e.s) && daysTo(e.d
 // Today's plan = the generated tasks plus any changes agreed with the Claude tutor today (S.planEdit).
 function dailyTasks(){
   const base = baseTasks(), pe = S.planEdit;
-  if (!pe || pe.day !== dayNum()) return base;
+  if (!pe || pe.day !== dayNum()) return prioOrder(base);
   const out = base.filter(t => !(pe.remove||[]).includes(t.key));
   for (const a of (pe.add||[])) { const t = planTask(a); if (t && !out.some(x => x.key === t.key)) out.push(t); }
   return out;
@@ -1450,13 +1538,14 @@ let VIEW = 'home', STUDY = null;
 function go(v){ if (location.hash !== '#'+v) location.hash = v; else { VIEW = v; render(); } }
 const leaveOK = () => { if (!(STUDY && STUDY.guard && STUDY.guard())) return true; if (STUDY.park && STUDY.park()) { toast('Saved for later. Carry on from Exam questions.'); return true; } return confirm(STUDY.leaveMsg || 'Leave this mock paper? Your answers will be lost.'); };
 let PREV_HASH = location.hash;
-window.addEventListener('hashchange', () => { const si = takeSyncHash(); if (si) { applySyncCode(si).then(()=>{ VIEW = 'progress'; STUDY = null; render(); }); return; } if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
+window.addEventListener('hashchange', () => { const si = takeSyncHash(); if (si) { applySyncCode(si).then(()=>{ VIEW = 'progress'; STUDY = null; render(); }); return; } if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) || h === 'start' || h === 'about' ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
 document.addEventListener('paste', e => { if (STUDY && STUDY.onPaste) STUDY.onPaste(e); });
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a.nav-a'); if (!a) return; const h = a.getAttribute('href'); if (h === location.hash || (h === '#home' && !location.hash)) { e.preventDefault(); if (!leaveOK()) return; STUDY = null; VIEW = h.slice(1); render(); window.scrollTo(0,0); } });
 function navItems(){ return NAV.filter(n => n[0] !== 'drills' || mySubj().includes('maths')); }
 function navHTML(){ return navItems().map(([k,l]) => `<a class="nav-a" href="#${k}" ${VIEW===k||(VIEW==='topic'&&k==='sets')?'aria-current="page"':''}>${ic(k)}<span>${l}</span></a>`).join(''); }
 function renderNav(){
-  document.body.classList.toggle('setup', !S.settings.onboarded);
+  document.body.classList.toggle('setup', !S.settings.onboarded || VIEW === 'start' || VIEW === 'about');
+  document.body.classList.toggle('landing', !STUDY && ((!S.settings.onboarded && !WELCOME.go && !IS_CLAUDE()) || (S.settings.onboarded && VIEW === 'about')));
   document.body.classList.toggle('studying', !!STUDY);
   document.getElementById('rail').innerHTML = `<a class="rail-brand" href="#home" aria-label="AAA Lab home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>AAA Lab</a>` + navHTML() + railFoot();
   document.getElementById('tabbar').innerHTML = NAV.filter(n=>n[0]!=='drills').map(([k,l]) => `<a class="nav-a" href="#${k}" ${VIEW===k||(VIEW==='topic'&&k==='sets')?'aria-current="page"':''}>${ic(k)}<span>${l==='Exam Qs'?'Exam':l==='Past papers'?'Papers':l}</span></a>`).join('');
@@ -1470,10 +1559,11 @@ function render(){
   renderNav();
   const m = document.getElementById('main');
   if (!CARDS.length) return;
-  tutorHere(null);
+  tutorHere(null); if (!STUDY && S.settings.onboarded) trackDaily('view:' + VIEW);
   if (STUDY) STUDY.render(m);
-  else if (!S.settings.onboarded) vWelcome(m);
-  else ({ home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress }[VIEW] || vHome)(m);
+  else if (!S.settings.onboarded) (WELCOME.go || IS_CLAUDE() ? vWelcome : vLanding)(m);
+  else if (VIEW === 'about') vLanding(m);
+  else ({ start:vStart, home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress }[VIEW] || vHome)(m);
   tutorFab();
 }
 const CAN_SAY = 'speechSynthesis' in window;
@@ -1512,6 +1602,7 @@ function vHome(m){
     <header class="dash-hd"><div><p class="dash-date">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})} · ${phaseTxt}</p><h1>${greeting()}${S.settings.name?', '+esc(S.settings.name):''}</h1></div>
       ${ne ? `<a class="dash-count s-${ne.s}" href="#progress"><span class="mono">${daysTo(ne.d)}</span><span>days to ${esc(SUBJ[ne.s].short)} ${esc(ne.p)}</span></a>` : ''}</header>
     ${pausedHTML()}
+    ${diagNudgeHTML()}
     ${heroHTML()}
     <div class="dash-grid">
       <section class="panel today"><div class="panel-hd"><div><h2>Today's plan</h2><p class="small muted">Picked from your recent marks, drills and cards. Each line says why.</p></div>
@@ -1525,6 +1616,7 @@ function vHome(m){
         <section class="panel"><h3>Latest marks</h3>${recent.length ? `<ul class="marks">${recent.map(a => `<li class="s-${a.s}"><span class="pill ${a.frac>=.7?'good':a.frac>=.5?'warn':'bad'} mono">${a.score}/${a.max}</span><span class="small" style="flex:1;min-width:0">${esc(SUBJ[a.s] ? SUBJ[a.s].short : '')} · ${esc(a.t && TOPIC[a.t] ? TOPIC[a.t].name : 'Your question')}</span><span class="tiny muted">${esc(dayAgo(a.at))}</span></li>`).join('')}</ul>` : '<p class="small muted">No marked answers yet. Try an exam question: your marks shape the plan.</p>'}</section>
       </aside>
     </div>
+    ${weeklyHTML()}
     <section class="panel stand"><div class="panel-hd"><div><h2>Where you stand</h2><p class="small muted">Each tile is a topic, shaded by your recent marks, drills and cards. Tap one to open it.</p></div></div>
       <div class="stand-list">${subs.map(s => { const st = subjStats(s), c = levelCounts(s), g = (S.settings.grades||{})[s], live = liveTopics(s);
         const ranked = live.map(x => ({ x, L: masteryLevel(x.id) })).filter(o => o.L.v != null).sort((a,b) => b.L.v - a.L.v);
@@ -1554,6 +1646,7 @@ function vHome(m){
   on(m,'#mockEdit','click',()=>{ go('progress'); setTimeout(()=>document.getElementById('mockBox')?.scrollIntoView({block:'start'}), 80); });
   on(m,'[data-topic]','click',e=>{ e.preventDefault(); openTopic(e.currentTarget.dataset.topic); });
   on(m,'[data-setup]','click',e=>{ e.preventDefault(); SETS_FILTER = e.currentTarget.dataset.setup; go('sets'); });
+  bindDiagNudge(m);
 }
 
 function mockBanner(){
@@ -1907,7 +2000,7 @@ function studyShell(title, s, pct, inner, extra='', right=''){ return `<div clas
 function endStudy(){ if (!leaveOK()) return; STUDY = null; render(); }
 function startMode(mode, set, taskKey){
   if (!set.ids.length) { toast('This set has no cards yet'); return; }
-  const fn = { flash:modeFlash, learn:modeLearn, write:modeWrite, match:modeMatch, test:modeTest }[mode];
+  const fn = { flash:modeFlash, learn:modeLearn, write:modeWrite, match:modeMatch, test:modeTest }[mode]; trackDaily('mode:' + mode);
   STUDY = fn(set, taskKey); window.scrollTo(0,0); render();
 }
 // scope 'mock': only cards from mock topics; 'other': everything else. Until the mocks end, daily review splits in two.
@@ -2766,7 +2859,7 @@ function padTplQ(q){ return q.tpl || (q.s==='maths' ? 'grid' : q.s==='econ' ? 'a
 function drawNeedHTML(q){ return q.draw ? `<div class="feedback small" style="border-color:var(--sc,var(--line))"><b>${ic('write','style="width:15px;height:15px;vertical-align:-2px"')} Diagram needed.</b> Draw ${esc(q.draw.charAt(0).toLowerCase() + q.draw.slice(1))} on the pad below. Marks depend on it: label the axes, curves and key points.</div>` : ''; }
 function drawPromptLine(q){ return q.draw ? `\nDIAGRAM REQUIRED: ${q.draw}. Mark the points about the diagram (those starting "Diagram", or the B marks for a sketch) from the student's drawing (attached as an image when they drew one): check axes labels, correct curves, shifts, equilibrium points, intercepts or shading. If there is no drawing, those marks cannot be awarded, though a clear description in words may earn partial credit.` : ''; }
 function minsFor(q){ return q.s==='maths' ? Math.round(q.marks * 1.2) : q.s==='psych' ? Math.round(q.marks * 1.25) : Math.round(q.marks * 1.2); }
-function openExam(qid, taskKey){ const q = EXAMQ.find(x=>x.id===qid); STUDY = modeExam(q, taskKey); window.scrollTo(0,0); render(); }
+function openExam(qid, taskKey){ trackDaily('mode:exam question'); const q = EXAMQ.find(x=>x.id===qid); STUDY = modeExam(q, taskKey); window.scrollTo(0,0); render(); }
 function modeExam(q, taskKey){
   const P = pausedFor(q.id), pkey = 'x:' + q.id;
   const st = { answer: P ? P.answer || '' : '', phase:'write', ticks:new Set(), level:null, ai:null, aiBusy:false, start: Date.now() - (P ? (P.used || 0) * 1000 : 0), timer:null, saved:false };
@@ -2853,7 +2946,7 @@ Give 2-4 strengths and 2-4 improvements. Address the student as "you". No markdo
 
 // ---------- maths drills ----------
 let DRILL_SEL = null;
-function startDrill(tid, taskKey){ const md = modeDrill(tid, taskKey); if (!md) { toast('No drills for that choice yet'); return; } STUDY = md; window.scrollTo(0,0); render(); }
+function startDrill(tid, taskKey){ trackDaily('mode:maths drill'); const md = modeDrill(tid, taskKey); if (!md) { toast('No drills for that choice yet'); return; } STUDY = md; window.scrollTo(0,0); render(); }
 // Every drill generator carries book, chapter and subtopic (DRILL_TAGS in drills.js).
 function allDrillGens(){ return Object.values(GEN).flat().filter(g => g.book); }
 function drillPool(tid){ const gens = allDrillGens();
@@ -2915,58 +3008,9 @@ function modeDrill(tid, taskKey){
 }
 
 // ---------- welcome / setup ----------
-const WELCOME = { subjects: null, goal: 30 };
 function yearSegHTML(attr, cur){ const y = y13Year(); return `<div class="seg" role="group" aria-label="Year group">${[[y+1,'Year 12'],[y,'Year 13']].map(([v,l])=>`<button type="button" ${attr}="${v}" aria-pressed="${cur===v}">${l} <span class="muted" style="font-weight:500">· exams ${v}</span></button>`).join('')}</div>`; }
 function psychOptsHTML(){ return `<div class="stack" style="gap:6px"><span class="small muted">Psychology Paper 3: your options</span><div class="grid g3">${PSYCH_OPT_GROUPS.map((g,i)=>`<label class="stack" style="gap:4px"><span class="tiny muted">Option ${i+1}</span><select data-popt="${i}">${g.map(id=>`<option value="${id}" ${psychOpts()[i]===id?'selected':''}>${esc(TOPIC[id].name)}${TOPIC[id].stub?' (make cards with Claude)':''}</option>`).join('')}</select></label>`).join('')}</div></div>`; }
 function bindPsychOpts(m, after){ on(m,'[data-popt]','change',e=>{ const o = psychOpts().slice(); o[+e.target.dataset.popt] = e.target.value; S.settings.psychOpts = o; CUSTOM_SIG = null; save(); if (after) after(); }); }
-function vWelcome(m){
-  const W = WELCOME; if (!W.subjects) W.subjects = new Set();
-  const g = S.settings.grades;
-  m.innerHTML = `<div class="stack" style="max-width:640px;margin:0 auto">
-    <div><div class="eyebrow">Welcome</div><h1>Set up AAA Lab</h1><p class="muted" style="margin-top:6px">Flashcards with spaced repetition, exam-style questions with mark schemes, and maths drills for A-level. It takes a minute to set up.</p></div>
-    ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<section class="card pad-lg stack">${ACCOUNT.user ? `<p class="small">Signed in as <b>${esc(ACCOUNT.user.email || ACCOUNT.user.displayName || 'you')}</b>. Finish setting up below.</p>` : accountHTML('welcome')}</section>` : ''}
-    <section class="card pad-lg stack">
-      <label class="stack" style="gap:4px"><span class="small muted">Your first name</span><input type="text" id="wName" value="${esc(W.name ?? S.settings.name ?? '')}" autocomplete="given-name"></label>
-      <div class="stack" style="gap:6px"><span class="small muted">Which year are you in?</span>${yearSegHTML('data-wyear', W.year)}</div>
-      <div class="stack" style="gap:6px"><span class="small muted">Which of these courses do you take?</span>
-        ${ALL_SUBJ.map(x=>`<label class="row s-${x}" style="gap:10px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" data-wsub="${x}" ${W.subjects.has(x)?'checked':''} style="margin-top:4px"><span><b>${SUBJ[x].name}</b> <span class="small muted">${SUBJ[x].board}</span></span></label>`).join('')}
-        <p class="tiny muted">These three come with ready-made cards, exam questions and drills.</p></div>
-      ${W.subjects.has('psych') ? psychOptsHTML() : ''}
-      <div class="stack" style="gap:6px"><span class="small muted">Any other subjects? Add each one with its exam board and options.</span>
-        ${LIB.length ? `<label class="stack" style="gap:4px"><span class="tiny muted">Ready-made subjects come with topics and flashcards, no Claude needed:</span><select id="wLib"><option value="">Add a ready-made subject…</option>${LIB.filter(p=>!(W.extra||[]).some(c=>c.pack===p.id)).slice().sort((a,b)=>a.name.localeCompare(b.name)||a.board.localeCompare(b.board)).map(p=>`<option value="${p.id}">${esc(p.name)} · ${esc((p.boards||[]).length > 2 ? 'any board' : (p.boards||[p.board]).join(' or '))}${LIB.filter(q=>q.name===p.name&&q.board===p.board).length>1?esc(' '+p.code+(packYears(p)?' ('+packYears(p)+')':'')):''}</option>`).join('')}</select><span class="tiny muted">For any other subject, add it below and Claude can write the cards for you.</span></label>` : ''}
-        ${(W.extra||[]).map((c,i)=>`<div class="row between small"><span><b>${esc(c.name)}</b> <span class="muted">${esc([boardLabel(c),c.options].filter(Boolean).join(' · '))}</span>${findPack(c) ? ' <span class="pill" style="font-size:.7rem">Ready-made</span>' : ''}</span><button class="btn sm ghost" data-wdel="${i}">Remove</button></div>`).join('')}
-        ${W.adding ? courseFormHTML(null) : `<button class="btn sm" id="wAdd" style="align-self:flex-start">+ Add a subject</button>`}</div>
-      ${[...W.subjects].length ? `<div class="stack" style="gap:6px"><span class="small muted">Predicted grade → target grade</span>${[...W.subjects].map(x=>`<div class="row s-${x}" style="gap:8px;flex-wrap:nowrap"><span class="small" style="min-width:110px">${SUBJ[x].name}</span>${[0,1].map(i=>`<select data-wgrade="${x}" data-i="${i}">${['A*','A','B','C','D','E','U'].map(gr=>`<option ${g[x][i]===gr?'selected':''}>${gr}</option>`).join('')}</select>`).join('<span class="muted">→</span>')}</div>`).join('')}</div>` : ''}
-      <div class="stack" style="gap:6px"><span class="small muted">How many cards a day? You can change this later.</span><div class="seg" role="group" aria-label="Daily cards">${[[15,'Light · 15'],[30,'Steady · 30'],[60,'Serious · 60'],[100,'Intense · 100']].map(([v,l])=>`<button type="button" data-wgoal="${v}" aria-pressed="${W.goal===v}">${l}</button>`).join('')}</div><span class="tiny muted">About ${Math.max(5, Math.round(W.goal/3))} minutes a day.</span></div>
-        <label class="stack" style="gap:4px;max-width:260px"><span class="small muted">Next mocks start (optional)</span><input type="date" id="wMock" value="${esc(W.mock||'')}"></label>
-      <button class="btn primary" id="wGo" style="align-self:flex-start" ${([...W.subjects].length || (W.extra||[]).length) && W.year ?'':'disabled'}>Start revising</button>
-      ${!W.year ? '<span class="tiny muted">Pick your year group to start.</span>' : [...W.subjects].length || (W.extra||[]).length ? '' : '<span class="tiny muted">Pick or add at least one subject to start.</span>'}
-    </section></div>`;
-  bindAccount(m);
-  on(m,'#wName','input',e=>{ W.name = e.target.value; });
-  on(m,'#wAdd','click',()=>{ W.adding = true; render(); });
-  on(m,'#wLib','change',e=>{ const p = packInfo(e.target.value); if (!p) return; (W.extra ||= []).push({ id: rid('c'), created: Date.now(), topics: [], name: p.name, board: p.board, code: p.code, options: '', grades: ['B','A'], exams: [], pack: p.id }); render(); toast(`${p.name} added`); });
-  if (W.adding) bindPackHint(m);
-  on(m,'[data-wdel]','click',e=>{ W.extra.splice(+e.currentTarget.dataset.wdel, 1); render(); });
-  on(m,'#cCancel','click',()=>{ W.adding = false; render(); });
-  on(m,'#cSave','click',()=>{ const c = readCourseForm(m, null); if (!c) return; (W.extra ||= []).push(c); W.adding = false; render(); });
-  on(m,'#wMock','change',e=>{ W.mock = e.target.value; });
-  on(m,'[data-wsub]','change',e=>{ const x = e.target.dataset.wsub; e.target.checked ? W.subjects.add(x) : W.subjects.delete(x); render(); });
-  on(m,'[data-wgrade]','change',e=>{ g[e.target.dataset.wgrade][+e.target.dataset.i] = e.target.value; });
-  on(m,'[data-wgoal]','click',e=>{ W.goal = +e.currentTarget.dataset.wgoal; render(); });
-  on(m,'[data-wyear]','click',e=>{ W.year = S.settings.examYear = +e.currentTarget.dataset.wyear; CUSTOM_SIG = null; render(); });
-  bindPsychOpts(m, render);
-  on(m,'#wGo','click',()=>{
-    S.settings.name = (W.name ?? S.settings.name ?? '').trim(); S.settings.goal = W.goal; S.settings.examYear = examYear(); S.settings.psychOpts = psychOpts();
-    S.settings.subjects = ALL_SUBJ.filter(x=>W.subjects.has(x));
-    (W.extra||[]).forEach((c,i)=>{ c.created = Date.now() + i; S.settings.grades[c.id] = c.grades.slice(); c.at = Date.now(); S.custom.courses[c.id] = c; });
-    if ((W.extra||[]).length && !W.subjects.size) SETS_FILTER = W.extra[0].id;
-    S.settings.mock = { title:'Mocks', date: W.mock || '', topics: W.mock ? myTopics().map(t=>t.id) : [] };
-    S.settings.onboarded = true; save(); go('home'); window.scrollTo(0,0);
-    if (W.mock) toast('Pick your mock topics in Progress, Mocks focus');
-    else if ((W.extra||[]).length) toast('Next: add topics for your subjects in Sets');
-  });
-}
 
 // ---------- progress ----------
 function vProgress(m){
@@ -3018,6 +3062,13 @@ function vProgress(m){
       <div class="stack" style="gap:6px"><span class="small muted">Built-in courses (add any other subject in Sets, with + Subject)</span><div class="row">${ALL_SUBJ.map(x=>`<label class="row small s-${x}" style="gap:6px"><input type="checkbox" data-mysub="${x}" ${mySubj().includes(x)?'checked':''}> ${SUBJ[x].name} <span class="muted">${SUBJ[x].board}</span></label>`).join('')}</div></div>
       ${mySubj().includes('psych') ? psychOptsHTML() : ''}
       <div class="grid g3">${mySubj().map(s=>`<div class="stack" style="gap:4px"><span class="small muted">${SUBJ[s].name}: predicted → target</span><div class="row" style="flex-wrap:nowrap">${[0,1].map(i=>`<select data-grade="${s}" data-i="${i}">${['A*','A','B','C','D','E','U'].map(g=>`<option ${S.settings.grades[s][i]===g?'selected':''}>${g}</option>`).join('')}</select>`).join('<span class="muted">→</span>')}</div></div>`).join('')}</div>
+      ${prioSettingsHTML()}
+      <div class="hr"></div>
+      ${remindHTML('settings')}
+      <div class="hr"></div>
+      <div class="stack" style="gap:8px" id="plansBox"><h3>Your plan: Free</h3><p class="small muted">Everything in AAA Lab is free. Here is what a future Plus plan would add.</p>${plansHTML('settings')}</div>
+      <div class="hr"></div>
+      ${evHTML()}
       <div class="hr"></div>
       ${SAMPLE && SAMPLE.offline ? `<div class="stack" style="gap:8px"><h3>Claude tutor, explanations and marking</h3><p class="small muted">The Claude version of AAA Lab does all of this inside the app on your Claude plan, and reads your drawings. Here, without a key, these buttons open Claude with the card, or your answer and the mark scheme, ready to send. That uses your Claude plan, so it is free. To get the answer inside this app instead, paste an Anthropic API key from console.anthropic.com. It is saved only on this device, never uploaded anywhere else, and each use is charged to your API account (about 1p per explanation and 5p per marked answer).</p>
         <div class="row"><input type="password" id="apiKey" placeholder="${getKey()?'Key saved':'sk-ant-...'}" autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm" id="saveKey">Save key</button>${getKey()?'<button class="btn sm ghost" id="clearKey">Remove key</button>':''}</div>
@@ -3057,7 +3108,9 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'#doImp','click',async ()=>{ try { const o = await readProgressCode(m.querySelector('#impTxt').value); if (!o || !o.cards) throw 0; const before = Object.keys(S.cards).length; S = mergeState(S, o); save(); toast(`Progress added: ${Object.keys(S.cards).length} cards studied${Object.keys(S.cards).length > before ? ', ' + (Object.keys(S.cards).length - before) + ' new here' : ''}`); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
   on(m,'#saveKey','click',()=>{ const v = m.querySelector('#apiKey').value.trim(); if (!/^sk-ant-/.test(v)) { toast('That does not look like an Anthropic API key'); return; } setKey(v); toast('Key saved on this device'); render(); });
   on(m,'#clearKey','click',()=>{ setKey(''); toast('Key removed'); render(); });
-  bindAccount(m);
+bindPrioSettings(m); bindRemind(m);
+  on(m,'#evClear','click',()=>{ evClear(); toast('Counts cleared'); render(); });
+    bindAccount(m);
   on(m,'#ghOn','click',async ()=>{ const v = m.querySelector('#ghTok').value.trim(); if (!/^(ghp_|github_pat_|gho_)/.test(v)) { toast('That does not look like a GitHub token'); return; } ghSet({ token:v, gist:null }); toast('Connecting…'); await initGhSync(); if (SYNC.gh) { toast('Sync is on'); } else { ghSet(null); toast('GitHub did not accept that token. Check it and try again.'); } render(); });
   on(m,'#ghNow','click',async ()=>{ if (!SYNC.gh) await initGhSync(); else { setSync('warn','Syncing…'); try { await ghPush(); setSync('ok','Synced'); toast('Synced'); } catch(e){ setSync('warn','Sync retrying'); toast('Could not reach GitHub just now'); } } render(); });
   on(m,'#ghOff','click',()=>{ ghSet(null); SYNC.gh = false; setSync('local','Saved on this device'); toast('Sync turned off on this device'); render(); });
