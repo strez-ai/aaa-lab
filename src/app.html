@@ -393,6 +393,8 @@ body::before{background:var(--bg)}
 .stats div{display:flex;flex-direction:column}.stats b{font-size:1.7rem;font-weight:700;line-height:1.1}.stats span{font-size:.78rem;color:var(--muted)}
 @media (max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .marks{list-style:none;margin:0;padding:0}.marks li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.marks li:first-child{border-top:0}
+.qbox .pill{white-space:normal;max-width:100%;overflow-wrap:anywhere}.qbox .pill.subj{border-radius:14px;height:auto}
+.wex summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none}.wex summary::-webkit-details-marker{display:none}.wex ol{margin:0;padding-left:22px}.wex-step{margin:0 0 10px;overflow-wrap:anywhere}.wexlist>summary{cursor:pointer}
 .tipsbox summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}.tipsbox summary::-webkit-details-marker{display:none}
 
 /* subject and topic pages */
@@ -965,7 +967,7 @@ const mchap = (b, c) => ((MBOOK[b] || {}).chapters || []).find(x => x.id === c) 
 const bookShort = (b) => MBOOK[b] ? `Y${MBOOK[b].year} ${MBOOK[b].part}` : '';
 const chapLabel = (b, c) => { const C = mchap(b, c); return C ? `Ch${C.n} ${C.name}` : String(c || ''); };
 const chapFull = (b, c) => `${bookShort(b)} · ${chapLabel(b, c)}`;
-const qChapTxt = (q) => q && q.book ? `${chapFull(q.book, q.chapter)} · ${q.subtopic}` : '';
+const qChapTxt = (q) => q && q.book ? chapFull(q.book, q.chapter) + (q.subtopic ? " · " + q.subtopic : "") : '';
 const qTopicName = (q) => q.book ? chapFull(q.book, q.chapter) : TOPIC[q.t].name;
 const mathsMockOn = () => mockTopics('maths').length > 0;
 const inMyMock = (x) => { if (!x || !mathsMockOn()) return false; const c = mockChaps(); return c.length ? c.includes(x.book + '|' + x.chapter) : mockTopics('maths').includes(x.t); };
@@ -1139,19 +1141,22 @@ const ic = (n, attrs='') => `<svg viewBox="0 0 24 24" fill="none" stroke="curren
 const NAV = [['home','Home'],['sets','Sets'],['review','Review'],['exam','Exam Qs'],['papers','Past papers'],['drills','Maths drills'],['progress','Progress']];
 
 // ---------- data ----------
-let CARDS = [], CARD = {}, BYTOPIC = {}, EXAMQ = [];
+let CARDS = [], CARD = {}, BYTOPIC = {}, EXAMQ = [], WORKED = [];
 // ---------- state ----------
 const LS_KEY = 'aaalab.v1';
 const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, paused:{}, genq:{}, drillsCh:{}, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
 let S = blank();
-function loadLocal(){ let raw = null; try { raw = localStorage.getItem(LS_KEY); if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){ if (raw) try { localStorage.setItem(LS_KEY + '.damaged', raw); } catch(_){} } } // a copy that cannot be read is put aside, never overwritten
+function loadLocal(){ let raw = null; try { raw = localStorage.getItem(LS_KEY); lastStored = raw; if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){ if (raw) try { localStorage.setItem(LS_KEY + '.damaged', raw); } catch(_){} } } // a copy that cannot be read is put aside, never overwritten
 const ALL_SUBJ = ['psych','maths','econ'];
 function mySubj(){ return [...(S.settings.subjects || ALL_SUBJ).filter(x => ALL_SUBJ.includes(x)), ...customCourses().map(c => c.id)]; }
 const isCustom = (sub) => !!(SUBJ[sub] && SUBJ[sub].custom);
 function myTopics(){ const a = mySubj(); return TOPICS.filter(t => a.includes(t.s) && topicOn(t)); }
 let saveTimer = null;
 let storeWarned = false;
-function storeLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); storeWarned = false; return true; } catch(e){ if (!storeWarned && SYNC.state !== 'ok') { storeWarned = true; toast('This device is out of storage, so new progress may not be kept. Use Copy progress in Settings now.', 9000); } return false; } }
+// Another tab may have saved since this one last looked, so what is on the device is merged in before it is replaced (fresh = start clean instead).
+let lastStored = null;
+function storeLocal(fresh){ if (!fresh) try { const cur = localStorage.getItem(LS_KEY); if (cur && cur !== lastStored) { S = mergeState(S, JSON.parse(cur)); CUSTOM_SIG = null; } } catch(_){}
+  try { const out = JSON.stringify(S); localStorage.setItem(LS_KEY, out); lastStored = out; storeWarned = false; return true; } catch(e){ if (!storeWarned && SYNC.state !== 'ok') { storeWarned = true; toast('This device is out of storage, so new progress may not be kept. Use Copy progress in Settings now.', 9000); } return false; } }
 function save(){ S.ts = Date.now(); SYNC.rev++; SYNC.dirty = true; storeLocal(); clearTimeout(saveTimer); saveTimer = setTimeout(pushRemote, 3500); }
 // Half-written answers: kept on this device every few seconds, and sent to the account within a minute or when the app is left.
 let draftTimer = 0;
@@ -1219,7 +1224,7 @@ function startAccountSync(user){
   stopAccountSync(true); SYNC.gh = false;
   try { const own = localStorage.getItem(OWNER_KEY);
     if (own && own !== user.uid) { // another account's progress: put it aside for them, and pick up anything of this person's put aside earlier
-      localStorage.setItem(LS_KEY + '.' + own, JSON.stringify(S)); S = blank(); storeLocal(); CUSTOM_SIG = null; }
+      localStorage.setItem(LS_KEY + '.' + own, JSON.stringify(S)); S = blank(); storeLocal(true); CUSTOM_SIG = null; }
     const mine = localStorage.getItem(LS_KEY + '.' + user.uid); if (mine) { S = mergeState(S, JSON.parse(mine)); if (storeLocal()) localStorage.removeItem(LS_KEY + '.' + user.uid); }
     localStorage.setItem(OWNER_KEY, user.uid); } catch(e){}
   SYNC.fbRef = FB.fs.doc(FB.db, 'users', user.uid); SYNC.tries = 0; setSync('warn','Connecting…'); fbListen();
@@ -1395,7 +1400,7 @@ window.addEventListener('online', () => { SYNC.tries = 0; pushRemote(); });
 // Another tab of the app on this device saved something, or signed out.
 window.addEventListener('storage', e => { if (e.key !== LS_KEY) return;
   if (e.newValue === null) { S = blank(); STUDY = null; CUSTOM_SIG = null; render(); return; }
-  try { const o = JSON.parse(e.newValue), next = mergeState(S, o); if (JSON.stringify(next) !== JSON.stringify(S)) { S = next; CUSTOM_SIG = null; const a = document.activeElement; if (!STUDY && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); } } catch(_){} });
+  try { const o = JSON.parse(e.newValue), next = mergeState(S, o); lastStored = e.newValue; if (JSON.stringify(next) !== JSON.stringify(S)) { S = next; CUSTOM_SIG = null; const a = document.activeElement; if (!STUDY && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); } } catch(_){} });
 let SAMPLE = null;
 async function initSample(){ try { if (window.claude && window.claude.use) { SAMPLE = await window.claude.use('sample'); if (SAMPLE) { render(); claudeImages().then(()=>{ if (!STUDY) render(); }); return; } } } catch(e){ SAMPLE = null; } SAMPLE = makeOfflineSample(); render(); }
 // ---------- Explain / marking outside Claude ----------
@@ -1798,6 +1803,7 @@ function vTopic(m){
       ${exN?`<button class="mode" data-exam="1">${ic('exam')}<b>Exam Qs</b><span>${plural(exN,'question')} with mark schemes</span></button>`:''}
     </div>`}
     ${t ? `<section class="card stack" style="gap:8px"><div class="row between"><h3>How confident are you with this topic?</h3><span class="tiny muted">Your spec checklist</span></div><div class="row">${[['r','Not yet'],['a','Getting there'],['g','Confident']].map(([k,l])=>`<button class="btn sm confbtn ${k}" data-conf="${k}" aria-pressed="${(S.conf[t.id]||[])[0]===k}"><span class="conf ${k}"></span>${l}</button>`).join('')}</div></section>` : ''}
+    ${t ? workedFor({ s:t.s, t:t.id }).map(w => wexHTML(w)).join('') : ''}
     <section class="stack" style="gap:10px"><div class="row between"><h3>Terms in this set</h3><input type="text" id="termSearch" placeholder="Search this set" style="max-width:240px" value="${esc(TERM_Q)}"></div>
       ${ids.length ? `<p class="tiny muted" style="margin:0">Reading this list feels productive but does little on its own. Test yourself with Learn or Flashcards, and use the list to check and look things up.</p>` : ''}
       <div class="term-list" id="termList"></div></section>
@@ -2669,6 +2675,7 @@ function vExam(m){
       <div class="row" style="gap:8px"><select id="ppP" style="width:auto">${EXAM_FILTER === 'maths' ? `${mathsMockOn() ? `<option value="mymock" ${paperSel('maths')==='mymock'?'selected':''}>My Mock Exam chapters</option>` : ''}${mfOn() && !mf().preset ? `<option value="filter" ${paperSel('maths')==='filter'?'selected':''}>${esc(mfLabel())}</option>` : ''}` : ''}${EXAM_FILTER !== 'maths' && mockOn() && mockExamQs(EXAM_FILTER).length ? `<option value="mock" ${paperSel(EXAM_FILTER)==='mock'?'selected':''}>${esc(mockCfg().title)} topics</option>` : ''}${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>`<option value="${id}" ${paperSel(EXAM_FILTER)===id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="all" ${paperSel(EXAM_FILTER)==='all'?'selected':''}>All papers</option>${papers.map(p=>`<option ${paperSel(EXAM_FILTER)===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
     <div class="seg" role="group" aria-label="Question length">${[['all','All'],['s','Short (≤5)'],['m','Medium (6-10)'],['l','Extended (12+)'],...(EXAMQ.some(q=>q.s===EXAM_FILTER && q.draw)?[['d','Diagrams']]:[]),['new','Not tried']].map(([k,l])=>`<button data-len="${k}" aria-pressed="${EXAM_LEN===k}">${l}</button>`).join('')}</div>
     ${EXAM_TOPIC?`<div class="row"><span class="pill subj s-${EXAM_FILTER}">${esc(TOPIC[EXAM_TOPIC].name)}</span><button class="btn ghost sm" id="clearT">Show all topics</button></div>`:''}
+    ${(W => W.length ? `<details class="wexlist"><summary><b>Worked examples</b> <span class="small muted">${W.length} for these questions</span></summary><div class="stack" style="gap:10px;margin-top:10px">${W.map(w => wexHTML(w, w.book ? qChapTxt(w) : TOPIC[w.t].name)).join('')}</div></details>` : '')([...new Set(list.flatMap(q => workedFor(q)))])}
     <div class="stack" style="gap:10px">${list.length ? '' : '<div class="empty">No questions match. Try another filter.</div>'}${list.map(q=>{ const b = bestExam(q.id); const n = (S.exam[q.id]||[]).length; return `<button class="topic-row s-${q.s}" data-q="${q.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)} · <b>${q.marks} marks</b>${q.draw ? ' · <b style="color:var(--sc,var(--accent))">Diagram</b>' : ''}${q.gen ? ' · Written by Claude' : ''}</div><div class="nm" style="margin-top:3px">${esc(q.q.length>150?q.q.slice(0,150)+'…':q.q)}</div></div><div style="text-align:right">${pausedFor(q.id) ? '<span class="pill warn">Paused</span> ' : ''}${b==null?'<span class="pill neutral">Not tried</span>':`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span><div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div>`}</div></button>`; }).join('')}</div>
   </div>`;
   on(m,'[data-s]','click',e=>{ EXAM_FILTER = e.currentTarget.dataset.s; EXAM_TOPIC = null; render(); });
@@ -2896,6 +2903,16 @@ function padTplQ(q){ return q.tpl || (q.s==='maths' ? 'grid' : q.s==='econ' ? 'a
 function drawNeedHTML(q){ return q.draw ? `<div class="feedback small" style="border-color:var(--sc,var(--line))"><b>${ic('write','style="width:15px;height:15px;vertical-align:-2px"')} Diagram needed.</b> Draw ${esc(q.draw.charAt(0).toLowerCase() + q.draw.slice(1))} on the pad below. Marks depend on it: label the axes, curves and key points.</div>` : ''; }
 function drawPromptLine(q){ return q.draw ? `\nDIAGRAM REQUIRED: ${q.draw}. Mark the points about the diagram (those starting "Diagram", or the B marks for a sketch) from the student's drawing (attached as an image when they drew one): check axes labels, correct curves, shifts, equilibrium points, intercepts or shading. If there is no drawing, those marks cannot be awarded, though a clear description in words may earn partial credit.` : ''; }
 function minsFor(q){ return q.s==='maths' ? Math.round(q.marks * 1.2) : q.s==='psych' ? Math.round(q.marks * 1.25) : Math.round(q.marks * 1.2); }
+// Worked examples (src/worked.txt), closest in marks first. Maths matches on the exact book and chapter, the others on the topic.
+function workedFor(q){ return WORKED.filter(w => w.s === q.s && (q.s === 'maths' ? w.book === q.book && w.chapter === q.chapter : w.t === q.t)).sort((a, b) => q.marks ? Math.abs(a.marks - q.marks) - Math.abs(b.marks - q.marks) : a.marks - b.marks); }
+function wexHTML(w, where){ return `<details class="card wex s-${w.s}"><summary><span><b>Worked example</b>${where ? ' · ' + esc(where) : ''}<br><span class="small muted">${esc(w.title)}</span></span><span class="tiny muted" style="white-space:nowrap">${w.marks >= 15 ? 'One paragraph' : plural(w.marks,'mark')}</span></summary>
+  <p style="font-weight:600;margin:12px 0">${esc(w.q)}</p><p class="tiny muted">Try each step yourself before you show it.</p>
+  <ol>${w.steps.map(x => `<li class="wex-step" hidden><div>${esc(x[0])}</div><div class="small muted">${esc(x[1])}</div></li>`).join('')}</ol>
+  <div class="feedback small" data-wslip hidden><b>Common mistake.</b> ${esc(w.slip)}</div>
+  <div class="row" style="margin-top:10px"><button class="btn sm primary" data-wnext>Show step 1</button><button class="btn sm ghost" data-wall>Show all</button></div></details>`; }
+document.addEventListener('click', e => { const b = e.target.closest('[data-wnext],[data-wall]'); if (!b) return; const box = b.closest('.wex'), steps = [...box.querySelectorAll('.wex-step')];
+  const n = b.dataset.wall != null ? steps.length : steps.filter(x => !x.hidden).length + 1; steps.forEach((x, i) => { x.hidden = i >= n; });
+  if (n >= steps.length) { box.querySelector('[data-wslip]').hidden = false; b.parentElement.hidden = true; } else box.querySelector('[data-wnext]').textContent = 'Show step ' + (n + 1); });
 function openExam(qid, taskKey){ trackDaily('mode:exam question'); const q = EXAMQ.find(x=>x.id===qid); STUDY = modeExam(q, taskKey); window.scrollTo(0,0); render(); }
 function modeExam(q, taskKey){
   const P = pausedFor(q.id), pkey = 'x:' + q.id;
@@ -2929,6 +2946,7 @@ function modeExam(q, taskKey){
         <div class="row"><button class="btn" id="aiBtn" ${st.aiBusy||!answered()?'disabled':''}>${st.aiBusy?'Marking…':st.ai?'Mark again':'Mark it with Claude'}</button>${st.ai && !st.ai.error ? `<button class="btn ghost" id="talkBtn">Go through it with Claude</button>` : ''}</div></section>`:''}
       <section class="card stack"><h3>Your answer</h3><div class="ai-out small">${esc(st.answer||(padHasInk(pk)?'(drawn by hand)':'(no answer written)'))}</div>${padShowHTML(pk)}<button class="btn ghost sm" id="edit" style="align-self:flex-start">Edit answer</button></section>`;
     }
+    inner += workedFor(q).slice(0, 1).map(w => wexHTML(w)).join('');
     inner += `</div>`;
     m.innerHTML = studyShell('Exam question', q.s, st.phase==='write'?30:100, inner, '');
     quitHandler(m);
@@ -3173,7 +3191,7 @@ async function boot(){
   renderNav();
   try {
     const data = await loadContent();
-    CARDS = data.cards; EXAMQ = data.exam; LIB = data.lib || [];
+    CARDS = data.cards; EXAMQ = data.exam; LIB = data.lib || []; WORKED = data.worked || [];
     CARDS.forEach(c => { CARD[c[0]] = c; (BYTOPIC[c[1]] ||= []).push(c[0]); });
     CUSTOM_SIG = null;
   } catch(e) { document.getElementById('main').innerHTML = '<div class="empty">The revision content could not load. Check your connection and reload the page.</div>'; return; }

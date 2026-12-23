@@ -7,7 +7,7 @@ CARD = [2, 1, 1, 0, 0, 0, 0, 1000]
 def walk(lab, **k):
     d = lab.device(state=student(cards={'x': CARD}), **k); bad = []
     for v in SCREENS:
-        d.js(f"go('{v}')"); d.wait(f"VIEW === '{v}'"); r = d.js("[document.documentElement.scrollWidth - innerWidth, document.getElementById('main').innerText.length]")
+        d.js(f"go('{v}')"); d.wait(f"VIEW === '{v}'"); r = d.js("[document.documentElement.scrollWidth - document.documentElement.clientWidth, document.getElementById('main').innerText.length]")
         if r[0] > 1: bad.append(f'{v} scrolls sideways by {r[0]}px')
         if r[1] < 40: bad.append(f'{v} is empty')
     assert not bad and not d.errors, f'{bad} {d.errors}'
@@ -33,7 +33,7 @@ def test_phone_buttons_never_sit_on_top_of_each_other(lab):
     for w, h in ((390, 844), (360, 640)):
         d = lab.device(claude=True, state=student(cards={'x': CARD}), size=(w, h)); d.wait("document.getElementById('tutorFab') && !document.getElementById('tutorFab').hidden")
         assert d.js("document.querySelector('.top-in').contains(document.getElementById('tutorFab'))"), 'Ask Claude should be in the top bar'
-        assert d.js("[...document.querySelectorAll('.top-in > *, .tabbar .nav-a')].every(e => { const r = e.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1; })"), f'something runs off the edge at {w}px'
+        assert d.js("[...document.querySelectorAll('.top-in > *, .tabbar .nav-a')].every(e => { const r = e.getBoundingClientRect(); return r.left >= -1 && r.right <= document.documentElement.clientWidth + 1; })"), f'something runs off the edge at {w}px'
         assert d.js("[...document.querySelectorAll('.tabbar .nav-a span')].every(e => e.getBoundingClientRect().width <= e.parentNode.getBoundingClientRect().width)"), 'a tab label is too wide'
         d.js("go('drills')"); d.wait("VIEW === 'drills'"); assert d.js("document.querySelector('.tabbar [href=\"#drills\"]').getAttribute('aria-current')") == 'page'
         d.js("document.getElementById('tutorFab').click()"); d.wait("document.getElementById('tutor')"); d.close()
@@ -41,3 +41,11 @@ def test_phone_buttons_never_sit_on_top_of_each_other(lab):
 def test_no_drills_tab_without_maths(lab):
     d = lab.device(state=student(settings={'subjects': ['psych', 'econ']}), size=(390, 844))
     assert d.js("mySubj().includes('maths') || !document.querySelector('.tabbar [href=\"#drills\"]')")
+
+def test_no_question_or_page_scrolls_sideways_on_a_phone(lab):
+    d = lab.device(state=student(), size=(390, 844))
+    wide = d.js("""(() => { const out = [], over = () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+      const pick = {}; EXAMQ.forEach(q => { const k = q.s + (q.chapter ? q.book + q.chapter : q.t); if (!pick[k] || (q.subtopic || '').length > (pick[k].subtopic || '').length) pick[k] = q; });
+      Object.values(pick).forEach(q => { openExam(q.id); if (over()) out.push(q.id); }); STUDY = null;
+      ['home','sets','review','exam','papers','drills','progress'].forEach(v => { VIEW = v; render(); if (over()) out.push(v); }); return out; })()""")
+    assert not wide, wide

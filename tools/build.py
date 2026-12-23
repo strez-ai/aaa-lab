@@ -82,7 +82,28 @@ for q in exam:
     key = (q.get('book'), q.get('chapter'))
     if key not in subs: sys.exit(f"{q['id']}: book/chapter {key} is not in chapters.json")
     if q.get('subtopic') not in subs[key]: sys.exit(f"{q['id']}: subtopic {q.get('subtopic')!r} is not a subtopic of {key[1]}")
-s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib}, ensure_ascii=False, separators=(',', ':'))
+# Worked examples: src/worked.txt (the format is explained at the top of the file). "= " lines are only for tests/test_worked.py.
+chid = {(b['id'], c['n']): c['id'] for b in chap['books'] for c in b['chapters']}; topics_seen = {c[1] for c in cards}
+worked = []
+for n, line in enumerate(open(src + 'worked.txt', encoding='utf8'), 1):
+    k, line = line[:2], line[2:].strip()
+    if k in ('# ', '= ') or not line: continue
+    if k == '@ ':
+        parts = [x.strip() for x in line.split('|')]; w = {'marks': int(parts[-2]), 'title': parts[-1], 'steps': []}; worked.append(w)
+        if len(parts) == 4:
+            if (parts[0], int(parts[1])) not in chid: sys.exit(f'worked.txt:{n} unknown chapter')
+            w.update(s='maths', book=parts[0], chapter=chid[(parts[0], int(parts[1]))])
+        elif parts[0] in topics_seen: w.update(s={'p': 'psych', 'e': 'econ'}[parts[0][0]], t=parts[0])
+        else: sys.exit(f'worked.txt:{n} unknown topic {parts[0]}')
+    elif k == '? ': worked[-1]['q'] = line
+    elif k == '> ':
+        if ' || ' not in line: sys.exit(f'worked.txt:{n} step needs "step || why"')
+        worked[-1]['steps'].append([x.strip() for x in line.split(' || ')])
+    elif k == '! ': worked[-1]['slip'] = line
+    else: sys.exit(f'worked.txt:{n} bad line')
+for w in worked:
+    if 'q' not in w or 'slip' not in w or len(w['steps']) < 3: sys.exit(f"worked.txt: {w['title']} is incomplete")
+s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib, 'worked': worked}, ensure_ascii=False, separators=(',', ':'))
 open(os.path.join(root, 'content.json'), 'w', encoding='utf8', newline='\n').write(s)
 app = open(src + 'app.html', encoding='utf8').read()
 assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1 and app.count('/*COACH*/') == 1 and app.count('/*GROWTH*/') == 1
@@ -90,4 +111,4 @@ app = app.replace('/*CHAPTERS*/', 'const MCH = ' + json.dumps({'books': chap['bo
 for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js'), ('/*COACH*/', 'coach.js'), ('/*GROWTH*/', 'growth.js')]:
     app = app.replace(mark, open(src + fn, encoding='utf8').read().rstrip('\n'))
 open(os.path.join(root, 'index.html'), 'w', encoding='utf8', newline='\n').write(app)
-print(len(cards), 'cards,', len(exam), 'exam questions,', len(s) // 1024, 'KB')
+print(len(cards), 'cards,', len(exam), 'exam questions,', len(worked), 'worked examples,', len(s) // 1024, 'KB')

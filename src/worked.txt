@@ -1,0 +1,720 @@
+# Worked examples. "@ key | marks | title" (key: topic id, or book|chapter number for maths), "? question",
+# "> step || why it is done or what it earns", "! common mistake", "= python check" (run by tests/test_worked.py).
+@ Y1_Pure|1 | 4 | Rationalising a denominator with two terms
+? Write (4 + √5)/(3 − √5) in the form a + b√5, where a and b are rational.
+> Multiply top and bottom by (3 + √5). || Changing the sign makes the denominator a difference of two squares, so the surd disappears.
+> Bottom: 9 − 5 = 4. || (3 − √5)(3 + √5) = 3² − (√5)².
+> Top: 12 + 4√5 + 3√5 + 5 = 17 + 7√5. || Expand all four terms; √5 × √5 = 5.
+> Answer: 17/4 + (7/4)√5. || Split the fraction to match the form in the question.
+! Multiplying only the top, or using (3 − √5) again.
+= near((4+5**.5)/(3-5**.5), 17/4+7/4*5**.5)
+@ Y1_Pure|2 | 4 | A quadratic in disguise
+? Solve x⁴ − 13x² + 36 = 0.
+> Let u = x², so u² − 13u + 36 = 0. || One power is double the other, which is the sign of a hidden quadratic.
+> (u − 4)(u − 9) = 0, so u = 4 or u = 9. || Two numbers that multiply to 36 and add to −13.
+> x² = 4 or x² = 9. || Go back to x: the question did not ask for u.
+> x = ±2 or x = ±3. || Each square root gives two values, so there are four answers.
+! Stopping at u, or forgetting the negative roots.
+= all(x**4-13*x*x+36==0 for x in (-3,-2,2,3))
+@ Y1_Pure|3 | 6 | A line meeting a curve
+? Solve the simultaneous equations y = 2x − 1 and x² + y² = 13.
+> Substitute: x² + (2x − 1)² = 13. || Put the linear equation into the quadratic one.
+> x² + 4x² − 4x + 1 = 13, so 5x² − 4x − 12 = 0. || Expand the bracket fully and collect everything on one side.
+> (5x + 6)(x − 2) = 0, so x = 2 or x = −6/5. || Factorise, or use the formula.
+> x = 2 gives y = 3; x = −6/5 gives y = −17/5. || Use the line to find y, because it is simpler and gives only one value.
+> Answers: (2, 3) and (−6/5, −17/5). || Pair each x with its own y.
+! Writing (2x − 1)² as 4x² − 1.
+= all(near(y,2*x-1) and near(x*x+y*y,13) for x,y in ((2,3),(-6/5,-17/5)))
+@ Y1_Pure|4 | 4 | Moving a turning point
+? The curve y = f(x) has a maximum at (2, 5). Find the coordinates of the turning point on (a) y = f(2x), (b) y = 1 − f(x), and say whether each is a maximum or a minimum.
+> (a) f(2x) is a stretch, scale factor ½, in the x-direction. || A change inside the bracket affects x, and does the opposite of what it seems to.
+> The point moves to (1, 5), still a maximum. || Halve the x-coordinate; y is unchanged.
+> (b) −f(x) reflects in the x-axis, giving (2, −5). || A change outside the bracket affects y.
+> Adding 1 moves it up to (2, −4), now a minimum. || Reflecting turns a maximum into a minimum.
+! Doubling the x-coordinate in part (a).
+@ Y1_Pure|5 | 5 | A perpendicular bisector
+? A is (1, 2) and B is (7, −2). Find the equation of the perpendicular bisector of AB in the form ax + by + c = 0.
+> Midpoint of AB = (4, 0). || The bisector passes through the midpoint: average the coordinates.
+> Gradient of AB = (−2 − 2)/(7 − 1) = −2/3. || Change in y over change in x.
+> Perpendicular gradient = 3/2. || The two gradients multiply to −1: turn it over and change the sign.
+> y − 0 = (3/2)(x − 4). || Use y − y₁ = m(x − x₁) with the midpoint.
+> 3x − 2y − 12 = 0. || Multiply by 2 so that the coefficients are integers.
+! Using A or B instead of the midpoint.
+= near(((4-1)**2+(0-2)**2),((4-7)**2+(0+2)**2)) and 3*4-2*0-12==0 and near((-4/6)*(3/2),-1)
+@ Y1_Pure|6 | 7 | A tangent to a circle
+? A circle has equation x² + y² − 6x + 4y − 12 = 0. Find the centre and radius, and the equation of the tangent at the point (6, 2).
+> (x − 3)² − 9 + (y + 2)² − 4 − 12 = 0. || Complete the square for x and for y.
+> (x − 3)² + (y + 2)² = 25: centre (3, −2), radius 5. || Compare with (x − a)² + (y − b)² = r².
+> Gradient of the radius = (2 + 2)/(6 − 3) = 4/3. || From the centre to the point on the circle.
+> Gradient of the tangent = −3/4. || A tangent is perpendicular to the radius.
+> y − 2 = −(3/4)(x − 6), so 3x + 4y − 26 = 0. || Use the point (6, 2).
+! Giving the radius as 25.
+= 36+4-36+8-12==0 and 3*6+4*2-26==0 and near(abs(3*3+4*-2-26)/5,5)
+@ Y1_Pure|7 | 6 | The factor theorem
+? f(x) = 2x³ − 3x² − 11x + 6. Show that (x − 3) is a factor of f(x), and factorise f(x) completely.
+> f(3) = 54 − 27 − 33 + 6 = 0. || Substitute the value that makes the bracket zero, and show the numbers.
+> So (x − 3) is a factor, by the factor theorem. || 'Show that' needs a concluding sentence.
+> f(x) = (x − 3)(2x² + 3x − 2). || Divide, or compare coefficients: 2x² and −2 come from the first and last terms.
+> 2x² + 3x − 2 = (2x − 1)(x + 2). || Factorise the quadratic as well.
+> f(x) = (x − 3)(2x − 1)(x + 2). || 'Completely' means three linear factors.
+! Substituting x = −3.
+= all(near(2*x**3-3*x*x-11*x+6,(x-3)*(2*x-1)*(x+2)) for x in (0,1,4.5))
+@ Y1_Pure|8 | 3 | One coefficient from an expansion
+? Find the coefficient of x³ in the expansion of (3 − 2x)⁵.
+> The term is ⁵C₃ × 3² × (−2x)³. || The power of x is 3, so the power of 3 is 5 − 3 = 2.
+> = 10 × 9 × (−8x³). || Cube the whole of −2x, including the sign.
+> Coefficient = −720. || The coefficient has no x in it.
+! Leaving out the minus sign or not cubing the 2.
+= 10*9*(-8)==-720
+@ Y1_Pure|9 | 5 | Cosine rule and area
+? In triangle ABC, AB = 7 cm, AC = 8 cm and angle BAC = 120°. Find BC and the exact area of the triangle.
+> BC² = 7² + 8² − 2 × 7 × 8 × cos 120°. || Two sides and the angle between them means the cosine rule.
+> = 113 + 56 = 169. || cos 120° = −½, so the last term is added.
+> BC = 13 cm. || Take the positive square root.
+> Area = ½ × 7 × 8 × sin 120° = 14√3 cm². || Use ½ab sin C; 'exact' means keep the surd.
+! Losing the double negative with an obtuse angle.
+= near(49+64-112*cos(radians(120)),169) and near(28*sin(radians(120)),14*3**.5)
+@ Y1_Pure|10 | 6 | A quadratic in sin x
+? Solve 2cos²x + 3 sin x = 3 for 0° ≤ x ≤ 360°.
+> 2(1 − sin²x) + 3 sin x = 3. || Use sin²x + cos²x = 1 so that only one function is left.
+> 2sin²x − 3 sin x + 1 = 0. || Rearrange so the squared term is positive.
+> (2 sin x − 1)(sin x − 1) = 0. || Treat sin x as a single letter.
+> sin x = ½ gives x = 30°, 150°. || Use 180° − x for the second angle.
+> sin x = 1 gives x = 90°. || Here there is only one solution in the range.
+! Dividing by sin x, or missing 150°.
+= all(near(2*cos(radians(x))**2+3*sin(radians(x)),3) for x in (30,90,150))
+@ Y1_Pure|11 | 5 | Dividing a line in a ratio
+? Relative to O, A has position vector 3i − 2j and B has position vector 9i + 6j. P lies on AB with AP : PB = 1 : 3. Find |AB| and the position vector of P.
+> AB = (9i + 6j) − (3i − 2j) = 6i + 8j. || Finish minus start.
+> |AB| = √(6² + 8²) = 10. || Pythagoras on the components.
+> AP = ¼AB = 1.5i + 2j. || The ratio 1 : 3 has four parts, so AP is a quarter.
+> OP = OA + AP = 4.5i. || Travel from O to A, then along to P: −2j + 2j = 0.
+! Using one third instead of one quarter.
+= near(3+6/4,4.5) and near(-2+8/4,0)
+@ Y1_Pure|12 | 7 | Finding and classifying stationary points
+? Find the stationary points of y = x³ − 6x² + 9x + 2 and determine their nature.
+> dy/dx = 3x² − 12x + 9. || Differentiate each term.
+> 3(x − 1)(x − 3) = 0, so x = 1 or x = 3. || At a stationary point the gradient is zero.
+> x = 1 gives y = 6; x = 3 gives y = 2. || Substitute into the original equation, not the derivative.
+> d²y/dx² = 6x − 12. || The second derivative tells you the shape.
+> At x = 1 it is −6, so (1, 6) is a maximum. At x = 3 it is 6, so (3, 2) is a minimum. || Negative means maximum, positive means minimum. Show the values.
+! Giving only the x-values.
+= 1-6+9+2==6 and 27-54+27+2==2
+@ Y1_Pure|13 | 6 | Area between a curve and a line
+? Find the area enclosed by the curve y = 4x − x² and the line y = x.
+> 4x − x² = x, so x(3 − x) = 0 and x = 0 or x = 3. || The crossing points are the limits.
+> Area = ∫₀³ (4x − x² − x) dx = ∫₀³ (3x − x²) dx. || Top minus bottom: the curve is above the line here.
+> = [3x²/2 − x³/3] from 0 to 3. || Raise each power by one and divide.
+> = 13.5 − 9 = 4.5. || Substitute the top limit, then take away the bottom one.
+! Integrating the curve only.
+= near(sum((3*x-x*x)*.001 for x in [(i+.5)*.001 for i in range(3000)]),4.5,1e-4)
+@ Y1_Pure|14 | 7 | An exponential model
+? The temperature of a drink, T °C, after t minutes is modelled by T = 20 + 80e^(−0.05t). Find the initial temperature, the time taken to reach 60 °C, and the rate of cooling at that time.
+> t = 0 gives T = 20 + 80 = 100 °C. || e⁰ = 1.
+> 60 = 20 + 80e^(−0.05t), so e^(−0.05t) = ½. || Isolate the exponential before taking logs.
+> −0.05t = ln ½, so t = 20 ln 2 = 13.9 minutes. || Take natural logs of both sides.
+> dT/dt = −4e^(−0.05t). || Multiply by the coefficient of t: 80 × −0.05.
+> At this time it is −4 × ½ = −2, so it is cooling at 2 °C per minute. || Reuse e^(−0.05t) = ½, and interpret the minus sign.
+! Taking logs before subtracting 20.
+= near(20+80*exp(-.05*20*log(2)),60) and f'{20*log(2):.1f}'=='13.9'
+@ Y2_Pure|1 | 3 | Partial fractions
+? Express (7x + 1)/((x − 1)(x + 3)) in partial fractions.
+> Let it equal A/(x − 1) + B/(x + 3), so 7x + 1 = A(x + 3) + B(x − 1). || Multiply both sides by the whole denominator.
+> x = 1: 8 = 4A, so A = 2. || Choose the value that makes the other bracket zero.
+> x = −3: −20 = −4B, so B = 5. || Do the same for the other bracket.
+> Answer: 2/(x − 1) + 5/(x + 3). || Check quickly with x = 0: −2 + 5/3 = −1/3, which matches.
+! Swapping A and B in the final line.
+= near((7*5+1)/((5-1)*(5+3)),2/(5-1)+5/(5+3))
+@ Y2_Pure|2 | 5 | Inverse of a rational function
+? f(x) = (3x + 1)/(x − 2), x ≠ 2. Find f⁻¹(x) and state its domain.
+> y(x − 2) = 3x + 1. || Let y = f(x) and clear the fraction.
+> xy − 3x = 2y + 1. || Bring every term with x to one side.
+> x(y − 3) = 2y + 1, so x = (2y + 1)/(y − 3). || Factorise x out: this is the key step.
+> f⁻¹(x) = (2x + 1)/(x − 3). || Write the answer in terms of x.
+> Domain: x ≠ 3. || The domain of the inverse is the range of f.
+! Forgetting the domain, or leaving the answer in y.
+= near((2*((3*5+1)/(5-2))+1)/(((3*5+1)/(5-2))-3),5)
+@ Y2_Pure|3 | 6 | A geometric series with two possible answers
+? The second term of a geometric series is 12 and its sum to infinity is 64. Find the two possible values of the common ratio and the first term for each.
+> ar = 12 and a/(1 − r) = 64. || Turn both facts into equations.
+> a = 64(1 − r), so 64r(1 − r) = 12. || Substitute to remove a.
+> 16r² − 16r + 3 = 0. || Divide by 4 and rearrange.
+> (4r − 1)(4r − 3) = 0, so r = ¼ or r = ¾. || Both are between −1 and 1, so both converge.
+> r = ¼ gives a = 48; r = ¾ gives a = 16. || a = 12/r.
+! Rejecting one answer without a reason.
+= near(48*.25,12) and near(48/.75,64) and near(16*.75,12) and near(16/.25,64)
+@ Y2_Pure|4 | 6 | Expanding a root and using it
+? Expand (4 + x)^(1/2) up to the term in x². State when it is valid and use it to estimate √4.2.
+> (4 + x)^(1/2) = 2(1 + x/4)^(1/2). || Take out the 4 so that the bracket starts with 1; 4^(1/2) = 2.
+> = 2[1 + ½(x/4) + (½)(−½)/2 × (x/4)² + ...]. || Use the general binomial formula with n = ½.
+> = 2 + x/4 − x²/64 + ... || Multiply every term by 2.
+> Valid for |x| < 4. || It needs |x/4| < 1.
+> x = 0.2: √4.2 ≈ 2 + 0.05 − 0.000625 = 2.049375. || Check x = 0.2 is inside the valid range.
+! Taking out 4 instead of 4^(1/2).
+= abs(4.2**.5-2.049375)<2e-5
+@ Y2_Pure|5 | 5 | Region between a tangent and an arc
+? A circle has centre O and radius 8 cm. A and B are on the circle with angle AOB = 0.75 radians. The tangent at A meets OB extended at T. Find the area enclosed by AT, BT and the arc AB.
+> Angle OAT is a right angle. || A tangent is perpendicular to the radius.
+> AT = 8 tan 0.75. || Right-angled triangle with adjacent side 8, calculator in radians.
+> Area of triangle OAT = ½ × 8 × 8 tan 0.75 = 29.81. || Half base times height.
+> Area of sector = ½ × 8² × 0.75 = 24. || ½r²θ needs radians.
+> Region = 29.81 − 24 = 5.81 cm². || Triangle minus sector. Round only at the end.
+! Leaving the calculator in degrees.
+= f'{32*tan(.75)-24:.2f}'=='5.81'
+@ Y2_Pure|6 | 6 | An equation with sec²θ
+? Solve sec²θ + tan θ = 3 for 0° ≤ θ ≤ 360°, giving answers to 1 decimal place where necessary.
+> 1 + tan²θ + tan θ = 3. || Use sec²θ = 1 + tan²θ to leave only tan.
+> tan²θ + tan θ − 2 = 0, so (tan θ + 2)(tan θ − 1) = 0. || A quadratic in tan θ.
+> tan θ = 1 gives θ = 45°, 225°. || tan repeats every 180°.
+> tan θ = −2 gives θ = 116.6°, 296.6°. || The calculator gives −63.4°, so add 180° and then 180° again.
+! Leaving −63.4° as an answer, outside the range.
+= all(abs(1/cos(radians(x))**2+tan(radians(x))-3)<.02 for x in (45,225,116.565,296.565))
+@ Y2_Pure|7 | 7 | The R cos(θ + α) form
+? Express 5 cos θ − 12 sin θ in the form R cos(θ + α), with R > 0 and 0 < α < 90°. Hence solve 5 cos θ − 12 sin θ = 6.5 for 0° ≤ θ ≤ 360°.
+> R cos α = 5 and R sin α = 12. || Expand R cos(θ + α) and compare terms.
+> R = √(5² + 12²) = 13 and tan α = 12/5, so α = 67.38°. || Square and add for R; divide for α.
+> 13 cos(θ + 67.38°) = 6.5, so cos(θ + 67.38°) = ½. || Replace the left-hand side.
+> θ + 67.38° = 300° or 420°. || The bracket runs from 67.38° to 427.38°, so 60° is too small.
+> θ = 232.6° or 352.6°. || Subtract α at the very end.
+! Finding angles before changing the range.
+= all(abs(5*cos(radians(x))-12*sin(radians(x))-6.5)<.02 for x in (232.62,352.62))
+@ Y2_Pure|8 | 5 | Removing the parameter
+? A curve has parametric equations x = 3 cos 2t, y = 2 sin t, for −π/2 ≤ t ≤ π/2. Find a Cartesian equation and the values y can take.
+> cos 2t = 1 − 2 sin²t. || Choose the version of the identity that uses sin t, because y does.
+> sin t = y/2, so sin²t = y²/4. || Rearrange the simpler equation.
+> x = 3(1 − 2 × y²/4) = 3 − (3/2)y². || Substitute and simplify.
+> −2 ≤ y ≤ 2. || sin t goes from −1 to 1 over this range of t.
+! Forgetting the range, so the curve looks as if it goes on for ever.
+= all(near(3*cos(2*t),3-1.5*(2*sin(t))**2) for t in (-1,.3,1.2))
+@ Y2_Pure|9 | 5 | Connected rates of change
+? Air is pumped into a spherical balloon at 10 cm³ s⁻¹. Find the rate at which the radius is increasing when the radius is 5 cm.
+> dV/dt = 10, and dr/dt is wanted. || Write down each rate in symbols first.
+> V = (4/3)πr³, so dV/dr = 4πr². || Find the link between V and r.
+> dr/dt = dr/dV × dV/dt = 10/(4πr²). || The chain rule; turn dV/dr over.
+> At r = 5: dr/dt = 10/(100π) = 1/(10π) = 0.0318 cm s⁻¹. || Substitute only after differentiating.
+! Putting r = 5 in before differentiating.
+= f'{10/(4*pi*25):.4f}'=='0.0318'
+@ Y2_Pure|10 | 6 | Iteration and proving a root
+? The equation x³ − 3x − 5 = 0 can be written x = ∛(3x + 5). Use this with x₀ = 2 to find x₁, x₂ and x₃ to 4 decimal places. Show that the root is 2.279 to 3 decimal places.
+> x₁ = ∛11 = 2.2240. || Type the formula using the ANS key.
+> x₂ = 2.2684 and x₃ = 2.2770. || Press equals again; keep full accuracy in the calculator.
+> f(2.2785) = −0.0065... and f(2.2795) = 0.0060... || Test the bounds of 2.279 in f(x) = x³ − 3x − 5.
+> The sign changes and f is continuous, so the root is between 2.2785 and 2.2795, and is 2.279 to 3 d.p. || Three things earn the marks: sign change, continuous, conclusion.
+! Testing 2.278 and 2.280, which are not the bounds.
+= f'{11**(1/3):.4f}'=='2.2240' and f'{(3*11**(1/3)+5)**(1/3):.4f}'=='2.2684' and f'{(3*(3*11**(1/3)+5)**(1/3)+5)**(1/3):.4f}'=='2.2770' and f'{2.2785**3-3*2.2785-5:.5f}'[:7]=='-0.0065' and f'{2.2795**3-3*2.2795-5:.5f}'[:6]=='0.0060'
+@ Y2_Pure|11 | 5 | Integration by parts
+? Find the exact value of ∫₀¹ x e^(2x) dx.
+> u = x and dv/dx = e^(2x). || Choose u so that it gets simpler when differentiated.
+> du/dx = 1 and v = ½e^(2x). || Divide by 2 when integrating e^(2x).
+> [½x e^(2x)] − ∫ ½e^(2x) dx. || uv minus the integral of v du/dx.
+> = [½x e^(2x) − ¼e^(2x)] from 0 to 1. || Integrate the second part.
+> = (½e² − ¼e²) − (0 − ¼) = ¼e² + ¼. || The lower limit is not zero, because e⁰ = 1.
+! Assuming the lower limit gives nothing.
+= near(sum(((i+.5)*1e-4)*exp(2*(i+.5)*1e-4)*1e-4 for i in range(10000)),(exp(2)+1)/4,1e-6)
+@ Y2_Pure|12 | 5 | Distance and direction in 3D
+? A is (1, 2, −1) and B is (3, −1, 5). Find |AB| and a unit vector in the direction of AB. C is on AB extended so that AC = 3AB. Find the coordinates of C.
+> AB = 2i − 3j + 6k. || Subtract the coordinates of A from those of B.
+> |AB| = √(4 + 9 + 36) = 7. || Pythagoras with three components.
+> Unit vector = (1/7)(2i − 3j + 6k). || Divide the vector by its length.
+> OC = OA + 3AB = (1 + 6, 2 − 9, −1 + 18) = (7, −7, 17). || Start at A, then go three times along AB.
+! Adding 3AB to B instead of A.
+= (4+9+36)**.5==7 and (1+6,2-9,-1+18)==(7,-7,17)
+@ Y1_Stats|1 | 4 | A stratified sample
+? A college has 480 students in Year 12 and 320 in Year 13. Describe how to take a stratified sample of 50 students, and give one advantage.
+> Total = 800. Year 12: 480/800 × 50 = 30. Year 13: 320/800 × 50 = 20. || The sample has the same proportions as the population.
+> Number the students in each year, 1 to 480 and 1 to 320. || You need a list (sampling frame) for each stratum.
+> Use random numbers to choose 30 different students from Year 12 and 20 from Year 13. || Random selection inside each stratum; ignore repeats.
+> Advantage: it reflects the structure of the population. || Any advantage must be about stratified sampling, not random sampling in general.
+! Giving the numbers without saying how the students are chosen.
+= 480/800*50==30 and 320/800*50==20
+@ Y1_Stats|2 | 5 | Mean and standard deviation from totals
+? For 20 values, Σx = 640 and Σx² = 21 000. Find the mean and standard deviation of x. The data are coded with y = (x − 2)/10. Find the mean and standard deviation of y.
+> Mean = 640/20 = 32. || Total divided by how many.
+> Variance = 21 000/20 − 32² = 1050 − 1024 = 26. || Mean of the squares minus the square of the mean.
+> Standard deviation = √26 = 5.10. || Don't stop at the variance.
+> Mean of y = (32 − 2)/10 = 3. || The mean is affected by the whole code.
+> Standard deviation of y = 5.10/10 = 0.510. || Spread is not changed by subtracting 2, only by dividing by 10.
+! Subtracting 2 from the standard deviation.
+= 21000/20-32**2==26 and f'{26**.5:.2f}'=='5.10'
+@ Y1_Stats|3 | 4 | Bars on a histogram
+? On a histogram, the class 10 ≤ t < 15 has frequency 24 and is drawn 2.5 cm wide and 4.8 cm high. The class 15 ≤ t < 25 has frequency 36. Find the width and height of its bar.
+> First class is 5 wide and drawn 2.5 cm, so 1 unit = 0.5 cm. Second class width = 10 × 0.5 = 5 cm. || Width follows the horizontal scale.
+> Area of first bar = 2.5 × 4.8 = 12 cm² for a frequency of 24. || Area, not height, represents frequency.
+> So 1 cm² represents 2, and the second bar needs 36/2 = 18 cm². || Find the scale for area.
+> Height = 18/5 = 3.6 cm. || Area divided by width.
+! Scaling the height straight from the frequency.
+= 2.5*4.8/24*36/5==3.6
+@ Y1_Stats|4 | 4 | Reading a regression line
+? For 12 students, y is a test score and x the hours revised, with 2 ≤ x ≤ 15. The regression line of y on x is y = 12.4 + 0.85x. Interpret 0.85, predict the score for 10 hours, and comment on using the line for 40 hours.
+> Each extra hour of revision is linked with 0.85 more marks on average. || Interpret the gradient in context, with units.
+> x = 10: y = 12.4 + 8.5 = 20.9. || 10 is inside the data range, so this is interpolation.
+> 40 hours is far outside the range 2 to 15, so this is extrapolation. || Name it and quote the range.
+> The prediction would be unreliable, because the pattern may not continue. || Give the reason, not only the name.
+! Saying revision causes the increase: correlation does not prove cause.
+= near(12.4+.85*10,20.9)
+@ Y1_Stats|5 | 5 | Testing for independence
+? P(A) = 0.5, P(B) = 0.4 and P(A or B or both) = 0.7. Find P(A and B). Determine whether A and B are independent, and find the probability that exactly one of them happens.
+> 0.7 = 0.5 + 0.4 − P(A and B), so P(A and B) = 0.2. || Adding P(A) and P(B) counts the overlap twice.
+> P(A) × P(B) = 0.5 × 0.4 = 0.2. || Work out the product separately.
+> This equals P(A and B), so A and B are independent. || State the comparison and the conclusion.
+> Exactly one = 0.7 − 0.2 = 0.5. || Take the overlap away from the union.
+! Assuming independence to find P(A and B), then using it to prove independence.
+= near(.5+.4-.2,.7)
+@ Y1_Stats|6 | 5 | Binomial probabilities
+? A spinner lands on red with probability 0.3. It is spun 20 times. Find the probability of (a) exactly 6 reds, (b) at least 8 reds. State one assumption.
+> X ~ B(20, 0.3). || Define the variable: fixed number of trials, two outcomes.
+> (a) P(X = 6) = 0.192. || Use the binomial PD function on the calculator.
+> (b) P(X ≥ 8) = 1 − P(X ≤ 7). || The calculator gives 'less than or equal', so subtract from 1.
+> = 1 − 0.7723 = 0.228. || Use the CD function with 7, not 8.
+> Assumption: the spins are independent, with the same probability of red each time. || Answer in context.
+! Using 1 − P(X ≤ 8).
+= f'{binom(20,.3,6):.3f}'=='0.192' and f'{sum(binom(20,.3,r) for r in range(8,21)):.3f}'=='0.228'
+@ Y1_Stats|7 | 7 | A one-tailed binomial test
+? A company says 40% of people prefer its drink. Jan thinks the proportion is higher. In a random sample of 30 people, 17 prefer it. Test Jan's claim at the 5% significance level.
+> H₀: p = 0.4, H₁: p > 0.4. || Use p, define it as the proportion who prefer the drink, and match 'higher'.
+> Under H₀, X ~ B(30, 0.4). || State the distribution.
+> P(X ≥ 17) = 1 − P(X ≤ 16) = 0.0481. || Find the probability of the result or something more extreme.
+> 0.0481 < 0.05, so reject H₀. || Compare with the significance level.
+> There is evidence at the 5% level that more than 40% of people prefer the drink. || Conclude in context, without claiming proof.
+! Finding P(X = 17) only.
+= f'{sum(binom(30,.4,r) for r in range(17,31)):.4f}'=='0.0481'
+@ Y2_Stats|1 | 6 | Correlation test and a log model
+? A sample of 10 pairs has product moment correlation coefficient 0.62. The 5% one-tailed critical value is 0.5494. (a) Test for positive correlation. (b) A model gives log₁₀ y = 0.3 + 0.12x. Write y in the form ab^x.
+> (a) H₀: ρ = 0, H₁: ρ > 0. || Use ρ, the population value, not r.
+> 0.62 > 0.5494, so reject H₀. || Compare the sample value with the critical value.
+> There is evidence of positive correlation in the population. || Finish in words, in context if there is one.
+> (b) y = 10^(0.3 + 0.12x) = 10^0.3 × (10^0.12)^x. || Undo the log, then split the power.
+> y = 2.00 × 1.32^x. || a = 10^0.3 and b = 10^0.12.
+! Writing a = 0.3 and b = 0.12.
+= f'{10**.3:.2f}'=='2.00' and f'{10**.12:.2f}'=='1.32'
+@ Y2_Stats|2 | 5 | Reversing a conditional probability
+? 60% of emails are from work. 30% of work emails are marked urgent, and 50% of other emails are marked urgent. An email is marked urgent. Find the probability that it is from work.
+> P(W and U) = 0.6 × 0.3 = 0.18. || Multiply along the branch of a tree diagram.
+> P(not W and U) = 0.4 × 0.5 = 0.2. || The other route to 'urgent'.
+> P(U) = 0.18 + 0.2 = 0.38. || Add every route to the condition.
+> P(W | U) = 0.18/0.38 = 0.474. || Divide by the probability of what you have been told.
+! Giving 0.3, which is P(U | W).
+= f'{.18/.38:.3f}'=='0.474'
+@ Y2_Stats|3 | 7 | Finding μ and σ
+? X ~ N(μ, σ²). P(X < 40) = 0.1 and P(X > 70) = 0.2. Find μ and σ to 3 significant figures.
+> Lower tail 0.1 gives z = −1.2816. || Use inverse normal; below the mean means negative.
+> Upper tail 0.2 gives z = 0.8416. || Use an area of 0.8 to the left.
+> 40 = μ − 1.2816σ and 70 = μ + 0.8416σ. || Use x = μ + zσ twice.
+> Subtract: 30 = 2.1232σ, so σ = 14.1. || μ cancels.
+> μ = 40 + 1.2816 × 14.13 = 58.1. || Use the unrounded σ.
+! Losing the minus sign on the first z value.
+= f'{30/2.1232:.1f}'=='14.1' and f'{40+1.2816*30/2.1232:.1f}'=='58.1'
+@ Y1_Mech|8 | 4 | Units and assumptions
+? A van travels at 72 km h⁻¹ and a liquid has density 0.8 g cm⁻³. Convert both to SI units. The van is modelled as a particle: state what this means.
+> 72 km h⁻¹ = 72 × 1000 ÷ 3600 = 20 m s⁻¹. || Kilometres to metres, then hours to seconds.
+> 0.8 g cm⁻³ = 0.0008 kg per cm³. || Change grams to kilograms first.
+> 1 m³ = 1 000 000 cm³, so the density is 800 kg m⁻³. || Cube the length conversion: 100³.
+> Particle: the van's mass acts at a single point and its size is ignored. || Say what is ignored and why the sums get simpler.
+! Multiplying by 100 instead of 100³.
+= 72*1000/3600==20 and near(.8/1000*1e6,800)
+@ Y1_Mech|9 | 6 | Throwing a stone from a cliff
+? A stone is thrown vertically upwards at 14.7 m s⁻¹ from a point 19.6 m above the ground. Find the time taken to reach the ground and its speed there. Use g = 9.8 m s⁻².
+> Up is positive: u = 14.7, a = −9.8, s = −19.6. || Choose a direction and keep to it. The ground is below the start, so s is negative.
+> −19.6 = 14.7t − 4.9t². || Use s = ut + ½at².
+> t² − 3t − 4 = 0, so (t − 4)(t + 1) = 0 and t = 4 s. || Divide by 4.9; reject the negative time.
+> v = 14.7 − 9.8 × 4 = −24.5. || Use v = u + at.
+> Speed = 24.5 m s⁻¹. || Speed is positive; the minus sign means downwards.
+! Using s = +19.6.
+= near(14.7*4-4.9*16,-19.6) and near(14.7-39.2,-24.5)
+@ Y1_Mech|10 | 6 | Connected particles
+? A 3 kg block on a smooth horizontal table is joined by a light inextensible string over a smooth pulley to a 2 kg block hanging freely. The system is released from rest. Find the acceleration and the tension. Use g = 9.8 m s⁻².
+> Hanging block: 2g − T = 2a. || Use F = ma in the direction it moves: down.
+> Block on the table: T = 3a. || The table is smooth, so tension is the only horizontal force.
+> Add: 2g = 5a, so a = 3.92 = 3.9 m s⁻². || Adding removes T.
+> T = 3 × 3.92 = 11.76 = 12 N. || Use the unrounded a. Give 2 significant figures because g = 9.8.
+! Writing T = 2g: that is true only if the block is not accelerating.
+= near(2*9.8/5,3.92) and near(3*3.92,11.76)
+@ Y1_Mech|11 | 6 | Distance when the direction changes
+? A particle moves on the x-axis with x = t³ − 6t² + 9t metres at time t seconds. Find the total distance travelled in the first 3 seconds.
+> v = 3t² − 12t + 9 = 3(t − 1)(t − 3). || Differentiate the displacement.
+> v = 0 at t = 1 and t = 3. || The direction may change where v = 0.
+> x(0) = 0, x(1) = 4, x(3) = 0. || Find the position at each turning time.
+> Distance = 4 + 4 = 8 m. || It goes 4 m out and 4 m back.
+! Giving 0, which is the displacement.
+= 1-6+9==4 and 27-54+27==0
+@ Y2_Mech|4 | 7 | A beam on two supports
+? A uniform beam AB has length 6 m and mass 30 kg. It rests horizontally on supports at A and at C, where AC = 4 m. A 10 kg mass is placed at B. Find the reactions at A and C in terms of g, and the largest mass that can be placed at B without the beam tilting.
+> Moments about A: R_C × 4 = 30g × 3 + 10g × 6. || Taking moments about A removes R_A. The weight acts at the middle.
+> R_C = 37.5g. || 150g ÷ 4.
+> Vertically: R_A = 40g − 37.5g = 2.5g. || Up equals down.
+> On the point of tilting about C, R_A = 0. || This is the key fact for tilting.
+> Moments about C: 30g × 1 = Mg × 2, so M = 15 kg. || Distances are now measured from C.
+! Measuring every distance from A when taking moments about C.
+= (30*3+10*6)/4==37.5 and 30*1/2==15
+@ Y2_Mech|5 | 6 | Sliding down a rough slope
+? A block of mass 4 kg is released from rest on a rough plane inclined at 30° to the horizontal. The coefficient of friction is 0.2. Find its acceleration. Use g = 9.8 m s⁻².
+> R = 4g cos 30°. || Perpendicular to the plane there is no acceleration.
+> Friction = 0.2 × 4g cos 30°, acting up the plane. || It is moving, so F = μR, and friction opposes the motion.
+> 4g sin 30° − 0.8g cos 30° = 4a. || F = ma down the plane.
+> a = g(0.5 − 0.2 cos 30°) = 3.2 m s⁻². || The mass cancels.
+! Using R = 4g.
+= f'{9.8*(.5-.2*cos(radians(30))):.1f}'=='3.2'
+@ Y2_Mech|6 | 7 | A projectile from ground level
+? A ball is kicked from level ground at 25 m s⁻¹ at an angle α above the horizontal, where sin α = 0.6. Find the greatest height, the time of flight and the range. Use g = 9.8 m s⁻².
+> Horizontal: 25 × 0.8 = 20. Vertical: 25 × 0.6 = 15. || Split the velocity first; cos α = 0.8.
+> At the top 0 = 15² − 2 × 9.8h, so h = 11.5 m. || The vertical velocity is zero at the top.
+> Vertically 0 = 15t − 4.9t², so t = 3.06 s. || It lands when the vertical displacement is zero.
+> Range = 20 × 3.061 = 61.2 = 61 m. || Horizontal speed is constant. Round to 2 significant figures at the end.
+! Using 25 in the vertical equations.
+= f'{225/19.6:.1f}'=='11.5' and f'{15/4.9:.2f}'=='3.06' and f'{20*15/4.9:.1f}'=='61.2'
+@ Y2_Mech|7 | 6 | A particle held by two strings
+? A particle of mass 6 kg hangs in equilibrium from two light strings that make angles of 30° and 60° with the horizontal, on opposite sides. Find the tension in each string. Use g = 9.8 m s⁻².
+> Horizontally: T₁ cos 30° = T₂ cos 60°. || T₁ is in the 30° string. Forces balance.
+> So T₂ = √3 T₁. || cos 30° ÷ cos 60° = √3.
+> Vertically: T₁ sin 30° + T₂ sin 60° = 6g. || Both strings help to hold the weight.
+> ½T₁ + (3/2)T₁ = 6g, so T₁ = 3g = 29 N. || Substitute for T₂.
+> T₂ = 3√3 g = 51 N. || The steeper string carries more.
+! Mixing up sin and cos when the angles are with the horizontal.
+= near(3*.5+3*3**.5*sin(radians(60)),6) and f'{3*3**.5*9.8:.0f}'=='51'
+@ Y2_Mech|8 | 6 | Differentiating a position vector
+? A particle has position vector r = (t³ − 3t)i + 4t²j metres at time t seconds. Find its speed and its acceleration when t = 2.
+> v = (3t² − 3)i + 8tj. || Differentiate each component separately.
+> At t = 2: v = 9i + 16j. || Substitute after differentiating.
+> Speed = √(81 + 256) = 18.4 m s⁻¹. || Speed is the magnitude of the velocity.
+> a = 6ti + 8j, so at t = 2, a = (12i + 8j) m s⁻². || Differentiate again. Leave acceleration as a vector unless its magnitude is asked for.
+! Finding the magnitude of r instead of v.
+= f'{337**.5:.1f}'=='18.4'
+@ e-1.1 | 4 | Opportunity cost on a PPF
+? An economy can make 100 units of capital goods and 200 of consumer goods, or 120 of capital goods and 150 of consumer goods. Calculate the opportunity cost of one more unit of capital goods between these points. Explain why a PPF is usually curved.
+> Extra capital goods = 20. Consumer goods given up = 50. || Read the change in each good.
+> Opportunity cost = 50 ÷ 20 = 2.5 units of consumer goods for each capital good. || What is given up divided by what is gained.
+> The curve bows outwards because resources are not equally good at making both products. || Name the reason: factors of production are specialised.
+> As more capital goods are made, less suitable resources must move across, so the opportunity cost rises. || Finish the chain of reasoning.
+! Dividing the wrong way round.
+= 50/20==2.5
+@ e-1.2 | 4 | Elasticity and revenue
+? The price of a train ticket rises from £20 to £23 and weekly sales fall from 5,000 to 4,600. Calculate PED, and explain the effect on total revenue.
+> Change in price = 3/20 = +15%. || Divide by the original value.
+> Change in quantity = −400/5,000 = −8%. || Keep the minus sign.
+> PED = −8 ÷ 15 = −0.53, so demand is price inelastic. || Quantity goes on top. Interpret the number.
+> Revenue rises from £100,000 to £105,800. || Show it with the data: price × quantity each time.
+> The percentage rise in price is larger than the percentage fall in quantity. || This is the reason, in words.
+! Putting price on top, which gives PES or PED upside down.
+= f'{-8/15:.2f}'=='-0.53' and 23*4600==105800
+@ e-1.3 | 8 | Explaining a negative externality
+? With the help of a diagram, explain why a free market may over-produce steel.
+> Define: a negative externality is a cost to a third party that is not in the market price. || AO1: precise definition.
+> Steel production pollutes the air, so people living nearby pay for poorer health. || AO2: a specific cost and a specific third party.
+> Diagram: MSC is above MPC, with MSB = MPB. Mark the market output Q₁ where MPC = MPB, and the social optimum Q* where MSC = MSB. || AO2/AO3: labels must be exact.
+> Firms consider only private costs, so they produce Q₁, which is more than Q*. || AO3: the link from behaviour to the outcome.
+> For each unit between Q* and Q₁ the social cost is greater than the social benefit, so there is a welfare loss: the triangle between MSC and MSB. || AO3: explain the triangle, not only shade it.
+! Drawing the welfare loss triangle pointing the wrong way. It points to the social optimum.
+@ e-1.4 | 12 | Evaluating a maximum price
+? Discuss the likely effects of a maximum price on rents in a city.
+> A maximum price is a legal limit, which has an effect only if it is set below the equilibrium. || AO1, with the condition.
+> Rents fall from P₁ to Pmax. Quantity demanded extends to Q₂ and quantity supplied contracts to Q₃. || AO3: describe the diagram in the order things happen.
+> Tenants who find a home pay less, so low-income households have more to spend on other needs. || AO2/AO3: one benefit, taken to its result.
+> However, there is a shortage of Q₂ − Q₃, so some people cannot find a home and illegal payments may develop. || AO4: the cost, linked to the diagram.
+> The size of the shortage depends on elasticity. In the short run supply is inelastic, but in time landlords can sell, so the shortage grows. || AO4: 'it depends on' with a reason.
+> Overall it helps existing tenants at first, but it is likely to fail without a policy to increase housing supply. || AO4: a judgement that follows from the argument.
+! Drawing the maximum price above the equilibrium.
+@ e-2.1 | 4 | Real income with an index
+? A worker's pay rises from £30,000 to £31,200. Over the same year the CPI rises from 120 to 126. Calculate the change in real pay and interpret it.
+> Rise in nominal pay = 1,200 ÷ 30,000 = 4%. || Nominal means before allowing for inflation.
+> Inflation = 6 ÷ 120 = 5%. || The change in the index is 6 points, but the rate is 5%.
+> Real pay = 31,200 × 120/126 = £29,714 in last year's prices. || Divide by the rise in prices.
+> Real pay fell by about 1%, so the worker can buy less than before. || Interpret: 4% is less than 5%.
+! Saying inflation is 6%.
+= 6/120==.05 and round(31200*120/126)==29714 and f'{(29714/30000-1)*100:.0f}'=='-1'
+@ e-2.2 | 5 | A fall in consumer confidence
+? Explain how a fall in consumer confidence is likely to affect aggregate demand.
+> AD = C + I + G + (X − M), and consumption is the largest part in the UK, at around 60%. || AO1: formula and a sense of size.
+> Less confident households expect lower income or job losses, so they save more and spend less. || AO3: say why behaviour changes.
+> Consumption falls, so AD shifts to the left. || AO2/AO3: a shift, because the price level did not cause it.
+> Firms may then cut investment because they expect fewer sales, which reduces AD again. || AO3: the accelerator idea adds depth.
+> The effect is smaller if imports fall too, as less of the lost spending was on UK goods. || A short qualification shows judgement.
+! Describing a movement along AD.
+@ e-2.3 | 5 | SRAS or LRAS?
+? Explain the effect of (a) a rise in the world oil price and (b) better worker training on aggregate supply.
+> (a) Oil is a cost for most firms, through energy and transport. || AO2: link to costs of production.
+> Costs rise at every price level, so SRAS shifts to the left. || Name the curve and the direction.
+> The price level rises and real output falls: cost-push inflation. || The result on the diagram.
+> (b) Training raises labour productivity, which increases the economy's capacity. || Quality of a factor of production.
+> LRAS shifts to the right, so real output can grow without higher inflation. || Capacity changes belong to LRAS.
+! Moving LRAS for a temporary change in costs.
+@ e-2.4 | 5 | Calculating a multiplier
+? In an economy, for each extra £1 of income, 20p is saved, 15p goes in tax and 15p is spent on imports. The government spends an extra £4bn. Calculate the final change in national income, and give one reason why it may be smaller.
+> MPW = 0.2 + 0.15 + 0.15 = 0.5. || Add all three withdrawals.
+> Multiplier = 1 ÷ MPW = 2. || Or 1 ÷ (1 − MPC), where MPC is 0.5.
+> Change in national income = 2 × £4bn = £8bn. || Multiply the injection.
+> If the economy is close to full capacity, much of the rise goes into prices instead of real output. || A reason linked to aggregate supply.
+! Using only the savings figure, which gives 5.
+= near(1/(.2+.15+.15),2)
+@ e-2.5 | 4 | Reading an output gap
+? An economy's trend real GDP is £2,000bn and its actual real GDP is £1,950bn. Calculate the output gap and explain two features of the economy you would expect.
+> Gap = (1,950 − 2,000) ÷ 2,000 = −2.5%. || Actual minus potential, as a share of potential.
+> It is negative: the economy is producing below its potential. || Interpret the sign.
+> Unemployment is likely to be high, because firms need fewer workers. || Demand for labour comes from demand for output.
+> Inflation is likely to be low, because spare capacity gives firms little reason to raise prices. || Link to spare capacity.
+! Taking the change in GDP over time as the output gap.
+= (1950-2000)/2000==-.025
+@ e-2.6 | 25 | An evaluation paragraph on interest rates
+? Evaluate the view that raising interest rates is the best way to reduce inflation. (One paragraph with evaluation.)
+> A higher base rate makes borrowing dearer and saving more attractive, so households cut spending on items bought with credit. || AO1/AO3: start the chain with a cause.
+> Mortgage payments rise too, leaving less to spend. Consumption and investment fall, so AD shifts left and demand-pull inflation falls. || AO3: finish the chain at the objective in the question.
+> However, this works slowly: many UK mortgages have fixed rates, and the full effect can take around 18 to 24 months. || AO4: time lag, with a reason.
+> It is also weak against cost-push inflation. If the cause is imported energy, higher rates reduce output without removing the cause. || AO4: it depends on the type of inflation.
+> So it suits an economy with strong demand, but supply-side measures are needed when costs are the cause. || AO4: a judgement that answers 'best'.
+! Ending each paragraph with a list of evaluation points. One developed point scores more.
+@ e-3.1 | 8 | Why firms demerge
+? Examine two reasons why a large firm might choose to demerge part of its business.
+> A demerger is when a firm splits into two or more separate firms. || AO1: definition.
+> Reason one: diseconomies of scale. Communication is slow in a very large firm, so average costs rise. || AO2/AO3: name the concept.
+> Smaller firms can take decisions faster, which lowers average costs and raises profit. || AO3: complete the chain.
+> Reason two: the parts may have little in common, so managers can focus on the core business. || A different reason, not the same one again.
+> However, the new firms may lose purchasing economies of scale, so costs could rise instead. || AO4: 8-mark questions need evaluation as well.
+! Giving benefits for customers when the question asks why the firm would do it.
+@ e-3.2 | 5 | Profit maximisation from a table
+? A firm sells 1, 2, 3, 4 and 5 units a day. Total revenue is £20, £36, £48, £56 and £60. Total cost is £12, £18, £26, £38 and £54. Find the profit-maximising output and check it with marginal values.
+> Profits are £8, £18, £22, £18 and £6. || Total revenue minus total cost at each output.
+> The highest is £22, at an output of 3. || Read the largest.
+> The third unit adds £12 to revenue and £8 to cost, so it adds to profit. || MR is greater than MC.
+> The fourth adds £8 to revenue and £12 to cost, so it reduces profit. || MR is less than MC.
+> So the firm should stop at 3, where MR and MC cross. || Connect the table to the rule MC = MR.
+! Choosing the output with the highest revenue: that is revenue maximisation.
+= [20-12,36-18,48-26,56-38,60-54]==[8,18,22,18,6]
+@ e-3.3 | 5 | Should a firm shut down?
+? A café has fixed costs of £600 a week and variable costs of £4 a meal. It sells 200 meals a week at £6 each. Calculate its profit or loss, and decide whether it should stay open in the short run.
+> Total revenue = 200 × £6 = £1,200. || Price times quantity.
+> Total cost = £600 + 200 × £4 = £1,400. || Fixed plus variable.
+> It makes a loss of £200 a week. || Revenue minus cost.
+> Price (£6) is greater than average variable cost (£4), so each meal gives £2 towards fixed costs. || The short-run shutdown rule.
+> It should stay open: closing would lose the full £600. In the long run it must cover all its costs or leave. || Compare the two losses, and separate the short run from the long run.
+! Saying any loss-making firm should close.
+= 200*6-(600+800)==-200
+@ e-3.4 | 6 | The prisoner's dilemma in an oligopoly
+? Two firms each choose a high or a low price. If both choose high, each earns £10m. If both choose low, each earns £6m. If one goes low while the other stays high, the low-price firm earns £13m and the other £3m. Explain the likely outcome and why firms may collude.
+> If the rival chooses high, a firm earns £13m with low and £10m with high. || Take the rival's choices one at a time.
+> If the rival chooses low, it earns £6m with low and £3m with high. || Low is better again.
+> Low is the dominant strategy, so both choose low and earn £6m each. || Name the idea and give the outcome.
+> Both would earn £10m if they agreed on a high price, so there is a reason to collude. || Compare the outcomes.
+> The agreement is unstable: each can gain £3m by cheating, and price fixing is illegal. || Evaluation that uses the figures.
+! Stating the outcome without going through each choice.
+= 13>10 and 6>3
+@ e-3.5 | 6 | Why some jobs pay more
+? Explain why surgeons usually earn more than cleaners. Refer to demand for and supply of labour.
+> Demand for labour comes from its marginal revenue product, the value of what an extra worker adds. || AO1: derived demand.
+> A surgeon's MRP is high, because each operation has great value, so demand is far to the right. || AO3: demand side.
+> Supply of surgeons is limited: training takes over ten years and needs high qualifications. || AO2: a detail that fits this job.
+> Supply is also inelastic, so a rise in demand mainly raises the wage. || AO3: use elasticity.
+> Cleaning needs few qualifications, so supply is large and elastic, which keeps the wage low, though the National Living Wage sets a minimum. || Compare both jobs, and add a real-world limit.
+! Saying surgeons are paid more because the job is more important.
+@ e-3.6 | 12 | Evaluating price regulation
+? Discuss the use of a price cap to control a monopoly water company.
+> Water supply is a natural monopoly: one network has lower average costs than several. || AO1/AO2: why competition is not the answer here.
+> Without control the firm could set MC = MR and charge P₁, above marginal cost. || AO3: the problem on the diagram.
+> A cap such as RPI − X limits price rises, so customers pay less in real terms each year. || AO3: how the policy works.
+> The firm keeps any extra savings until the next review, so it has a reason to be more efficient. || AO3: a second effect.
+> However, the regulator knows less about costs than the firm, so it may set X wrongly. || AO4: asymmetric information.
+> If X is too high, the firm may cut investment, for example in repairing leaks. The cap works best with quality targets. || AO4: a condition, leading to a judgement.
+! Suggesting that competition is easy to introduce in a natural monopoly.
+@ e-4.1 | 5 | Comparative advantage
+? With the same resources, Country A can make 40 cars or 80 tonnes of wheat. Country B can make 10 cars or 60 tonnes of wheat. Show which country should specialise in cars.
+> A has the absolute advantage in both goods. || It can make more of each with the same resources.
+> Opportunity cost of one car in A = 80 ÷ 40 = 2 tonnes of wheat. || What is given up divided by what is gained.
+> Opportunity cost of one car in B = 60 ÷ 10 = 6 tonnes. || The same for the other country.
+> A has the lower opportunity cost, so it has the comparative advantage in cars. B should make wheat. || Trade depends on comparative advantage, not absolute.
+> Both gain if one car trades for between 2 and 6 tonnes. || The terms of trade must lie between the two opportunity costs.
+! Deciding from absolute advantage.
+= 80/40==2 and 60/10==6
+@ e-4.2 | 5 | The Gini coefficient
+? On a Lorenz curve diagram, the area between the line of equality and the curve (A) is 1,750 and the area below the curve (B) is 3,250. Calculate the Gini coefficient. Explain how a more progressive income tax would change it.
+> Gini = A ÷ (A + B) = 1,750 ÷ 5,000 = 0.35. || Use the whole triangle on the bottom.
+> 0 means perfect equality and 1 means perfect inequality, so 0.35 is moderate inequality. || Interpret the number.
+> A more progressive tax takes a larger share from high incomes. || AO1: what progressive means.
+> The gap in disposable income falls, so the Lorenz curve moves towards the line of equality and Gini falls. || Link the policy to the diagram and the number.
+> The effect is smaller if high earners avoid the tax or work less. || Evaluation.
+! Using A ÷ B.
+= 1750/5000==.35
+@ e-4.3 | 15 | An evaluation paragraph on aid
+? Discuss whether overseas aid is an effective way to increase development. (One paragraph with evaluation.)
+> In the Harrod-Domar model, low incomes mean low savings, so there is little investment. || AO1: use a named model.
+> Aid can fill this savings gap by paying for roads or schools, which raises productivity and LRAS. || AO3: the chain from aid to capacity.
+> Higher incomes then allow more saving, so growth can continue without aid. || AO3: carry the chain to development.
+> However, money may be lost to corruption, or spent on projects that need foreign skills to maintain. || AO4: a condition, with a reason.
+> Aid that funds health and education works better where government is strong, so its quality matters more than its size. || AO4: a judgement, with criteria.
+! Treating growth and development as the same thing. Add health, education or inequality.
+@ e-4.4 | 5 | Moral hazard in banking
+? Explain how moral hazard can cause market failure in the financial sector.
+> Moral hazard is taking greater risks because someone else will pay the cost if things go wrong. || AO1: definition.
+> Large banks expect the government to rescue them, because their failure would damage the economy. || AO2: 'too big to fail'.
+> So they may lend to risky borrowers, keeping the profit if it goes well. || AO3: how the incentive changes behaviour.
+> If the loans fail, taxpayers pay for the rescue, as in the UK in 2008. || AO2: a real example.
+> The cost to taxpayers is an externality, so there is more risky lending than is best for society. || AO3: link back to market failure.
+! Mixing it up with asymmetric information, which is a separate reason.
+@ e-4.5 | 4 | Average and marginal tax rates
+? The first £12,000 of income is tax free and the rest is taxed at 20%. Calculate the tax and the average rate paid on incomes of £20,000 and £40,000. Is the tax progressive?
+> £20,000: taxable income is £8,000, so tax is £1,600. || Take off the tax-free amount first.
+> Average rate = 1,600 ÷ 20,000 = 8%. || Tax divided by the whole income.
+> £40,000: taxable income is £28,000, so tax is £5,600 and the average rate is 14%. || The same method.
+> It is progressive, because the average rate rises as income rises. || Judge by the average rate, not the marginal rate.
+! Saying it is proportional because everyone pays 20%.
+= .2*8000/20000==.08 and .2*28000/40000==.14
+@ p-si | 4 | Applying an explanation of obedience
+? A shop worker is told by a manager in a suit to throw away food that is still safe to eat. The worker thinks this is wrong but does it. Later the worker says, 'I was only doing what I was told.' Explain the worker's behaviour using the agentic state.
+> The worker sees the manager as a legitimate authority, higher in the hierarchy. || Name the condition, then link it to 'manager in a suit'.
+> This causes an agentic shift: the worker moves from the autonomous to the agentic state. || Use the key term.
+> 'I was only doing what I was told' shows that the worker does not feel responsible. || Quote the words that prove the point.
+> Thinking it is wrong is moral strain, and passing the blame to the manager is a binding factor that reduces it. || This uses the detail most answers miss.
+! Describing Milgram's study. No marks are given for it when the question says 'explain the worker's behaviour'.
+@ p-si | 16 | A full evaluation point on Asch
+? Write one developed evaluation point about Asch's research into conformity.
+> Point: one limitation is that Asch's findings may lack temporal validity. || State the criticism in one clear sentence.
+> Evidence: Perrin and Spencer (1980) repeated the study with UK engineering students and found one conforming trial in 396. || Precise evidence, with the figure.
+> Explain: 1950s America was a conformist society, while engineering students may be confident at judging lines. || Say why the results differ, and be fair.
+> Link: so conformity depends on the time and the people studied, and Asch's rates may not apply today. || Return to what it means for the research.
+! Listing three weaknesses in one line each. Undeveloped points stay in the lower levels.
+@ p-mem | 4 | Applying retrieval failure
+? Kai revises in a silent bedroom with a cup of peppermint tea. In a noisy exam hall Kai cannot remember a definition, but remembers it later at home. Explain Kai's experience.
+> This is retrieval failure: the memory is available but not accessible. || Name the explanation.
+> At learning, cues such as the quiet room and the smell of tea were stored with the definition. || Encoding specificity principle, linked to Kai's cues.
+> These external cues were missing in the exam hall, so recall failed. || Context-dependent forgetting.
+> At home the cues were there again, so the definition came back. || Use the end of the story as well.
+! Writing about interference. Nothing in the story competes with the definition.
+@ p-mem | 16 | A full evaluation point on the working memory model
+? Write one developed evaluation point about the working memory model.
+> Point: a strength is support from studies of brain damage. || One clear claim.
+> Evidence: Shallice and Warrington's patient KF had poor short-term memory for sounds but could process visual information normally. || Name, finding and contrast.
+> Explain: this suggests that verbal and visual information use separate stores, as the model says, with only KF's phonological loop damaged. || Tie the evidence to parts of the model.
+> Counter: however, KF had other cognitive problems, so the results may not be caused by memory damage alone. || A short counterpoint makes the discussion effective.
+> Link: support is stronger when it is combined with dual-task studies of people without brain damage. || End with a judgement.
+! Writing 'KF supports the model' without saying which part.
+@ p-att | 4 | Identifying an attachment type
+? In the Strange Situation, a toddler explores without looking at the caregiver, does not cry when the caregiver leaves, and ignores them when they come back. Identify the attachment type and justify your answer.
+> Insecure-avoidant (Type A). || Give the full name.
+> Exploring without checking shows no secure base behaviour. || Match a behaviour to a term.
+> Not crying shows low separation anxiety. || Another behaviour, another term.
+> Ignoring the caregiver's return shows little reunion behaviour. || Three justified features complete the answer.
+! Choosing 'secure' because the child is calm. Secure infants are moderately upset and are pleased at reunion.
+@ p-att | 16 | A full evaluation point on Bowlby
+? Write one developed evaluation point about Bowlby's monotropic theory.
+> Point: one limitation is that monotropy may be wrong. || State what is being questioned.
+> Evidence: Schaffer and Emerson (1964) found a significant minority of babies formed several attachments at about the same time. || Relevant contradicting research.
+> Explain: Bowlby said one attachment is different in kind and comes first, but these babies did not follow that pattern. || Compare the finding with the claim.
+> Counter: the first attachment may only be stronger, which still leaves room for an important main figure. || Fair discussion.
+> Link: so the theory explains why attachment matters, but may overstate the role of one person. || Conclude about the theory.
+! Saying 'other research disagrees' with no detail.
+@ p-clin | 4 | Applying the two-process model
+? Remy was sick after eating prawns. Now even the smell of prawns makes Remy panic, and Remy leaves any restaurant that serves them. Explain Remy's phobia using the two-process model.
+> Acquired by classical conditioning: being ill (UCS) caused fear (UCR). || Label each part.
+> Prawns (NS) were paired with being ill and became a CS that causes fear (CR). || Show the change from NS to CS.
+> Leaving restaurants removes the anxiety, which is negative reinforcement. || Operant conditioning, tied to what Remy does.
+> So avoidance is repeated and the phobia is maintained, because Remy never learns that prawns can be safe. || Use the word 'maintained'.
+! Calling avoidance a punishment. It is reinforced because it removes something unpleasant.
+@ p-clin | 16 | A full evaluation point on drug therapy
+? Write one developed evaluation point about drug therapy for OCD.
+> Point: a strength is good evidence that it works. || Clear claim.
+> Evidence: Soomro et al. (2008) reviewed 17 studies and found SSRIs reduced symptoms more than placebos. || Name, number and comparison.
+> Explain: because placebos were used, the improvement is not only due to expecting to get better. || This is what makes the evidence strong.
+> Counter: however, most trials were short, and symptoms can return when the drug is stopped. || Limit the claim.
+> Link: so drugs are useful for reducing symptoms, perhaps so that a person can engage with CBT, but do not remove the cause. || A practical conclusion.
+! Saying only 'it is cheap and quick'.
+@ p-app | 4 | Applying operant conditioning
+? A school gives merit points for homework. Students with ten points choose a prize. Students who miss homework stay in at break. Explain how operant conditioning is used.
+> Merit points and prizes are positive reinforcement: something pleasant follows the behaviour. || Name the type and define it.
+> So handing in homework is more likely to be repeated. || State the effect on behaviour.
+> Staying in at break is punishment: an unpleasant consequence for missing homework. || A second type, clearly separate.
+> Doing homework to avoid staying in is negative reinforcement, which also makes it more likely. || Shows the difference between punishment and negative reinforcement.
+! Using negative reinforcement to mean punishment.
+@ p-app | 16 | A comparison paragraph
+? Write one paragraph comparing the behaviourist and cognitive approaches.
+> Both approaches value scientific methods and use controlled lab experiments. || Start with a similarity.
+> However, behaviourists study only observable behaviour, while cognitive psychologists make inferences about internal processes. || 'While' makes it a direct comparison.
+> For example, Skinner recorded lever presses, but memory researchers infer separate stores from recall scores. || Evidence for both sides.
+> This makes behaviourism more objective, but it cannot explain what happens between stimulus and response. || Say why the difference matters.
+> So the cognitive approach gives a fuller account at the cost of some certainty. || Conclude the comparison.
+! Two descriptions side by side with no linking words.
+@ p-bio | 4 | Reading a split-brain result
+? A split-brain patient looks at a dot in the centre of a screen. The word KEY is flashed to the left visual field. Explain what the patient can say and what they can do with their left hand.
+> Information from the left visual field goes to the right hemisphere. || Start with the crossover.
+> The language centre is usually in the left hemisphere, and the corpus callosum is cut, so the word cannot be passed across. || Both facts are needed.
+> The patient says they saw nothing. || The result for speech.
+> The right hemisphere controls the left hand, so the patient can pick out a key by touch. || The result for action, with the reason.
+! Saying the left visual field is the left eye. Each eye sees both fields.
+@ p-bio | 16 | A full evaluation point on localisation
+? Write one developed evaluation point about localisation of function.
+> Point: a limitation is that higher functions may not be localised. || Say which functions.
+> Evidence: Lashley (1950) removed between 10% and 50% of the cortex in rats learning a maze, and no one area mattered more than another. || Procedure and finding.
+> Explain: learning seemed to need the whole cortex, which supports a holistic view of the brain. || Meaning of the result.
+> Counter: rats' brains are much simpler than human brains, so it is hard to generalise, and motor areas are clearly localised. || Fair limits.
+> Link: so localisation explains basic functions better than complex ones such as learning. || A precise judgement.
+! Claiming that the theory is simply wrong.
+@ p-rm | 4 | Carrying out a sign test
+? Ten people rated their mood before and after a walk. Eight improved, one got worse and one stayed the same. The critical value for N = 9 at p ≤ 0.05 (one-tailed) is 1. Calculate S and state whether the result is significant.
+> Leave out the person with no change, so N = 9. || Zero differences are ignored.
+> There are 8 plus signs and 1 minus sign. || Count the direction of each change.
+> S = 1, the less frequent sign. || S is always the smaller count.
+> S must be equal to or less than the critical value. 1 = 1, so the result is significant at p ≤ 0.05. || State the rule, then the comparison.
+! Using N = 10, or treating a small S as a bad result.
+= sum(binom(9,.5,r) for r in range(2))<=.05 and sum(binom(9,.5,r) for r in range(3))>.05
+@ p-rm | 3 | Choosing a statistical test
+? A researcher compares ratings of happiness, from 1 to 10, given by dog owners and by people without dogs. Which test should be used, and why?
+> It looks for a difference between two groups. || First decision: difference or association.
+> The groups contain different people, so the data are unrelated. || Second decision: design.
+> Ratings are ordinal, because the gaps between points may not be equal. || Third decision: level of data.
+> So use the Mann-Whitney test. || The three decisions lead to one box in the table.
+! Treating a rating scale as interval data.
+@ p-id | 4 | Explaining a type of bias
+? Explain what is meant by beta bias. Use an example.
+> Beta bias is when research ignores or minimises differences between men and women. || Definition.
+> It often happens when findings from men are assumed to apply to women. || How it happens.
+> Early research into fight or flight mostly used male animals, and was treated as universal. || A specific example.
+> Taylor et al. (2000) suggested women may 'tend and befriend', a difference the earlier research had hidden. || Shows why it is a problem.
+! Mixing it up with alpha bias, which exaggerates differences.
+@ p-id | 16 | A full point on determinism
+? Write one developed discussion point on free will and determinism.
+> Point: hard determinism causes problems for the idea of responsibility. || A debate-level claim.
+> Example: if offending is caused by genes such as a low-activity MAOA variant, a person may argue that they had no choice. || Bring in a topic from another part of the course.
+> Explain: courts assume that people choose their actions, so hard determinism does not fit how society works. || Say why it matters.
+> Counter: the gene raises risk mainly alongside a harsh childhood, and most people with it do not offend. || Evidence for a middle position.
+> Link: soft determinism fits better, because it accepts causes while leaving some choice. || A conclusion for the debate.
+! Writing about offending without returning to the debate.
+@ p-rel | 4 | Applying the investment model
+? Noor is not very happy with a partner of nine years, but they own a flat together, share friends, and Noor does not think anyone better is available. Use Rusbult's model to explain why Noor stays.
+> Satisfaction is low, so this alone would predict Noor leaving. || Deal with the factor that points the other way.
+> Investment is high: nine years, a shared flat and shared friends would be lost. || Use the details, and label them as investments.
+> Comparison with alternatives is favourable to staying, because Noor sees nobody better. || The third factor.
+> Together these produce commitment, which is what keeps the relationship going. || Commitment is the main predictor in the model.
+! Using only satisfaction, which is social exchange theory.
+@ p-rel | 16 | A full evaluation point on filter theory
+? Write one developed evaluation point about filter theory.
+> Point: one limitation is that it may confuse cause and effect. || The criticism.
+> Evidence: Anderson et al. (2003) found that couples became more similar in their emotional responses over time. || A longitudinal finding.
+> Explain: the theory says we choose people with similar attitudes, but similarity may develop because people are together. || Show the reversed direction.
+> Link: so similarity might be a result of a relationship and not a filter at its start, which weakens the theory. || Back to the theory.
+! Saying 'it is outdated' without explaining what has changed. Online dating is a good example.
+@ p-sz | 4 | Applying the diathesis-stress model
+? Two sisters both have a parent with schizophrenia. One grew up in a calm home. The other moved often, used cannabis heavily as a teenager and developed schizophrenia at 19. Explain this using the diathesis-stress model.
+> Diathesis: both sisters may have inherited a genetic vulnerability from their parent. || Applies to both people.
+> Stress: moving often and heavy cannabis use are triggers for the second sister. || Quote the details.
+> She had both vulnerability and stress, so the disorder developed. || The model needs both parts.
+> The first sister had less stress, so the vulnerability may never have been triggered. || Explain the difference, which is the real question.
+! Explaining only the sister who became ill.
+@ p-sz | 16 | A full evaluation point on antipsychotics
+? Write one developed evaluation point about drug therapy for schizophrenia.
+> Point: a limitation is the risk of serious side effects. || Clear claim.
+> Evidence: long-term use of typical antipsychotics can cause tardive dyskinesia, involuntary movements of the face. || Name it and describe it.
+> Explain: this distresses patients, so some stop taking the drug, and relapse becomes more likely. || Turn the side effect into a point about effectiveness.
+> Counter: atypical drugs cause fewer movement problems, but can cause weight gain, and clozapine needs blood tests. || Balanced.
+> Link: so choosing a drug means weighing benefits against harm for each person. || Practical conclusion.
+! Listing side effects without saying why they matter.
+@ p-for | 4 | Applying geographical profiling
+? Six burglaries happened within two miles of each other, spread around one estate. Use geographical profiling to explain where the offender is likely to live and what type of offender this is.
+> Geographical profiling uses the locations of linked crimes to find the offender's base. || Principle.
+> It assumes spatial consistency: people offend in areas they know. || Assumption.
+> The crimes form a circle, so the offender probably lives near the centre, on or near the estate. || Circle theory applied to the pattern.
+> This suggests a marauder, who offends close to home, and not a commuter who travels away. || Name the type and rule out the other.
+! Naming the theory without saying where the offender lives.
+@ p-for | 16 | A full evaluation point on twin studies
+? Write one developed evaluation point about genetic explanations of offending.
+> Point: a limitation is that twin studies may not separate genes from environment. || Clear claim.
+> Evidence: identical twins are usually treated more alike and share more experiences than non-identical twins. || The equal environments problem.
+> Explain: so a higher concordance rate, such as Lange's 10 out of 13, could come from upbringing as well as genes. || Apply it to a study you know.
+> Counter: adoption studies help. Crowe (1972) found a raised risk in adoptees whose biological mothers had criminal records. || Stronger evidence on the same issue.
+> Link: so there is some genetic influence, but it is best explained by an interaction with the environment. || A judgement.
+! Saying that twin studies prove crime is genetic.
