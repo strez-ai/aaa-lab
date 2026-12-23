@@ -77,8 +77,6 @@ if len(ids) != len(set(ids)): sys.exit('duplicate exam question id')
 # Maths questions are tagged by Pearson Edexcel textbook: book, chapter and subtopic must come from src/chapters.json.
 chap = json.load(open(src + 'chapters.json', encoding='utf8'))
 subs = {(b['id'], c['id']): set(c['subs']) for b in chap['books'] for c in b['chapters']}
-for b, c in chap['mock']:
-    if (b, c) not in subs: sys.exit(f'chapters.json mock: unknown chapter {b} {c}')
 for q in exam:
     if q['s'] != 'maths': continue
     key = (q.get('book'), q.get('chapter'))
@@ -88,7 +86,7 @@ s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib}, ensure_ascii=False, s
 open(os.path.join(root, 'content.json'), 'w', encoding='utf8', newline='\n').write(s)
 app = open(src + 'app.html', encoding='utf8').read()
 assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1 and app.count('/*COACH*/') == 1 and app.count('/*GROWTH*/') == 1
-app = app.replace('/*CHAPTERS*/', 'const MCH = ' + json.dumps({'books': chap['books'], 'mock': chap['mock']}, ensure_ascii=False, separators=(',', ':')) + ';')
+app = app.replace('/*CHAPTERS*/', 'const MCH = ' + json.dumps({'books': chap['books']}, ensure_ascii=False, separators=(',', ':')) + ';')
 for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js'), ('/*COACH*/', 'coach.js'), ('/*GROWTH*/', 'growth.js')]:
     app = app.replace(mark, open(src + fn, encoding='utf8').read().rstrip('\n'))
 open(os.path.join(root, 'index.html'), 'w', encoding='utf8', newline='\n').write(app)

@@ -868,19 +868,8 @@ function readCourseForm(m, base){
 }
 
 // ---------- mocks ----------
-// Year 13 December 2026 mock timetable from school. Each row shows only if the student takes that subject.
-const MOCK_TIMETABLE = [
-  { s:'econ', d:'2026-12-08', p:'P5&6', room:'Sports Hall', dur:'2 hours', covers:'Paper 3: Microeconomics and macroeconomics (every theme)' },
-  { s:'psych', d:'2026-12-09', p:'P5&6', room:'Sports Hall', dur:'2 hours', covers:'Y12 and Y13 content: Issues and debates, Research methods, Approaches and Attachment' },
-  { s:'maths', d:'2026-12-17', p:'P5&6', room:'Sports Hall', dur:'2 hours', covers:'Pure book 2 chapters 2 and 3, Stats chapter 1, chapter 9, Mechanics chapter 5 (forces and friction, mainly slopes)' },
-];
-const MOCK_OLD_TOPICS = ['p-id','p-app','p-att','p-rm','m-diff','m-kin','m-exp','m-proof', ...TOPICS.filter(t=>t.s==='econ').map(t=>t.id)];
-// Maths: functions and graphs, sequences and series, regression and correlation (data, hypothesis tests, exponential models),
-// Pure chapter 9 (differentiation), and Mechanics chapter 5: forces and friction, which Pedro says is mainly slopes.
-// Kinematics is not in this mock, and within forces the mock shows only slope (inclined plane) material.
-const MOCK_DEFAULT_TOPICS = ['p-id','p-app','p-att','p-rm','m-alg','m-seq','m-data','m-hyp','m-exp','m-diff','m-force', ...TOPICS.filter(t=>t.s==='econ').map(t=>t.id)];
-const MOCK_V2_TOPICS = ['p-id','p-app','p-att','p-rm','m-alg','m-seq','m-data','m-hyp','m-diff','m-force','fm-edexcel:de', ...TOPICS.filter(t=>t.s==='econ').map(t=>t.id)];
-const MOCK_DEFAULT = () => ({ title:'December mocks', date:'2026-12-08', topics: MOCK_DEFAULT_TOPICS.slice(), school:true, v:5 });
+// The student sets every mock: a name, a date per subject, the topics, and (for maths) the exact textbook chapters.
+const MOCK_DEFAULT = () => ({ title:'Mocks', date:'', topics:[] });
 // Year 13 sit their exams in the summer of this academic year; Year 12 a year later.
 function y13Year(){ const d = new Date(); return d.getMonth() >= 7 ? d.getFullYear() + 1 : d.getFullYear(); }
 function examYear(){ return S.settings.examYear || y13Year(); }
@@ -891,45 +880,27 @@ function cardOn(c){ const t = TOPIC[c[1]]; return !!t && mySubj().includes(t.s) 
 const GRADES = ['A*','A','B','C','D','E','U'];
 function gradeGap(s){ const g = S.settings.grades[s]; return g ? Math.max(0, GRADES.indexOf(g[0]) - GRADES.indexOf(g[1])) : 1; }
 function subjWeight(s){ return Math.min(1.15, 0.7 + 0.15 * gradeGap(s)); }
+const MOCK_CLEAN = new WeakMap();
 function mockCfg(){
-  const m = S.settings.mock;
-  if (!m || !Array.isArray(m.topics)) return MOCK_DEFAULT();
-  // Saved before the school timetable arrived: untouched defaults get the new topics, edited ones keep their topics and gain the timetable.
-  if (m.v === 4 && m.school) return Object.assign({}, m, { topics: m.topics.filter(id => id !== 'm-kin'), v:5 });
-  if (m.v === 3 && m.school) return Object.assign({}, m, { topics: m.topics.filter(id => !id.startsWith('fm-edexcel:') && id !== 'm-kin'), v:5 });
-  if (m.v === 2 && m.school && m.topics.slice().sort().join() === MOCK_V2_TOPICS.slice().sort().join()) return Object.assign({}, m, { topics: MOCK_DEFAULT_TOPICS.slice(), v:3 });
-  if (m.title === 'December mocks' && !m.v) return m.topics.slice().sort().join() === MOCK_OLD_TOPICS.slice().sort().join() ? MOCK_DEFAULT() : Object.assign({}, m, { school:true, v:2 });
-  return m;
+  const m = S.settings.mock; if (!m || !Array.isArray(m.topics)) return MOCK_DEFAULT();
+  if (!m.school && !m.v) return m;
+  // Saved while the December 2026 school timetable was built in: drop those rules, and that mock itself if it is over.
+  let c = MOCK_CLEAN.get(m); if (!c) { const last = [m.date, ...Object.values(m.dates || {})].filter(Boolean).sort().pop(); c = m.title === 'December mocks' && (!last || daysTo(last) < 0) ? MOCK_DEFAULT() : Object.assign({}, m); delete c.school; delete c.v; MOCK_CLEAN.set(m, c); }
+  return c;
 }
-function mockRow(s){ return mockCfg().school ? MOCK_TIMETABLE.find(r => r.s ? r.s === s : (courseOf(s) || {}).pack === r.pack) || null : null; }
-function mockDate(s){ const c = mockCfg(); return (c.dates && c.dates[s]) || (mockRow(s) || {}).d || c.date || ''; }
+function mockDate(s){ const c = mockCfg(); return (c.dates && c.dates[s]) || c.date || ''; }
 function mockOn(){ return mockCfg().topics.length > 0 && mockTopics().length > 0; }
 // A subject's mock topics stay in focus until the day of that subject's mock, then drop out.
 function mockTopics(s){ return mockCfg().topics.filter(id => TOPIC[id] && topicOn(TOPIC[id]) && mySubj().includes(TOPIC[id].s) && (!s || TOPIC[id].s === s) && mockDate(TOPIC[id].s) && daysTo(mockDate(TOPIC[id].s)) >= 0); }
 function mockSubjs(){ return mySubj().filter(s => mockTopics(s).length).sort((a,b) => mockDate(a).localeCompare(mockDate(b))); }
 function nextMockSubj(){ return mockSubjs()[0] || null; }
 const daysWord = (n) => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
-// Mock forces = slopes: only slope cards (plus the core ideas slopes use), slope exam questions and slope drills.
-// Sequences and series = arithmetic and geometric only (no binomial expansion, recurrence or periodic sequences).
-// For each focused topic: which cards stay in mock mode, and the flag on its exam questions and drill generators.
-const MOCK_FOCUS = {
-  'm-force': { card: /^(Slope:|Friction|Resolving forces|Newton's second law|Equilibrium|Weight|Connected particles)/, flag: 'slope' },
-  'm-seq': { card: /^(Arithmetic|Geometric|Sum to infinity)/, flag: 'ag' },
-};
-function mockCardOk(c){ const f = c && MOCK_FOCUS[c[1]]; return !f || f.card.test(c[2]); }
-function mockQOk(q){ const f = MOCK_FOCUS[q.t]; return !f || !!q[f.flag]; }
-function mockCards(s){ return mockTopics(s).flatMap(id => BYTOPIC[id] || []).filter(id => mockCardOk(CARD[id])); }
-// Economics Paper 3 December mock: extract-based questions worth 5, 8, 12 and 25 marks.
-const P3_MARKS = [5, 8, 12, 25];
-// Questions marked focus cover the teacher's list for the mock: aid; costs, revenue and profit; negative externalities;
-// inflation; monetary policy; supply-side policy. Most are modelled on real Edexcel questions, named in q.ref.
-function p3Mock(q){ return q.s === 'econ' && q.paper === 'Paper 3' && /^(Extract|Figure)/.test(q.q) && P3_MARKS.includes(q.marks); }
-function econMockOn(){ return mockOn() && mockTopics('econ').length > 0; }
-function mockExamQs(s){ const ts = mockTopics(s), mathsMock = ts.some(id => TOPIC[id].s === 'maths'); return EXAMQ.filter(q => (!s || q.s === s) && (q.s === 'maths' && q.book ? mathsMock && inMyMock(q) : ts.includes(q.t) && mockQOk(q))).sort((a,b) => (a.s==='econ' && b.s==='econ' ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus || (b.paper==='Paper 3') - (a.paper==='Paper 3') : 0)); }
+function mockCards(s){ return mockTopics(s).flatMap(id => BYTOPIC[id] || []); }
+// Maths can be narrowed to exact textbook chapters. With none ticked, every chapter of the ticked topics counts.
+function mockChaps(){ const c = mockCfg().chapters; return Array.isArray(c) ? c.filter(k => { const [b, ch] = k.split('|'); return mchap(b, ch); }) : []; }
+function mockExamQs(s){ const ts = new Set(mockTopics(s)); return EXAMQ.filter(q => (!s || q.s === s) && (q.s === 'maths' && q.book ? inMyMock(q) : ts.has(q.t))); }
 function startMockReview(s){ const ids = mockCards(s); if (!ids.length) { toast('No cards in your mock topics'); return; } STUDY = reviewSession({ title: mockCfg().title + ' review', s: s||null, ids: priorityCards(ids, 40), review:true }, 'mock-review'); window.scrollTo(0,0); render(); }
-// The maths mock's forces questions are mainly on slopes, so slope questions come first within that topic.
-const slopeFirst = (a,b) => !!(b.slope || b.ag) - !!(a.slope || a.ag);
-function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || slopeFirst(a,b))[0]; }
+function nextMockQ(s){ return mockExamQs(s).sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]))[0]; }
 // ---------- maths formula sheet ----------
 // The Pearson Edexcel 9MA0 formula booklet ("Mathematical formulae and statistical tables", A Level Mathematics section),
 // plus a separate tab of the formulae that are NOT in the booklet and must be learnt. Opens beside any maths question.
@@ -998,10 +969,11 @@ const chapLabel = (b, c) => { const C = mchap(b, c); return C ? `Ch${C.n} ${C.na
 const chapFull = (b, c) => `${bookShort(b)} · ${chapLabel(b, c)}`;
 const qChapTxt = (q) => q && q.book ? `${chapFull(q.book, q.chapter)} · ${q.subtopic}` : '';
 const qTopicName = (q) => q.book ? chapFull(q.book, q.chapter) : TOPIC[q.t].name;
-const inMyMock = (x) => !!x && MCH.mock.some(([b, c]) => x.book === b && x.chapter === c);
-const myMockNames = () => MCH.mock.map(([b, c]) => chapFull(b, c)).join(', ');
+const mathsMockOn = () => mockTopics('maths').length > 0;
+const inMyMock = (x) => { if (!x || !mathsMockOn()) return false; const c = mockChaps(); return c.length ? c.includes(x.book + '|' + x.chapter) : mockTopics('maths').includes(x.t); };
+const myMockNames = () => { const c = mockChaps(); return !mathsMockOn() ? 'none set' : c.length ? c.map(k => chapFull(...k.split('|'))).join(', ') : 'every chapter of these topics: ' + mockTopics('maths').map(id => TOPIC[id].name).join(', '); };
 // One filter, shared by Exam questions and Maths drills: the My Mock Exam preset, or year → book → chapter → sub-topic.
-function mf(){ const f = S.settings.mf; if (f && typeof f === 'object') return f; return (S.settings.mf = { preset: mockOn() && mockTopics('maths').length > 0, year:0, book:'', chap:'', sub:'' }); }
+function mf(){ const f = S.settings.mf; if (f && typeof f === 'object') { if (f.preset && !mathsMockOn()) f.preset = false; return f; } return (S.settings.mf = { preset: mathsMockOn(), year:0, book:'', chap:'', sub:'' }); }
 function mfOn(){ const f = mf(); return !!(f.preset || f.year || f.book || f.chap || f.sub); }
 function mfMatch(x){ const f = mf(); if (!x || !x.book || !MBOOK[x.book]) return false; if (f.preset) return inMyMock(x);
   return (!f.year || MBOOK[x.book].year === f.year) && (!f.book || x.book === f.book) && (!f.chap || x.chapter === f.chap) && (!f.sub || x.subtopic === f.sub); }
@@ -1010,9 +982,9 @@ function mfHTML(pool, noun){
   const f = mf(), n = (pred) => pool.filter(pred).length;
   const books = MCH.books.filter(b => !f.year || b.year === f.year);
   const C = f.chap && mchap(f.book, f.chap);
-  return `<section class="card stack s-maths" style="gap:10px"><div class="row between" style="align-items:flex-start"><div><h3>Textbook chapters</h3><p class="small muted">Pearson Edexcel Year 1 and Year 2 books. Narrow down to one book, chapter and exact skill, or tap My Mock Exam.</p></div><span class="pill neutral">${plural(pool.filter(x => !mfOn() || mfMatch(x)).length, noun)}</span></div>
-    <div class="row" style="gap:8px"><button class="btn sm ${f.preset ? 'primary' : ''}" data-mfp aria-pressed="${!!f.preset}">${ic('star')} My Mock Exam</button>${mfOn() ? '<button class="btn ghost sm" data-mfx>Show all chapters</button>' : ''}</div>
-    ${f.preset ? `<p class="tiny muted" style="margin:0"><b>Only these chapters:</b> ${esc(myMockNames())}.</p>` : `
+  return `<section class="card stack s-maths" style="gap:10px"><div class="row between" style="align-items:flex-start"><div><h3>Textbook chapters</h3><p class="small muted">Pearson Edexcel Year 1 and Year 2 books. Narrow down to one book, chapter and exact skill${mathsMockOn() ? ', or tap My Mock Exam' : ''}.</p></div><span class="pill neutral">${plural(pool.filter(x => !mfOn() || mfMatch(x)).length, noun)}</span></div>
+    <div class="row" style="gap:8px">${mathsMockOn() ? `<button class="btn sm ${f.preset ? 'primary' : ''}" data-mfp aria-pressed="${!!f.preset}">${ic('star')} My Mock Exam</button>` : ''}${mfOn() ? '<button class="btn ghost sm" data-mfx>Show all chapters</button>' : ''}</div>
+    ${f.preset ? `<p class="tiny muted" style="margin:0"><b>In your mock:</b> ${esc(myMockNames())}. <a href="#progress">Change it in Progress, Mocks focus</a>.</p>` : `
     <div class="seg" role="group" aria-label="Year">${[[0,'Both years'],[1,'Year 1'],[2,'Year 2']].map(([v,l]) => `<button data-mfy="${v}" aria-pressed="${(f.year||0)===v}">${l}</button>`).join('')}</div>
     <div class="grid g3">
       <label class="stack" style="gap:4px"><span class="tiny muted">Book</span><select data-mfb><option value="">All books</option>${books.map(b => `<option value="${b.id}" ${f.book===b.id?'selected':''}>${esc(b.name)} (${n(x => x.book===b.id)})</option>`).join('')}</select></label>
@@ -1041,7 +1013,7 @@ function mathsTutorRules(){ return `Maths is Pearson Edexcel 9MA0, taught from t
 ${mathsBookList()}
 Whenever you set, pick or suggest a maths question (a quiz question, a practice question or a worked example), first fix its exact book, chapter and sub-topic, show it in brackets like [Y2 Pure · Ch9 Differentiation · Implicit differentiation], and keep the whole question inside that chapter. When they are working on a question, keep hints and follow-up questions inside that question's chapter.
 ${mathsScopeRules()}
-Their "My Mock Exam" chapters: ${myMockNames()}.`; }
+${mathsMockOn() ? `Their "My Mock Exam" chapters: ${myMockNames()}.` : ''}`; }
 function mathsScopeLine(q){ const C = q && q.book && mchap(q.book, q.chapter); return C ? `\nTEXTBOOK SECTION: Pearson Edexcel ${MBOOK[q.book].name}, Chapter ${C.n} ${C.name}, sub-topic: ${q.subtopic}. Credit any correct method, but keep your feedback and suggested improvements to this chapter's methods: never tell them to use a technique from a later chapter or from the other year's book.` : ''; }
 // Claude writes a new maths question on one exact chapter and sub-topic. It is kept in S.genq and joins the question list.
 let GENQ_SIG = null;
@@ -1080,7 +1052,7 @@ async function genMathsQ(b, c, sub, marks){
 }
 function genCardHTML(){
   if (!SAMPLE) return '';
-  const f = mf(); if (!GQ.key) GQ.key = f.chap ? f.book + '|' + f.chap : MCH.mock[0].join('|');
+  const f = mf(); if (!GQ.key) GQ.key = f.chap ? f.book + '|' + f.chap : (mockChaps()[0] || MCH.books[0].id + '|' + MCH.books[0].chapters[0].id);
   const [b, c] = GQ.key.split('|'), C = mchap(b, c); if (!C.subs.includes(GQ.sub)) GQ.sub = f.chap === c && f.sub ? f.sub : C.subs[0];
   return `<section class="card stack s-maths" style="gap:10px"><div><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} New question from Claude</h3><p class="small muted">Claude writes an original 9MA0-style question with a mark scheme on one exact chapter and sub-topic. It never mixes Year 1 with Year 2, or neighbouring chapters. The question joins your list.</p></div>
     <div class="grid g3"><label class="stack" style="gap:4px"><span class="tiny muted">Chapter</span><select id="gqC">${MCH.books.map(B => `<optgroup label="${esc(B.name)}">${B.chapters.map(x => `<option value="${B.id}|${x.id}" ${GQ.key === B.id + '|' + x.id ? 'selected' : ''}>${esc(bookShort(B.id))} Ch${x.n} ${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
@@ -1576,7 +1548,7 @@ function baseTasks(){
   const mt = subs.includes('maths') ? ranked.filter(t=>t.s==='maths' && GEN[t.id] && GEN[t.id].length)[0] : null;
   if (mt) tasks.push({ key:'drill-'+mt.id, s:'maths', icon:'drills', title:`Maths drill: ${mt.name}`, sub:`10 fresh questions with worked solutions · ${whyTopic(mt)}`, go:()=>startDrill(mt.id, 'drill-'+mt.id) });
   const xsl = (ph >= 2 ? ['psych','econ','maths'] : ['psych','econ']).filter(x=>subs.includes(x)), xs = ms && mockExamQs(ms).length ? ms : xsl.length ? xsl[d % xsl.length] : subs[0];
-  const xq = (mockPool && mockExamQs(xs).length ? mockExamQs(xs) : EXAMQ.filter(q=>q.s===xs && topicOn(TOPIC[q.t]))).slice().sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]) || (mockPool ? slopeFirst(a,b) : 0))[0];
+  const xq = (mockPool && mockExamQs(xs).length ? mockExamQs(xs) : EXAMQ.filter(q=>q.s===xs && topicOn(TOPIC[q.t]))).slice().sort((a,b)=>(bestExam(a.id)??-1)-(bestExam(b.id)??-1) || weakness(TOPIC[b.t])-weakness(TOPIC[a.t]))[0];
   profileTasks().forEach(x => { if (!tasks.some(y => y.key === x.key)) tasks.push(x); });
   if (xq && !xr.length) tasks.push({ key:'exam-'+xq.id, s:xs, icon:'exam', title:`Exam question: ${xq.marks}-marker`, sub:`${SUBJ[xs].short} · ${TOPIC[xq.t].name} · ${bestExam(xq.id) == null ? 'not tried yet, ' : ''}${whyTopic(TOPIC[xq.t])}`, go:()=>openExam(xq.id, 'exam-'+xq.id) });
   return tasks;
@@ -1712,7 +1684,7 @@ function mockBanner(){
     <div class="row between" style="align-items:flex-start;flex-wrap:nowrap;gap:12px"><div style="min-width:0"><p class="mock-tag">Focus mode</p><h3>${esc(c.title)}</h3><p class="small muted">Next: ${esc(SUBJ[subj[0]].name)}, ${fmtDate(mockDate(subj[0]),{weekday:'long',day:'numeric',month:'long'})} · ${ready}% of mock cards mastered</p></div>
       <div class="mock-n"><b class="mono">${n}</b><span>${n===0?'today':n===1?'day to go':'days to go'}</span></div></div>
     ${subj.map(s=>`<div class="stack s-${s}" style="gap:8px"><div class="row between"><b>${SUBJ[s].name}</b><button class="btn sm ghost" data-mockrev="${s}">Review</button></div>
-      ${(()=>{ const r = mockRow(s), dd = mockDate(s), k = daysTo(dd); return `<div class="small"><b>${fmtDate(dd,{weekday:'short',day:'numeric',month:'short'})}</b> <span class="muted">· ${k===0?'today':k===1?'tomorrow':k+' days'}</span>${r ? `<div class="tiny muted">${esc(r.p)} · ${esc(r.room)} · ${esc(r.dur)}</div><div class="tiny muted" style="margin-top:2px">${esc(r.covers)}</div>` : ''}</div>`; })()}
+      ${(()=>{ const dd = mockDate(s), k = daysTo(dd); return `<div class="small"><b>${fmtDate(dd,{weekday:'short',day:'numeric',month:'short'})}</b> <span class="muted">· ${k===0?'today':k===1?'tomorrow':k+' days'}</span></div>`; })()}
       <div class="stack" style="gap:6px">${(mockTopics(s).length > 4 ? mockTopics(s).map(id=>TOPIC[id]).sort((a,b)=>weakness(b)-weakness(a)).slice(0,3) : mockTopics(s).map(id=>TOPIC[id])).map(t=>{ const st = topicStats(t.id); return `<a href="#sets" data-mockt="${t.id}" class="small" style="display:block;color:inherit;text-decoration:none"><div class="row between"><span>${esc(t.name)}</span><span class="mono tiny muted">${Math.round(st.mastery*100)}%</span></div><div class="bar" style="margin-top:3px"><i style="width:${Math.round(st.mastery*100)}%"></i></div></a>`; }).join('')}</div>
       ${mockTopics(s).length > 4 ? `<div class="tiny muted">Weakest 3 of ${mockTopics(s).length} topics shown</div>` : ''}
       <button class="btn sm" data-mockq="${s}" style="align-self:flex-start">${ic('exam')} Exam question</button></div>`).join('')}
@@ -1859,7 +1831,7 @@ function modeNotes(set){
 // Mock paper: several exam questions under one timer, then marked against the mark schemes (or by Claude).
 function paperSel(s){
   // Maths papers come from textbook chapters: My Mock Exam (default), the chapters picked in the filter, or all/one paper.
-  if (s === 'maths') { const p = PAPER_SEL.p; if (p === 'filter' && mfOn() && !mf().preset) return 'filter'; if (p === 'all' || /^Paper/.test(p)) return p; return 'mymock'; }
+  if (s === 'maths') { const p = PAPER_SEL.p; if (p === 'filter' && mfOn() && !mf().preset) return 'filter'; if (p === 'all' || /^Paper/.test(p) || !mathsMockOn()) return /^Paper/.test(p) ? p : 'all'; return 'mymock'; }
   const mk = mockOn() && mockExamQs(s).length > 0, p = ['mymock','filter'].includes(PAPER_SEL.p) ? 'auto' : PAPER_SEL.p; if (SETS[p] && SETS[p].s !== s) return mk ? 'mock' : 'all'; return p === 'auto' ? (mk ? 'mock' : 'all') : p === 'mock' && !mk ? 'all' : p; }
 // School practice papers in the app: questions with the same q.set, sat in order as one paper.
 // Pairs marked EITHER/OR in the paper (e.g. 1(d) or 1(e)) give one question: the one tried less.
@@ -2002,7 +1974,7 @@ function mixedPracticeSet(n = 20){
   // Before the mocks, mix only the learned mock topics (once there are at least two).
   const mt = mockOn() ? ts.filter(t => mockTopics().includes(t.id)) : []; if (mt.length >= 2) ts = mt;
   if (ts.length < 2) return null;
-  const queues = ts.map(t => priorityCards((BYTOPIC[t.id] || []).filter(id => cs(id) && (mt.length < 2 || mockCardOk(CARD[id]))), n)); const ids = [];
+  const queues = ts.map(t => priorityCards((BYTOPIC[t.id] || []).filter(id => cs(id)), n)); const ids = [];
   while (ids.length < n && queues.some(q => q.length)) queues.forEach(q => { if (q.length && ids.length < n) ids.push(q.shift()); });
   return { title: mt.length >= 2 ? 'Mixed practice: mock topics' : 'Mixed practice', s:null, ids, autoStart:true, mixed:true };
 }
@@ -2062,7 +2034,7 @@ function startMode(mode, set, taskKey){
 // scope 'mock': only cards from mock topics; 'other': everything else. Until the mocks end, daily review splits in two.
 function dueIds(filter, scope){
   const mt = scope && mockOn() ? new Set(mockTopics()) : null;
-  return CARDS.filter(c=>cardOn(c) && isDue(c[0]) && (!filter || TOPIC[c[1]].s===filter) && (!mt || (scope==='mock') === (mt.has(c[1]) && mockCardOk(c)))).map(c=>c[0]);
+  return CARDS.filter(c=>cardOn(c) && isDue(c[0]) && (!filter || TOPIC[c[1]].s===filter) && (!mt || (scope==='mock') === mt.has(c[1]))).map(c=>c[0]);
 }
 function startReview(filter, scope, cap){
   if (scope && !mockOn()) scope = null;
@@ -2250,7 +2222,7 @@ function modeLearn(set, taskKey){
 // Questions marked hard (full exam-standard, multi-part) come before shorter warm-up ones on the same topic.
 // After Learn: exam-style questions on the topic just learnt, answered and marked in the app.
 // Added by wrapping modeLearn, so its end screen gains the panel without changes inside Learn itself.
-function practiceQs(tid, n){ const p3 = econMockOn() && mockTopics('econ').includes(tid); return EXAMQ.filter(q => q.t === tid).sort((a,b) => (p3 ? p3Mock(b) - p3Mock(a) || !!b.focus - !!a.focus : 0) || (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || !!b.hard - !!a.hard || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
+function practiceQs(tid, n){ return EXAMQ.filter(q => q.t === tid).sort((a,b) => (bestExam(a.id)==null?0:1) - (bestExam(b.id)==null?0:1) || !!b.hard - !!a.hard || (bestExam(a.id)??0) - (bestExam(b.id)??0) || a.marks - b.marks).slice(0, n); }
 // Extract-based questions start with the extract, so show their final sentence (the actual task) instead.
 function pxText(q){ const s = q.q.includes('\n\n') ? q.q.slice(q.q.lastIndexOf('\n\n') + 2) : /^Extract/.test(q.q) ? q.q.slice(q.q.lastIndexOf('. ', q.q.length - 3) + 2) : q.q; return s.length > 120 ? s.slice(0, 120).replace(/\s\S*$/, '') + '…' : s; }
 function practiceAfterLearnHTML(tid){
@@ -2296,11 +2268,7 @@ function examLearnt(){
 // Every question ready today. Until the mocks are over, only mock topics (tiers 0 and 1: due again, then new).
 function examReviewPool(){
   const learnt = examLearnt(), now = dayNum(), mk = mockOn(), mt = mk ? new Set(mockTopics()) : null;
-  // Before the Economics mock, its questions are only the teacher's mock topics in the mock's format (extracts; 5, 8, 12 and 25 marks),
-  // whether or not the topic has been learnt in the app yet.
-  const em = econMockOn() && mySubj().includes('econ');
-  let qs = EXAMQ.filter(q => (learnt.has(q.t) || (em && q.focus)) && TOPIC[q.t] && topicOn(TOPIC[q.t]) && mySubj().includes(q.s) && (!mt || mt.has(q.t)));
-  if (em) qs = qs.filter(q => q.s !== 'econ' || q.focus);
+  const qs = EXAMQ.filter(q => learnt.has(q.t) && TOPIC[q.t] && topicOn(TOPIC[q.t]) && mySubj().includes(q.s) && (!mt || mt.has(q.t)) && !(q.s === 'maths' && q.book && mathsMockOn() && !inMyMock(q)));
   return qs.map(q => {
     const sc = examSched(q.id); if (sc && sc.due > now) return null;
     const mock = !!(mt && mt.has(q.t));
@@ -2687,7 +2655,7 @@ function vExam(m){
     ${ownCardHTML(EXAM_FILTER)}
     ${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>{ const qs = setQs(id), tot = qs.reduce((a,q)=>a+q.marks,0), done = EXAMQ.filter(q=>q.set===id && S.exam[q.id]).length; return `<section class="card row between s-${d.s}" style="gap:10px"><div><h3>${esc(d.name)}</h3><p class="small muted">${esc(d.sub)} · ${plural(qs.length,'question')} · ${tot} marks · about ${qs.reduce((a,q)=>a+minsFor(q),0)} minutes${d.either?' · EITHER/OR gives you the one you have tried less':''}${done?` · ${done} tried`:''}</p></div><button class="btn primary sm" data-setgo="${id}">${ic('exam')} Sit it</button></section>`; }).join('')}
     <section class="card stack s-${EXAM_FILTER}" style="gap:10px"><div><h3>Timed mock paper</h3><p class="small muted">A set of questions under one timer, then marked against the mark schemes, or by Claude in one go. Questions you haven't tried come first.</p></div>
-      <div class="row" style="gap:8px"><select id="ppP" style="width:auto">${EXAM_FILTER === 'maths' ? `<option value="mymock" ${paperSel('maths')==='mymock'?'selected':''}>My Mock Exam chapters</option>${mfOn() && !mf().preset ? `<option value="filter" ${paperSel('maths')==='filter'?'selected':''}>${esc(mfLabel())}</option>` : ''}` : ''}${EXAM_FILTER !== 'maths' && mockOn() && mockExamQs(EXAM_FILTER).length ? `<option value="mock" ${paperSel(EXAM_FILTER)==='mock'?'selected':''}>${esc(mockCfg().title)} topics</option>` : ''}${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>`<option value="${id}" ${paperSel(EXAM_FILTER)===id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="all" ${paperSel(EXAM_FILTER)==='all'?'selected':''}>All papers</option>${papers.map(p=>`<option ${paperSel(EXAM_FILTER)===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
+      <div class="row" style="gap:8px"><select id="ppP" style="width:auto">${EXAM_FILTER === 'maths' ? `${mathsMockOn() ? `<option value="mymock" ${paperSel('maths')==='mymock'?'selected':''}>My Mock Exam chapters</option>` : ''}${mfOn() && !mf().preset ? `<option value="filter" ${paperSel('maths')==='filter'?'selected':''}>${esc(mfLabel())}</option>` : ''}` : ''}${EXAM_FILTER !== 'maths' && mockOn() && mockExamQs(EXAM_FILTER).length ? `<option value="mock" ${paperSel(EXAM_FILTER)==='mock'?'selected':''}>${esc(mockCfg().title)} topics</option>` : ''}${Object.entries(SETS).filter(([id,d])=>d.s===EXAM_FILTER && setQs(id).length).map(([id,d])=>`<option value="${id}" ${paperSel(EXAM_FILTER)===id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="all" ${paperSel(EXAM_FILTER)==='all'?'selected':''}>All papers</option>${papers.map(p=>`<option ${paperSel(EXAM_FILTER)===p?'selected':''}>${p}</option>`).join('')}</select><select id="ppM" style="width:auto">${[[25,'About 25 marks'],[45,'About 45 marks'],[80,'About 80 marks']].map(([v,l])=>`<option value="${v}" ${PAPER_SEL.m===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn primary sm" id="ppGo">${ic('exam')} Start mock paper</button></div></section>
     <div class="seg" role="group" aria-label="Question length">${[['all','All'],['s','Short (≤5)'],['m','Medium (6-10)'],['l','Extended (12+)'],...(EXAMQ.some(q=>q.s===EXAM_FILTER && q.draw)?[['d','Diagrams']]:[]),['new','Not tried']].map(([k,l])=>`<button data-len="${k}" aria-pressed="${EXAM_LEN===k}">${l}</button>`).join('')}</div>
     ${EXAM_TOPIC?`<div class="row"><span class="pill subj s-${EXAM_FILTER}">${esc(TOPIC[EXAM_TOPIC].name)}</span><button class="btn ghost sm" id="clearT">Show all topics</button></div>`:''}
     <div class="stack" style="gap:10px">${list.length ? '' : '<div class="empty">No questions match. Try another filter.</div>'}${list.map(q=>{ const b = bestExam(q.id); const n = (S.exam[q.id]||[]).length; return `<button class="topic-row s-${q.s}" data-q="${q.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="tiny muted">${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : TOPIC[q.t].name)} · <b>${q.marks} marks</b>${q.draw ? ' · <b style="color:var(--sc,var(--accent))">Diagram</b>' : ''}${q.gen ? ' · Written by Claude' : ''}</div><div class="nm" style="margin-top:3px">${esc(q.q.length>150?q.q.slice(0,150)+'…':q.q)}</div></div><div style="text-align:right">${pausedFor(q.id) ? '<span class="pill warn">Paused</span> ' : ''}${b==null?'<span class="pill neutral">Not tried</span>':`<span class="pill ${b>=.75?'good':b>=.55?'warn':'bad'}">Best ${Math.round(b*100)}%</span><div class="tiny muted" style="margin-top:3px">${plural(n,'attempt')}</div>`}</div></button>`; }).join('')}</div>
@@ -3017,8 +2985,8 @@ function vDrills(m){
   const chs = []; MCH.books.forEach(b => b.chapters.forEach(c => { const g = gens.filter(x => x.book === b.id && x.chapter === c.id); if (g.length && (!mfOn() || g.some(mfMatch))) chs.push([b, c, g]); }));
   m.innerHTML = `<div class="stack s-maths"><div><div class="eyebrow">Edexcel 9MA0</div><h1>Maths drills</h1><p class="muted" style="margin-top:6px;max-width:64ch">Unlimited questions with new numbers every time, checked instantly with a worked solution. Each drill belongs to one textbook chapter and skill. Rounding: give the accuracy asked for; small rounding differences are accepted.</p></div>
     ${mfHTML(gens, 'drill type')}
-    <div class="row"><button class="btn ${!mfOn() || f.preset ? 'primary' : ''}" id="myMockDrill">${ic('star')} My Mock Exam drill</button>${mfOn() && !f.preset ? `<button class="btn primary" id="fDrill" ${gens.some(mfMatch) ? '' : 'disabled'}>${ic('drills')} Drill: ${esc(mfLabel())}</button>` : ''}<button class="btn" id="mixed">${ic('shuffle')} Mixed drill from your weakest topics</button></div>
-    ${MCH.books.filter(b => chs.some(x => x[0] === b)).map(b => `<div class="stack" style="gap:8px"><h3>${esc(b.name)}</h3><div class="grid g2">${chs.filter(x => x[0] === b).map(([B, c, g]) => { const d = (S.drillsCh || {})[B.id + '|' + c.id]; const skills = [...new Set(g.map(x => x.subtopic))]; return `<button class="topic-row s-maths" data-ch="${B.id}|${c.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="nm">Ch${c.n} ${esc(c.name)}${inMyMock({ book:B.id, chapter:c.id }) ? ` <span class="pill" style="font-size:.68rem">Mock</span>` : ''}</div><div class="tiny muted">${esc(skills.join(' · '))}</div></div><div>${d ? `<span class="pill ${d.r/d.n>=.8?'good':d.r/d.n>=.6?'warn':'bad'}">${d.r}/${d.n}</span>` : '<span class="pill neutral">New</span>'}</div></button>`; }).join('')}</div></div>`).join('') || '<div class="empty">No drills in these chapters yet. Try Exam questions, or ask Claude for a question there.</div>'}</div>`;
+    <div class="row">${mathsMockOn() ? `<button class="btn ${!mfOn() || f.preset ? 'primary' : ''}" id="myMockDrill">${ic('star')} My Mock Exam drill</button>` : ''}${mfOn() && !f.preset ? `<button class="btn primary" id="fDrill" ${gens.some(mfMatch) ? '' : 'disabled'}>${ic('drills')} Drill: ${esc(mfLabel())}</button>` : ''}<button class="btn" id="mixed">${ic('shuffle')} Mixed drill from your weakest topics</button></div>
+    ${MCH.books.filter(b => chs.some(x => x[0] === b)).map(b => `<div class="stack" style="gap:8px"><h3>${esc(b.name)}</h3><div class="grid g2">${chs.filter(x => x[0] === b).map(([B, c, g]) => { const d = (S.drillsCh || {})[B.id + '|' + c.id]; const skills = [...new Set(g.map(x => x.subtopic))]; return `<button class="topic-row s-maths" data-ch="${B.id}|${c.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="nm">Ch${c.n} ${esc(c.name)}${g.some(inMyMock) ? ` <span class="pill" style="font-size:.68rem">Mock</span>` : ''}</div><div class="tiny muted">${esc(skills.join(' · '))}</div></div><div>${d ? `<span class="pill ${d.r/d.n>=.8?'good':d.r/d.n>=.6?'warn':'bad'}">${d.r}/${d.n}</span>` : '<span class="pill neutral">New</span>'}</div></button>`; }).join('')}</div></div>`).join('') || '<div class="empty">No drills in these chapters yet. Try Exam questions, or ask Claude for a question there.</div>'}</div>`;
   bindMf(m, render);
   on(m,'[data-ch]','click',e=>startDrill('ch:' + e.currentTarget.dataset.ch));
   on(m,'#mixed','click',()=>startDrill('mixed'));
@@ -3106,8 +3074,10 @@ function vProgress(m){
     <section class="card pad-lg"><h2>Revision plan to summer ${examYear()}</h2><div style="margin-top:8px">${phases.map(([n,when,name,txt])=>`<div class="phase ${ph===n?'now':''}"><div><div class="mono small ph-n" style="font-weight:700">${when}</div>${ph===n?'<span class="pill good" style="margin-top:4px">You are here</span>':''}</div><div><h3>${name}</h3><p class="small muted" style="margin-top:3px">${txt}</p></div></div>`).join('')}</div></section>
     <section class="card pad-lg stack" id="mockBox"><div class="row between"><h2>Mocks focus</h2><span class="tiny muted">${mockOn()?'Next mock '+daysWord(daysTo(mockDate(nextMockSubj()))):'Not active'}</span></div>
       <p class="small muted">Pick the dates and the topics in your next mocks. Until each subject's mock, Home, Today's plan, mixed practice, exam questions and drills focus on its topics, nearest mock first. Clear the dates to turn focus mode off.</p>
-      <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Name</span><input type="text" id="mockTitle" value="${esc(mockCfg().title)}"></label><label class="stack" style="gap:4px"><span class="small muted">${mockCfg().school ? 'Date for any other subject' : 'First mock date'}</span><input type="date" id="mockDate" value="${esc(mockCfg().date||'')}"></label></div>
-      <div class="grid g3">${mySubj().map(s=>`<div class="stack s-${s}" style="gap:4px"><b class="small">${SUBJ[s].name}</b><input type="date" data-mdate="${s}" value="${esc(mockDate(s))}" aria-label="${esc(SUBJ[s].name)} mock date">${mockRow(s) ? `<span class="tiny muted">${esc(mockRow(s).p)} · ${esc(mockRow(s).room)} · ${esc(mockRow(s).dur)}</span>` : ''}${liveTopics(s).map(t=>`<label class="row small" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" data-mtopic="${t.id}" ${mockCfg().topics.includes(t.id)?'checked':''} style="margin-top:3px"><span>${esc(t.name)}</span></label>`).join('')}</div>`).join('')}</div>
+      <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Name</span><input type="text" id="mockTitle" value="${esc(mockCfg().title)}"></label><label class="stack" style="gap:4px"><span class="small muted">First mock date (any subject without its own)</span><input type="date" id="mockDate" value="${esc(mockCfg().date||'')}"></label></div>
+      <div class="grid g3">${mySubj().map(s=>`<div class="stack s-${s}" style="gap:4px"><b class="small">${SUBJ[s].name}</b><input type="date" data-mdate="${s}" value="${esc(mockDate(s))}" aria-label="${esc(SUBJ[s].name)} mock date">${liveTopics(s).map(t=>`<label class="row small" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" data-mtopic="${t.id}" ${mockCfg().topics.includes(t.id)?'checked':''} style="margin-top:3px"><span>${esc(t.name)}</span></label>`).join('')}</div>`).join('')}</div>
+      ${mySubj().includes('maths') ? `<details ${mockChaps().length ? 'open' : ''}><summary class="small" style="cursor:pointer"><b>Maths: exact textbook chapters</b> <span class="muted">${mockChaps().length ? plural(mockChaps().length, 'chapter') + ' ticked' : 'optional. Leave empty to include every chapter of the topics above'}</span></summary>
+        <div class="grid g3" style="margin-top:10px">${MCH.books.map(b => `<div class="stack" style="gap:4px"><b class="small">${esc(b.name)}</b>${b.chapters.map(c => `<label class="row small" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" data-mchap="${b.id}|${c.id}" ${mockChaps().includes(b.id + '|' + c.id) ? 'checked' : ''} style="margin-top:3px"><span>Ch${c.n} ${esc(c.name)}</span></label>`).join('')}</div>`).join('')}</div></details>` : ''}
     </section>
     <section class="card pad-lg stack"><h2>Settings</h2>
       <div class="grid g2"><label class="stack" style="gap:4px"><span class="small muted">Name</span><input type="text" id="setName" value="${esc(S.settings.name)}"></label>
@@ -3152,9 +3122,12 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'[data-syear]','click',e=>{ S.settings.examYear = +e.currentTarget.dataset.syear; CUSTOM_SIG = null; save(); render(); toast(`Exams set to summer ${S.settings.examYear}`); });
   bindPsychOpts(m, ()=>{ render(); toast('Paper 3 options saved'); });
   const mockSave = () => { S.settings.mock = JSON.parse(JSON.stringify(mockCfg())); save(); renderNav(); };
-  on(m,'[data-mdate]','change',e=>{ mockSave(); (S.settings.mock.dates ||= {})[e.target.dataset.mdate] = e.target.value || ''; if (!e.target.value && !mockRow(e.target.dataset.mdate)) delete S.settings.mock.dates[e.target.dataset.mdate]; save(); render(); toast(e.target.value ? 'Mock date saved' : 'Mock date cleared'); });
+  // A mock with a date but no topics would do nothing, so a new date starts with everything ticked.
+  const tickAll = (s) => { const ts = S.settings.mock.topics; if (!ts.some(id => TOPIC[id] && TOPIC[id].s === s)) ts.push(...liveTopics(s).map(t => t.id)); };
+  on(m,'[data-mchap]','change',e=>{ mockSave(); const set = new Set(mockChaps()); e.target.checked ? set.add(e.target.dataset.mchap) : set.delete(e.target.dataset.mchap); S.settings.mock.chapters = MCH.books.flatMap(b => b.chapters.map(c => b.id + '|' + c.id)).filter(k => set.has(k)); save(); });
+  on(m,'[data-mdate]','change',e=>{ mockSave(); const s = e.target.dataset.mdate, dates = (S.settings.mock.dates ||= {}); if (e.target.value) { dates[s] = e.target.value; tickAll(s); } else delete dates[s]; save(); render(); toast(e.target.value ? 'Mock date saved' : 'Mock date cleared'); });
   on(m,'#mockTitle','change',e=>{ mockSave(); S.settings.mock.title = e.target.value.trim() || 'Mocks'; save(); });
-  on(m,'#mockDate','change',e=>{ mockSave(); S.settings.mock.date = e.target.value || ''; save(); render(); toast(e.target.value ? 'Mock date saved' : 'Focus mode off'); });
+  on(m,'#mockDate','change',e=>{ mockSave(); S.settings.mock.date = e.target.value || ''; if (e.target.value && !S.settings.mock.topics.length) mySubj().forEach(tickAll); save(); render(); toast(e.target.value ? 'Mock date saved' : 'Focus mode off'); });
   on(m,'[data-mtopic]','change',e=>{ mockSave(); const id = e.target.dataset.mtopic; const ts = new Set(S.settings.mock.topics); e.target.checked ? ts.add(id) : ts.delete(id); S.settings.mock.topics = TOPICS.map(t=>t.id).filter(x=>ts.has(x)); save(); });
   on(m,'#setGoal','change',e=>{ S.settings.goal = Math.max(10, Math.min(400, +e.target.value || 60)); save(); renderNav(); });
   on(m,'[data-grade]','change',e=>{ S.settings.grades[e.target.dataset.grade][+e.target.dataset.i] = e.target.value; save(); });
