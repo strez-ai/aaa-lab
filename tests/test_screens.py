@@ -49,3 +49,10 @@ def test_no_question_or_page_scrolls_sideways_on_a_phone(lab):
       Object.values(pick).forEach(q => { openExam(q.id); if (over()) out.push(q.id); }); STUDY = null;
       ['home','sets','review','exam','papers','drills','progress'].forEach(v => { VIEW = v; render(); if (over()) out.push(v); }); return out; })()""")
     assert not wide, wide
+
+def test_tab_labels_fit_with_wide_fonts_and_large_text(lab):
+    for size in ('m', 'xl'):
+        d = lab.device(state=student(settings={'textSize': size}), size=(360, 640))
+        d.js("{ const s = document.createElement('style'); s.textContent = '.tabbar *{font-family:Verdana,\"DejaVu Sans\",sans-serif!important;letter-spacing:.4px}'; document.head.append(s); render(); }")
+        r = d.js("[...document.querySelectorAll('.tabbar .nav-a')].map(a => [a.textContent, a.querySelector('span').getBoundingClientRect().width - a.clientWidth, parseFloat(getComputedStyle(a).fontSize)])")
+        assert len(r) == 7 and all(x[1] <= 0 and x[2] >= 6.5 for x in r), (size, r); d.close()

@@ -3195,9 +3195,15 @@ function renderNav(){
   document.body.classList.toggle('studying', !!STUDY);
   document.getElementById('rail').innerHTML = `<a class="rail-brand" href="#home" aria-label="AAA Lab home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>AAA Lab</a>` + navHTML() + railFoot();
   document.getElementById('tabbar').innerHTML = navItems().map(([k,l]) => `<a class="nav-a" href="#${k}" ${VIEW===k||(VIEW==='topic'&&k==='sets')?'aria-current="page"':''}>${ic(k)}<span>${l==='Exam Qs'?'Exam':l==='Past papers'?'Papers':l==='Maths drills'?'Drills':l}</span></a>`).join('');
+  fitTabs();
   const ne = nextExam(); const cc = document.getElementById('countChip');
   cc.textContent = ne ? `${daysTo(ne.d)} days to ${SUBJ[ne.s].short} ${ne.p}` : '';  cc.hidden = !ne;
 }
+// Phone fonts and the large text setting differ in width, so the tab labels shrink together until the longest one fits its tab.
+function fitTabs(){ const tb = document.getElementById('tabbar'), as = [...tb.querySelectorAll('.nav-a')]; as.forEach(a => { a.style.fontSize = ''; }); if (!as.length || !as[0].offsetWidth) return;
+  const k = Math.min(1, ...as.map(a => { const w = a.querySelector('span').getBoundingClientRect().width; return w ? (a.clientWidth - 4) / w : 1; }));
+  if (k < 1) { const px = parseFloat(getComputedStyle(as[0]).fontSize) * k; as.forEach(a => { a.style.fontSize = px.toFixed(2) + 'px'; }); } }
+window.addEventListener('resize', () => fitTabs());
 function railFoot(){ const t = today(); const g = S.settings.goal; return `<div class="rail-foot"><div class="eyebrow">Today</div><div class="mono" style="font-size:1.4rem;font-weight:700">${t.c}<span class="faint" style="font-size:.9rem">/${g}</span></div><div class="tiny muted">cards studied</div><div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, t.c/g*100)}%"></i></div>${(()=>{ const ne = nextExam(); return ne ? `<div class="tiny" style="margin-top:12px"><b class="mono" style="font-size:1rem">${daysTo(ne.d)}</b> <span class="muted">days to ${esc(SUBJ[ne.s].short)} ${esc(ne.p)}</span></div>` : ''; })()}</div>`; }
 function render(){
   applyTextSize(); applyTheme(); if (!STUDY) fsClose();
