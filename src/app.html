@@ -1803,7 +1803,7 @@ function vTopic(m){
     ${cc ? `<div class="row"><button class="btn sm ${ids.length?'':'primary'}" id="mk">${ic('spark')} ${ids.length?'Make more cards':'Make cards with Claude'}</button><button class="btn sm" id="pst">Paste cards</button><button class="btn sm ghost" id="prq">${ic('exam')} Practice question</button>${ids.length?`<button class="btn sm ghost" id="edc">${TOPIC_EDIT?'Done editing':'Edit cards'}</button>`:''}</div>` : ''}
     ${cc && PASTE_FOR === t.id ? pasteBoxHTML(t.id) : ''}
     ${!ids.length ? `<div class="empty">No cards yet. Press <b>Make cards with Claude</b>: Claude writes them for your exact course, then you paste them here.</div>` : `<div class="modes">
-      ${[['flash','Flashcards','Flip, then rate how well you knew it'],['learn','Learn','Adaptive rounds: choose, then recall'],['write','Write','Type the answer from memory'],['match','Match','Race to pair terms and answers'],['test','Test','A mixed practice test, scored']].map(([k,n,d])=>`<button class="mode" data-mode="${k}">${ic(k)}<b>${n}</b><span>${d}</span></button>`).join('')}
+      ${[['flash','Flashcards','Flip, then rate how well you knew it'],['learn','Learn','Read it once, then write it from memory until it sticks'],['write','Write','Type the answer from memory'],['match','Match','Race to pair terms and answers'],['test','Test','A mixed practice test, scored']].map(([k,n,d])=>`<button class="mode" data-mode="${k}">${ic(k)}<b>${n}</b><span>${d}</span></button>`).join('')}
       <button class="mode" data-notes="1">${ic('notes')}<b>Notes</b><span>One-page summary with exam tips, printable</span></button>
       ${hasDrill?`<button class="mode" data-drill="1">${ic('drills')}<b>Drill</b><span>Endless generated maths questions</span></button>`:''}
       ${exN?`<button class="mode" data-exam="1">${ic('exam')}<b>Exam Qs</b><span>${plural(exN,'question')} with mark schemes</span></button>`:''}
@@ -2196,9 +2196,12 @@ function modeLearn(set, taskKey){
   if (!prog().left.length) resetLearn(pk);
   const src = prog().left;
   const pool = priorityCards(src, Math.min(src.length, 8));
-  const items = pool.map(id=>({ id, stage:0, wrongs:0 })); // stage 0 = mcq, 1 = written, 2 = done
-  const st = { q:[...items], cur:null, answered:null, typed:'', check:null, total: items.length*2, doneSteps:0 };
-  const nextQ = () => { st.cur = st.q.shift() || null; st.answered = null; st.typed = ''; st.check = null; st.dunno = false; st.peek = false; if (st.cur && st.cur.stage===0) st.opts = shuffle([CARD[st.cur.id], ...distractors(CARD[st.cur.id])]); };
+  // Learn is recall only: a card never answered before is read once in full (stage 0), then every card is written from memory (stage 1)
+  // and keeps coming back until it is known (stage 2). A card moved back returns two cards later, so it is not just echoed.
+  const items = pool.map(id=>({ id, stage: cs(id) ? 1 : 0, wrongs:0 }));
+  const st = { q:[...items], cur:null, typed:'', check:null, total: items.length + items.filter(i=>!i.stage).length, doneSteps:0 };
+  const nextQ = () => { st.cur = st.q.shift() || null; st.typed = ''; st.check = null; st.dunno = false; };
+  const later = () => { st.q.splice(Math.min(st.q.length, 2), 0, st.cur); nextQ(); };
   nextQ();
   const o = { render(m){
     if (!st.cur) {
@@ -2215,19 +2218,13 @@ function modeLearn(set, taskKey){
       on(m,'#done','click',endStudy); on(m,'#again','click',()=>{ STUDY = modeLearn(set, taskKey); render(); }); return; }
     const c = CARD[st.cur.id]; const t = TOPIC[c[1]];
     let inner = '';
-    if (st.peek) { // read the whole answer first, then get tested on it a few cards later; never counts for or against the card
-      inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · read</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
+    if (st.cur.stage === 0) { // reading is not an answer, so nothing is recorded for the card
+      inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · new, read it</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
         <div class="feedback" id="fullAnswer"><div class="eyebrow" style="margin-bottom:6px">Full answer</div><div>${esc(c[3])}</div></div>
-        <p class="small muted">Read it through, then say it back without looking. ${st.q.length ? 'You will be tested on it shortly.' : 'You will be tested on it next.'}</p><button class="btn primary" id="peekOk" style="align-self:flex-end">Continue</button></div>`;
-    } else if (st.cur.stage === 0) {
-      const cut = st.opts.some(x => brief(x[3], 200) !== x[3]), fresh = !cs(c[0]) && !st.cur.shown;
-      inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · choose</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
-        <div class="stack" style="gap:8px">${st.opts.map((x,i)=>{ let cl=''; if(st.answered!=null){ if(x[0]===c[0]) cl='right'; else if(i===st.answered) cl='wrong'; } return `<button class="opt ${cl}" data-o="${i}" ${st.answered!=null?'disabled':''}><span class="k">${i+1}</span>${esc(brief(x[3], 200))}</button>`; }).join('')}</div>
-        ${st.answered==null && (cut || fresh) ? `<div class="row between" style="gap:10px">${cut ? '<span class="tiny muted" id="cutNote" style="flex:1;min-width:180px">Answers are shortened here. You see the full one after you choose.</span>' : '<span></span>'}${fresh ? '<button class="btn ghost sm" id="peek">New to me, show me first</button>' : ''}</div>` : ''}
-        ${st.answered!=null?`<div class="feedback ${st.opts[st.answered][0]===c[0]?'ok':'no'}"><b>${st.opts[st.answered][0]===c[0]?'Correct.':'Not quite.'}</b> <span class="small">${esc(c[3])}</span>${st.opts[st.answered][0]!==c[0]?`<div class="small muted" style="margin-top:6px">The answer you picked describes <b>${esc(st.opts[st.answered][2])}</b>.</div>`:''}</div><button class="btn primary" id="next" style="align-self:flex-end">Continue</button>`:''}</div>`;
+        <p class="small muted">Read it, look away and say it back. You will write it from memory ${st.q.length ? 'shortly' : 'next'}.</p><button class="btn primary" id="readOk" style="align-self:flex-end">Continue</button></div>`;
     } else {
       inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · recall</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
-        ${st.check==null?`<textarea id="typed" placeholder="Write the key points from memory…">${esc(st.typed)}</textarea><div class="row between"><button class="btn ghost sm" id="dunno">I don't know</button><button class="btn primary" id="checkBtn">Check</button></div>`:
+        ${st.check==null?`<textarea id="typed" placeholder="Write the key points from memory. Short notes are fine.">${esc(st.typed)}</textarea><div class="row between"><button class="btn ghost sm" id="dunno">I don't know</button><button class="btn primary" id="checkBtn">Check</button></div>`:
         `<div class="compare">${st.typed.trim()?`<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Your answer</div><div class="mine">${esc(st.typed.trim())}</div></div>`:''}<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Model answer</div><div>${esc(c[3])}</div></div></div>${st.typed?`<div><div class="small muted" style="margin-bottom:4px">Key terms you used (${st.check.hits.length}/${st.check.keys.length}):</div>${kwHTML(st.check)}</div>`:''}
         ${deepenPrompt(c)}
         <p class="small muted">${st.dunno ? 'No problem. It comes back again shortly so you can try it from memory.' : st.check.ratio>=.5?'Looks like you got the main ideas. Be honest: did you know it?':st.check.ratio<.25?`You used ${st.check.hits.length} of ${st.check.keys.length} key terms. If this would lose marks in the exam, choose Not yet.`:'You may have missed some key ideas. Be honest: did you know it?'}</p>
@@ -2236,16 +2233,13 @@ function modeLearn(set, taskKey){
     const tp = prog();
     m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`, tp ? `<span class="tiny muted">${isTopic ? 'Topic' : 'Set'}: ${tp.k}/${tp.n} learnt</span>` : '');
     quitHandler(m); bindDeepen(m, c);
-    on(m,'[data-o]','click',e=>{ st.answered = +e.currentTarget.dataset.o; const ok = st.opts[st.answered][0]===c[0]; if(ok) st.doneSteps++; else { st.cur.wrongs++; recordResult(c[0], false); } o.render(m); });
-    on(m,'#next','click',()=>{ if (st.opts[st.answered][0]===c[0]) st.cur.stage=1; st.q.splice(Math.min(st.q.length, st.cur.stage===0?2:st.q.length), 0, st.cur); nextQ(); o.render(m); });
-    on(m,'#peek','click',()=>{ st.peek = st.cur.shown = true; o.render(m); window.scrollTo(0, 0); });
-    on(m,'#peekOk','click',()=>{ st.q.splice(Math.min(st.q.length, 2), 0, st.cur); nextQ(); o.render(m); });
+    on(m,'#readOk','click',()=>{ st.cur.stage=1; st.doneSteps++; later(); o.render(m); window.scrollTo(0, 0); });
     on(m,'#typed','input',e=>{ st.typed = e.target.value; });
     on(m,'#checkBtn','click',()=>{ st.check = checkTyped(st.typed, c[3]); o.render(m); });
     on(m,'#dunno','click',()=>{ st.typed=''; st.dunno = true; st.check = checkTyped('', c[3]); o.render(m); });
-    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; if (ok) { st.cur.stage=2; st.doneSteps++; recordResult(c[0], st.cur.wrongs===0); noteLearnt(pk, c[0]); if (c[1] !== pk && TOPIC[c[1]]) noteLearnt(c[1], c[0]); nextQ(); } else { st.cur.wrongs++; recordResult(c[0], false); st.cur.stage=0; st.doneSteps--; st.q.splice(Math.min(st.q.length,2),0,st.cur); nextQ(); } o.render(m); });
+    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; if (ok) { st.cur.stage=2; st.doneSteps++; recordResult(c[0], st.cur.wrongs===0); noteLearnt(pk, c[0]); if (c[1] !== pk && TOPIC[c[1]]) noteLearnt(c[1], c[0]); nextQ(); } else { st.cur.wrongs++; recordResult(c[0], false); later(); } o.render(m); window.scrollTo(0, 0); });
     m.querySelector('#typed')?.focus();
-  }, key(e,m){ if (st.cur && st.cur.stage===0 && !st.peek && st.answered==null && '1234'.includes(e.key) && !e.target.closest('textarea,input')) m.querySelector(`[data-o="${+e.key-1}"]`)?.click(); else if (e.key==='Enter' && !e.target.closest('textarea')) m.querySelector('#next, #peekOk')?.click(); } };
+  }, key(e,m){ if (e.key==='Enter' && !e.target.closest('textarea,button')) m.querySelector('#readOk')?.click(); } };
   return o;
 }
 
