@@ -16,9 +16,9 @@ function erf(x) { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.
 const Phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
 const fmt = (x, dp) => Number(x.toFixed(dp)).toString();
 const G = 9.8;
-// Slope (inclined plane) questions: the December maths mock's forces questions are mainly on slopes.
+// Slope (inclined plane) questions.
 const slope = (f) => (f.slope = true, f);
-// Arithmetic and geometric sequence/series questions: the December maths mock's sequences section is only these.
+// Arithmetic and geometric sequence/series questions.
 const ag = (f) => (f.ag = true, f);
 
 const GEN = {

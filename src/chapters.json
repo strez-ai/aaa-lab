@@ -541,27 +541,5 @@
     }
    ]
   }
- ],
- "mock": [
-  [
-   "Y2_Pure",
-   "Ch2_Functions_and_Graphs"
-  ],
-  [
-   "Y2_Pure",
-   "Ch3_Sequences_and_Series"
-  ],
-  [
-   "Y2_Pure",
-   "Ch9_Differentiation"
-  ],
-  [
-   "Y2_Stats",
-   "Stats_Y2_Ch1_Regression_Correlation_Hypothesis_Testing"
-  ],
-  [
-   "Y2_Mech",
-   "Mech_Y2_Ch5_Forces_and_Friction"
-  ]
  ]
 }
