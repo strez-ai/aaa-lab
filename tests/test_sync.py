@@ -116,3 +116,9 @@ def test_someone_elses_account_does_not_get_my_progress(lab):
 def test_app_opens_when_the_first_download_fails(lab):
     d = lab.device(state=student(), open=False); d.call('Page.addScriptToEvaluateOnNewDocument', source="{ const f = window.fetch; let n = 0; window.fetch = (u, o) => String(u) === 'content.json' && n++ < 2 ? Promise.reject(new TypeError('Failed to fetch')) : f(u, o); }")
     d.open(); assert d.js("document.querySelector('.dash') !== null")
+
+def test_saving_keeps_what_another_tab_wrote_a_moment_ago(lab):
+    # Written from the page itself, so no "storage" event arrives: the same as saving before hearing from the other tab.
+    d = lab.device(state=student()); d.js(STUDY % 'mine')
+    d.js("{ const o = JSON.parse(localStorage.getItem('aaalab.v1')); o.cards.theirs = [2,1,1,0,0,0,0,Date.now()]; localStorage.setItem('aaalab.v1', JSON.stringify(o)); }")
+    d.js(STUDY % 'later'); assert set(json.loads(d.js("localStorage.getItem('aaalab.v1')"))['cards']) == {'mine', 'theirs', 'later'}
