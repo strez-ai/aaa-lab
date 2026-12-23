@@ -24,6 +24,8 @@ const snap = (id, j) => ({ id, exists: () => j.data != null, data: () => j.data,
 export const getFirestore = () => ({}); export const doc = (db, ...p) => ({ path: p.join('/'), id: p[p.length - 1] });
 export const getDoc = async r => snap(r.id, await call('get', { path: r.path }));
 export const setDoc = async (r, data) => { await call('set', { path: r.path, data }); };
+export const collection = (db, p) => p; export const where = (f, o, v) => ({ f, v }); export const query = (c, w) => ({ c, w });
+export const getDocs = async q => { const j = await call('list', { path: q.c, field: q.w.f, value: q.w.v }); return { forEach: fn => j.docs.forEach(([id, data]) => fn({ id, data: () => data })) }; };
 export const deleteDoc = async r => { await call('delete', { path: r.path }); };
 export const runTransaction = async (db, fn) => { for (let i = 0; i < 6; i++) { let read = null, write = null;
   const out = await fn({ get: async r => { read = await call('get', { path: r.path }); return snap(r.id, read); }, set: (r, data) => { write = { path: r.path, data }; } });
@@ -48,6 +50,7 @@ class Cloud:
         if op == 'get' and self.slow_get: time.sleep(self.slow_get)
         with self.lock:
             if self.fail and op in self.fail_ops: return {'error': self.fail}
+            if op == 'list': return {'docs': [[k.split('/', 1)[1], v[0]] for k, v in self.docs.items() if k.split('/')[0] == b['path'] and b['value'] in v[0].get(b['field'], [])]}
             data, version = self.docs.get(b['path'], (None, 0))
             if op == 'get': return {'data': data, 'version': version}
             if op == 'delete': self.docs.pop(b['path'], None); return {}

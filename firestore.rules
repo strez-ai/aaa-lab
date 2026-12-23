@@ -1,0 +1,38 @@
+rules_version = '2';
+// Security rules for AAA Lab. Changing this file does nothing by itself: paste it into Firebase, Firestore Database, Rules, and press Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function linked(a, b) { return exists(/databases/$(database)/documents/links/$(a + '_' + b)); }
+
+    // Progress: only its owner.
+    match /users/{uid} { allow read, write: if signedIn() && me() == uid; }
+
+    // Friend codes: anyone signed in can look one up if they know it, no one can list them.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && code.matches('^[A-Z2-9]{8}$') && request.resource.data.keys().hasOnly(['uid', 'at']) && request.resource.data.uid == me();
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // What friends see: its owner, and people linked to them.
+    match /board/{uid} {
+      allow get: if signedIn() && (me() == uid || linked(me(), uid) || linked(uid, me()));
+      allow create, update: if signedIn() && me() == uid && request.resource.data.keys().hasOnly(['v', 'name', 'd', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 24
+        && request.resource.data.d is string && request.resource.data.d.size() <= 2000;
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // A friendship: made only by someone who has the other person's code, removed by either.
+    match /links/{id} {
+      allow read: if signedIn() && me() in resource.data.users;
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['users', 'code', 'at'])
+        && request.resource.data.users.size() == 2 && request.resource.data.users[0] == me() && request.resource.data.users[1] != me()
+        && id == me() + '_' + request.resource.data.users[1]
+        && get(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.uid == request.resource.data.users[1];
+      allow delete: if signedIn() && me() in resource.data.users;
+    }
+  }
+}

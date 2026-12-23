@@ -1,4 +1,4 @@
-# Rebuilds content.json (cards + exam questions) and index.html (app.html with the maths chapter list, drills.js, tutor.js, coach.js and growth.js inlined).
+# Rebuilds content.json (cards + exam questions) and index.html (app.html with the maths chapter list, drills.js, tutor.js, coach.js, growth.js, time.js and friends.js inlined).
 import json, hashlib, sys, os
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = os.path.join(root, 'src') + '/'
@@ -106,9 +106,9 @@ for w in worked:
 s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib, 'worked': worked}, ensure_ascii=False, separators=(',', ':'))
 open(os.path.join(root, 'content.json'), 'w', encoding='utf8', newline='\n').write(s)
 app = open(src + 'app.html', encoding='utf8').read()
-assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1 and app.count('/*COACH*/') == 1 and app.count('/*GROWTH*/') == 1
+assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1 and app.count('/*COACH*/') == 1 and all(app.count(k) == 1 for k in ('/*GROWTH*/', '/*TIME*/', '/*FRIENDS*/'))
 app = app.replace('/*CHAPTERS*/', 'const MCH = ' + json.dumps({'books': chap['books']}, ensure_ascii=False, separators=(',', ':')) + ';')
-for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js'), ('/*COACH*/', 'coach.js'), ('/*GROWTH*/', 'growth.js')]:
+for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js'), ('/*COACH*/', 'coach.js'), ('/*GROWTH*/', 'growth.js'), ('/*TIME*/', 'time.js'), ('/*FRIENDS*/', 'friends.js')]:
     app = app.replace(mark, open(src + fn, encoding='utf8').read().rstrip('\n'))
 open(os.path.join(root, 'index.html'), 'w', encoding='utf8', newline='\n').write(app)
 print(len(cards), 'cards,', len(exam), 'exam questions,', len(worked), 'worked examples,', len(s) // 1024, 'KB')
