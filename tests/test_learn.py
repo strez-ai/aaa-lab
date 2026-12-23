@@ -30,3 +30,14 @@ def test_shortened_options_say_so(lab):
         assert d.js("!!document.querySelector('#cutNote')") == cut; both.add(cut)
     assert True in both
     d.js("document.querySelector('.opt').click()"); assert not d.js("!!document.querySelector('#cutNote')"); assert d.js("document.querySelector('.feedback').innerText.includes(%s)" % FULL)
+
+def test_right_pick_shows_the_full_answer_before_recall(lab):
+    d = lab.device(state=student(), size=(390, 844)); d.js("S.cards = {}; S.learnProg = {}"); d.js(START); first = d.js(PROMPT); full = d.js(FULL)
+    d.js("[...document.querySelectorAll('.opt')].find(b => b.textContent.slice(1) === brief(%s, 200)).click()" % FULL)
+    said = d.js("document.querySelector('.feedback.ok')?.innerText"); assert said and 'Correct.' in said and full in said, said
+    assert not d.js("!!document.querySelector('#typed')"); d.js("document.querySelector('#next').click()"); assert d.js(PROMPT) != first, 'recall comes later, not straight away'
+    for _ in range(40):  # answer everything else until the first card returns
+        if d.js(PROMPT) == first: break
+        d.js("(document.querySelector('.opt') || document.querySelector('#dunno')).click()"); d.js("document.querySelector('#next, [data-self]').click()")
+    assert d.js(PROMPT) == first and d.js("!!document.querySelector('#typed')"); assert full not in d.js("document.querySelector('.qbox').innerText")
+    d.js("document.querySelector('#checkBtn').click()"); assert full in d.js("document.querySelector('.qbox').innerText"); assert not d.errors, d.errors

@@ -2236,8 +2236,8 @@ function modeLearn(set, taskKey){
     const tp = prog();
     m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`, tp ? `<span class="tiny muted">${isTopic ? 'Topic' : 'Set'}: ${tp.k}/${tp.n} learnt</span>` : '');
     quitHandler(m); bindDeepen(m, c);
-    on(m,'[data-o]','click',e=>{ st.answered = +e.currentTarget.dataset.o; const ok = st.opts[st.answered][0]===c[0]; if(ok){ st.cur.stage=1; st.doneSteps++; } else { st.cur.wrongs++; recordResult(c[0], false); } o.render(m); });
-    on(m,'#next','click',()=>{ st.q.splice(Math.min(st.q.length, st.cur.stage===0?2:st.q.length), 0, st.cur); nextQ(); o.render(m); });
+    on(m,'[data-o]','click',e=>{ st.answered = +e.currentTarget.dataset.o; const ok = st.opts[st.answered][0]===c[0]; if(ok) st.doneSteps++; else { st.cur.wrongs++; recordResult(c[0], false); } o.render(m); });
+    on(m,'#next','click',()=>{ if (st.opts[st.answered][0]===c[0]) st.cur.stage=1; st.q.splice(Math.min(st.q.length, st.cur.stage===0?2:st.q.length), 0, st.cur); nextQ(); o.render(m); });
     on(m,'#peek','click',()=>{ st.peek = st.cur.shown = true; o.render(m); window.scrollTo(0, 0); });
     on(m,'#peekOk','click',()=>{ st.q.splice(Math.min(st.q.length, 2), 0, st.cur); nextQ(); o.render(m); });
     on(m,'#typed','input',e=>{ st.typed = e.target.value; });
