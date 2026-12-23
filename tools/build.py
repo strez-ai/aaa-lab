@@ -67,7 +67,7 @@ for pid, (meta, topics) in raw.items():
                 pseen.add(cid); pcards.append([cid, tid, q, a])
     empty = [t['name'] for t in out_topics if not any(c[1] == t['id'] for c in pcards)]
     if empty: sys.exit(f'{pid}: topics with no cards: {empty}')
-    open(os.path.join(outdir, pid + '.json'), 'w', encoding='utf8').write(json.dumps({'id': pid, 'topics': out_topics, 'cards': pcards}, ensure_ascii=False, separators=(',', ':')))
+    open(os.path.join(outdir, pid + '.json'), 'w', encoding='utf8', newline='\n').write(json.dumps({'id': pid, 'topics': out_topics, 'cards': pcards}, ensure_ascii=False, separators=(',', ':')))
     boards = [x.strip() for x in meta['board'].split('|')]
     lib.append({'id': pid, 'name': meta['name'], 'names': [meta['name']] + [x.strip() for x in meta.get('aliases', '').split('|') if x.strip()], 'board': boards[0], 'boards': boards, 'code': meta.get('code', ''), 't': len(out_topics), 'n': len(pcards), **{k: int(meta[k]) for k in ('from', 'until') if k in meta}})
     print(f'  {pid}: {len(out_topics)} topics, {len(pcards)} cards')
@@ -85,11 +85,11 @@ for q in exam:
     if key not in subs: sys.exit(f"{q['id']}: book/chapter {key} is not in chapters.json")
     if q.get('subtopic') not in subs[key]: sys.exit(f"{q['id']}: subtopic {q.get('subtopic')!r} is not a subtopic of {key[1]}")
 s = json.dumps({'cards': cards, 'exam': exam, 'lib': lib}, ensure_ascii=False, separators=(',', ':'))
-open(os.path.join(root, 'content.json'), 'w', encoding='utf8').write(s)
+open(os.path.join(root, 'content.json'), 'w', encoding='utf8', newline='\n').write(s)
 app = open(src + 'app.html', encoding='utf8').read()
 assert app.count('/*CHAPTERS*/') == 1 and app.count('/*DRILLS*/') == 1 and app.count('/*TUTOR*/') == 1 and app.count('/*COACH*/') == 1 and app.count('/*GROWTH*/') == 1
 app = app.replace('/*CHAPTERS*/', 'const MCH = ' + json.dumps({'books': chap['books'], 'mock': chap['mock']}, ensure_ascii=False, separators=(',', ':')) + ';')
 for mark, fn in [('/*DRILLS*/', 'drills.js'), ('/*TUTOR*/', 'tutor.js'), ('/*COACH*/', 'coach.js'), ('/*GROWTH*/', 'growth.js')]:
     app = app.replace(mark, open(src + fn, encoding='utf8').read().rstrip('\n'))
-open(os.path.join(root, 'index.html'), 'w', encoding='utf8').write(app)
+open(os.path.join(root, 'index.html'), 'w', encoding='utf8', newline='\n').write(app)
 print(len(cards), 'cards,', len(exam), 'exam questions,', len(s) // 1024, 'KB')

@@ -2767,17 +2767,32 @@ let CARDS = [], CARD = {}, BYTOPIC = {}, EXAMQ = [];
 const LS_KEY = 'aaalab.v1';
 const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, paused:{}, genq:{}, drillsCh:{}, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
 let S = blank();
-function loadLocal(){ try { const raw = localStorage.getItem(LS_KEY); if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){} }
+function loadLocal(){ let raw = null; try { raw = localStorage.getItem(LS_KEY); if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){ if (raw) try { localStorage.setItem(LS_KEY + '.damaged', raw); } catch(_){} } } // a copy that cannot be read is put aside, never overwritten
 const ALL_SUBJ = ['psych','maths','econ'];
 function mySubj(){ return [...(S.settings.subjects || ALL_SUBJ).filter(x => ALL_SUBJ.includes(x)), ...customCourses().map(c => c.id)]; }
 const isCustom = (sub) => !!(SUBJ[sub] && SUBJ[sub].custom);
 function myTopics(){ const a = mySubj(); return TOPICS.filter(t => a.includes(t.s) && topicOn(t)); }
 let saveTimer = null;
-function save(){ S.ts = Date.now(); try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){} clearTimeout(saveTimer); saveTimer = setTimeout(pushRemote, 3500); }
+let storeWarned = false;
+function storeLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); storeWarned = false; return true; } catch(e){ if (!storeWarned && SYNC.state !== 'ok') { storeWarned = true; toast('This device is out of storage, so new progress may not be kept. Use Copy progress in Settings now.', 9000); } return false; } }
+function save(){ S.ts = Date.now(); SYNC.rev++; SYNC.dirty = true; storeLocal(); clearTimeout(saveTimer); saveTimer = setTimeout(pushRemote, 3500); }
+// Stars carry the time they were switched on or off, so two devices can be combined without losing any.
+function toggleStar(id){ if (S.star[id]) delete S.star[id]; else S.star[id] = true; (S.starAt ||= {})[id] = Date.now(); save(); }
 function today(){ const k = dayNum(); return (S.days[k] ||= {c:0, l:0, x:0, d:0, m:0}); }
 
 // ---------- sync ----------
-const SYNC = { ref:null, gh:false, state:'local', busy:false, pending:false };
+// Every save reads the stored copy, combines it with this device's and writes the result, so nothing is overwritten unseen.
+// A failed save is tried again (5 s, 10 s, 20 s ... up to 5 minutes, and as soon as the connection or the window comes back).
+const SYNC = { ref:null, gh:false, state:'local', busy:false, pending:false, rev:0, dirty:false, tries:0, retry:null, warned:'' };
+const OWNER_KEY = 'aaalab.owner'; // which account the progress on this device belongs to
+const PACK_OVER = 120000; // compress above this many bytes: Claude's database takes 256 KB a document, Firestore 1 MB
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const within = (p, ms) => Promise.race([p, sleep(ms).then(() => { throw Object.assign(new Error('timed out'), { code:'timeout' }); })]);
+async function packState(o){ const json = JSON.stringify(o); return new Blob([json]).size > PACK_OVER && typeof CompressionStream !== 'undefined' ? progressCode(json) : json; }
+async function unpackState(p){ try { const o = String(p).startsWith('AAA2.') ? await readProgressCode(p) : JSON.parse(p); if (o && o.cards) return o; } catch(e){} throw Object.assign(new Error('unreadable'), { code:'unreadable' }); }
+const adds = (remote, mine) => JSON.stringify(mergeState(remote, mine)) !== JSON.stringify(remote); // does mine hold anything the stored copy lacks?
+// Bring the stored copy into this device. Does not redraw over a study session or a half-typed box.
+function absorb(r){ const next = mergeState(S, r); if (JSON.stringify(next) === JSON.stringify(S)) return; S = next; storeLocal(); CUSTOM_SIG = null; const a = document.activeElement; if (!STUDY && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); }
 // ---------- accounts (Firebase: Google or email sign-in, progress in Firestore users/{uid}) ----------
 const FIREBASE_CONFIG = { apiKey: "AIzaSyCXYy6bsGWYETjxZ6EzO3etrS0RYOvuAAw", authDomain: "aaa-lab-f061e.firebaseapp.com", projectId: "aaa-lab-f061e", storageBucket: "aaa-lab-f061e.firebasestorage.app", messagingSenderId: "679323826161", appId: "1:679323826161:web:33f032f68cf3684c95b650" }; // public web config, safe to commit
 const FB_V = '13.2.0';
@@ -2816,27 +2831,36 @@ async function signInEmail(email, pass, create){
 async function resetPassword(email){ try { await FB.au.sendPasswordResetEmail(FB.auth, email); toast('Password reset email sent'); } catch(e){ ACCOUNT.err = authMsg(e); render(); } }
 function startAccountSync(user){
   stopAccountSync(true); SYNC.gh = false;
-  const ref = FB.fs.doc(FB.db, 'users', user.uid); SYNC.fbRef = ref; setSync('warn','Connecting…');
-  SYNC.unsub = FB.fs.onSnapshot(ref, snap => {
-    if (snap.metadata && snap.metadata.hasPendingWrites) return;
-    if (snap.exists()) {
-      let r = null; try { r = JSON.parse(snap.data().p); } catch(e){}
-      if (r && r.cards) {
-        const before = JSON.stringify(S); const remoteOnboarded = !!(r.settings && r.settings.onboarded);
-        S = mergeState(S, r); if (remoteOnboarded) S.settings.onboarded = true;
-        const after = JSON.stringify(S);
-        if (after !== before) { try { localStorage.setItem(LS_KEY, after); } catch(e){} if (!STUDY) render(); }
-        if (after !== JSON.stringify(r) && S.settings.onboarded) pushRemote();
-      }
-    } else if (S.settings.onboarded) pushRemote();
-    setSync('ok','Synced');
-  }, () => setSync('warn','Sync retrying'));
+  try { const own = localStorage.getItem(OWNER_KEY);
+    if (own && own !== user.uid) { // another account's progress: put it aside for them, and pick up anything of this person's put aside earlier
+      localStorage.setItem(LS_KEY + '.' + own, JSON.stringify(S)); S = blank(); storeLocal(); CUSTOM_SIG = null; }
+    const mine = localStorage.getItem(LS_KEY + '.' + user.uid); if (mine) { S = mergeState(S, JSON.parse(mine)); if (storeLocal()) localStorage.removeItem(LS_KEY + '.' + user.uid); }
+    localStorage.setItem(OWNER_KEY, user.uid); } catch(e){}
+  SYNC.fbRef = FB.fs.doc(FB.db, 'users', user.uid); SYNC.tries = 0; setSync('warn','Connecting…'); fbListen();
 }
-function stopAccountSync(keep){ if (SYNC.unsub) { try { SYNC.unsub(); } catch(e){} } SYNC.unsub = null; SYNC.fbRef = null; if (!keep) setSync('local','Saved on this device'); }
+function fbListen(){
+  const ref = SYNC.fbRef;
+  SYNC.unsub = FB.fs.onSnapshot(ref, async snap => {
+    if (snap.metadata && snap.metadata.hasPendingWrites) return;
+    try {
+      const r = snap.exists() ? await unpackState(snap.data().p) : null; if (SYNC.fbRef !== ref) return;
+      if (r) absorb(r);
+      if (S.settings.onboarded && (!r || adds(r, S))) pushRemote(); else { SYNC.tries = 0; setSync('ok','Synced'); }
+    } catch(e){ if (SYNC.fbRef === ref) syncFailed(e); }
+  }, e => { if (SYNC.fbRef === ref) { SYNC.unsub = null; syncFailed(e); } }); // a failed listener is finished for good, so the retry starts a new one
+}
+function stopAccountSync(keep){ if (SYNC.unsub) { try { SYNC.unsub(); } catch(e){} } clearTimeout(SYNC.retry); SYNC.unsub = null; SYNC.fbRef = null; if (!keep) setSync('local','Saved on this device'); }
+// Progress leaves this device only after the account has confirmed it has all of it.
 async function signOutAccount(){
-  try { if (SYNC.fbRef) await FB.fs.setDoc(SYNC.fbRef, { v:1, ts:S.ts, p: JSON.stringify(S) }); } catch(e){}
-  stopAccountSync(); await FB.au.signOut(FB.auth);
-  S = blank(); try { localStorage.removeItem(LS_KEY); } catch(e){}
+  if (SYNC.leaving) return; SYNC.leaving = true; clearTimeout(saveTimer); clearTimeout(SYNC.retry); setSync('warn','Saving…');
+  let ok = false;
+  try { for (let i = 0; i < 60 && SYNC.busy; i++) await sleep(250);
+    if (!SYNC.busy) { SYNC.busy = true; try { await syncOnce(); ok = !SYNC.dirty; } finally { SYNC.busy = false; } } } catch(e){}
+  SYNC.leaving = false;
+  if (!ok) { SYNC.dirty = true; syncFailed({}); toast('Your latest progress could not be saved to your account, so you are still signed in. Check your connection and try again.', 7000); return; }
+  const user = ACCOUNT.user; stopAccountSync();
+  try { await FB.au.signOut(FB.auth); } catch(e){ startAccountSync(user); toast('Sign out did not work. Try again.', 4000); return; }
+  S = blank(); SYNC.dirty = false; CUSTOM_SIG = null; try { localStorage.removeItem(LS_KEY); localStorage.removeItem(OWNER_KEY); } catch(e){}
   STUDY = null; toast('Signed out. Your progress is saved in your account.'); go('home');
 }
 function accountHTML(where){
@@ -2881,28 +2905,35 @@ async function ghPull(){
   try { d = await gh('/gists/' + g.gist); } catch(e){ if (e.status !== 404) throw e; g.gist = await ghFindGist(); ghSet(g); d = await gh('/gists/' + g.gist); }
   const f = d.files && d.files[GIST_FILE]; if (!f) return null;
   let txt = f.content; if (f.truncated) txt = await (await fetch(f.raw_url, { cache:'no-store' })).text();
-  try { const o = JSON.parse(txt); return o && o.cards ? o : null; } catch(e){ return null; }
+  return unpackState(txt);
 }
-async function ghMergeRemote(){ const remote = await ghPull(); if (remote) { const before = JSON.stringify(S); S = mergeState(S, remote); if (JSON.stringify(S) !== before) { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){} if (!STUDY) render(); } } }
-async function ghPush(){ if (SYNC.overwrite) SYNC.overwrite = false; else await ghMergeRemote(); const g = ghGet(); await gh('/gists/' + g.gist, { method:'PATCH', body: JSON.stringify({ files:{ [GIST_FILE]: { content: JSON.stringify(S) } } }) }); }
+async function ghMergeRemote(){ const remote = await ghPull(); if (remote) absorb(remote); return remote; }
+async function ghPush(){ const remote = await ghMergeRemote(); if (remote && !adds(remote, S)) return; const g = ghGet(); await gh('/gists/' + g.gist, { method:'PATCH', body: JSON.stringify({ files:{ [GIST_FILE]: { content: JSON.stringify(S) } } }) }); }
 async function initGhSync(){
   if (SYNC.fbRef) return;
   setSync('warn','Connecting…');
   try { const g = ghGet(); if (!g.gist) { g.gist = await ghFindGist(); ghSet(g); } SYNC.gh = true; await ghMergeRemote(); setSync('ok','Synced'); pushRemote(); }
-  catch(e){ if (e.status === 401) { SYNC.gh = false; setSync('warn','Sync key not accepted'); } else { SYNC.gh = !!(ghGet()||{}).gist; setSync('local', navigator.onLine ? 'Sync retrying' : 'Offline, saved here'); } }
+  catch(e){ if (e.status === 401) { SYNC.gh = false; setSync('warn','Sync key not accepted'); } else { SYNC.gh = !!(ghGet()||{}).gist; if (SYNC.gh) syncFailed(e); else setSync('local', navigator.onLine ? 'Could not reach GitHub' : 'Offline, saved here'); } }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ghGet() && !(window.claude && window.claude.use)) { if (SYNC.gh) ghMergeRemote().then(()=>setSync('ok','Synced')).catch(()=>{}); else initGhSync(); } });
 window.addEventListener('online', () => { if (ghGet() && !(window.claude && window.claude.use)) initGhSync(); });
 function setSync(state, txt){ SYNC.state = state; const c = document.getElementById('syncChip'); c.className = 'chip ' + (state==='ok'?'ok':state==='warn'?'warn':''); document.getElementById('syncTxt').textContent = txt; }
 // Progress code: gzip-compressed JSON in base64, starting "AAA2." (older codes are plain base64 JSON).
-async function progressCode(){ const json = JSON.stringify(S); if (typeof CompressionStream === 'undefined') return btoa(unescape(encodeURIComponent(json))); const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return 'AAA2.' + btoa(bin); }
+async function progressCode(json = JSON.stringify(S)){ if (typeof CompressionStream === 'undefined') return btoa(unescape(encodeURIComponent(json))); const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); let bin = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return 'AAA2.' + btoa(bin); }
 async function readProgressCode(code){ code = code.replace(/\s+/g, ''); if (/%[0-9A-F]{2}/i.test(code)) code = decodeURIComponent(code); if (code.startsWith('AAA2.')) { const bin = atob(code.slice(5)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); } return JSON.parse(decodeURIComponent(escape(atob(code)))); }
 // One-tap move from the Claude version: it links to the web app with #sync=<code>; the app adds that progress on load.
 const APP_URL = 'https://strez-ai.github.io/aaa-lab/';
 function takeSyncHash(){ if (!location.hash.startsWith('#sync=')) return ''; const c = location.hash.slice(6); try { history.replaceState(null, '', location.pathname + location.search + '#progress'); } catch(e){} return c; }
-async function applySyncCode(code){ try { const o = await readProgressCode(code); if (!o || !o.cards) throw 0; const fresh = !S.settings.onboarded; S = mergeState(S, o); if (fresh && o.settings) S.settings = Object.assign(S.settings, o.settings); if (o.settings && o.settings.onboarded) S.settings.onboarded = true; save(); setTimeout(()=>toast('Progress from the Claude version added'), 300); } catch(e){ setTimeout(()=>toast('That sync link was cut off. Make a new one in the Claude version.'), 300); } }
+async function applySyncCode(code){ try { const o = await readProgressCode(code); if (!o || !o.cards) throw 0; const fresh = !S.settings.onboarded; addProgress(o); if (fresh && o.settings) S.settings = Object.assign(S.settings, o.settings); if (o.settings && o.settings.onboarded) S.settings.onboarded = true; save(); setTimeout(()=>toast('Progress from the Claude version added'), 300); } catch(e){ setTimeout(()=>toast('That sync link was cut off. Make a new one in the Claude version.'), 300); } }
+// Adding a backup by hand must work even after a reset, so the backup is treated as belonging to the current start.
+function addProgress(o){ S = mergeState(S, Object.assign({}, o, { resetAt: S.resetAt || 0 })); }
+const setUp = (o) => !!o.settings && o.settings.onboarded !== false;
 function mergeState(a, b){ // merge b into a
-  const out = JSON.parse(JSON.stringify(a));
+  const ra = a.resetAt||0, rb = b.resetAt||0;
+  if (ra > rb && (b.ts||0) <= ra) b = {}; // b is from before a reset
+  else if (rb > ra && (a.ts||0) <= rb) { const t = a; a = b; b = { settings: t.settings, ts: t.ts }; }
+  const out = JSON.parse(JSON.stringify(a)); for (const k of ['cards','exam','days','drills','match','done','star','settings']) out[k] ||= {};
+  if (ra || rb) out.resetAt = Math.max(ra, rb);
   for (const [id, cb] of Object.entries(b.cards||{})) { const ca = out.cards[id]; if (!ca || (cb[7]||0) > (ca[7]||0)) out.cards[id] = cb; }
   for (const [q, arr] of Object.entries(b.exam||{})) { const cur = out.exam[q] || []; const seen = new Set(cur.map(x=>x.at)); arr.forEach(x=>{ if(!seen.has(x.at)) cur.push(x); }); cur.sort((x,y)=>x.at-y.at); out.exam[q] = cur; }
   out.own ||= {}; for (const [k, v] of Object.entries(b.own||{})) { const cur = out.own[k]; if (!cur) { out.own[k] = v; continue; } const base = (v.upd||0) > (cur.upd||0) ? Object.assign({}, cur, v) : cur; const by = new Map([...(cur.tries||[]), ...(v.tries||[])].map(x=>[x.at, x])); base.tries = [...by.values()].sort((x,y)=>x.at-y.at); base.del = !!(cur.del || v.del); out.own[k] = base; }
@@ -2919,7 +2950,11 @@ function mergeState(a, b){ // merge b into a
   if (b.planEdit && (!out.planEdit || (b.planEdit.at||0) > (out.planEdit.at||0))) out.planEdit = b.planEdit;
   out.custom = out.custom || { courses:{}, sets:{} }; out.custom.courses ||= {}; out.custom.sets ||= {};
   for (const kind of ['courses','sets']) for (const [k, v] of Object.entries((b.custom||{})[kind]||{})) { const cur = out.custom[kind][k]; if (!cur || (v.at||0) > (cur.at||0)) out.custom[kind][k] = v; }
-  if ((b.ts||0) > (a.ts||0)) { out.settings = Object.assign(out.settings, b.settings||{}); out.star = b.star||{}; }
+  // Settings come from whichever was used last, except that a finished setup always beats an unfinished one.
+  if (b.settings && (setUp(a) === setUp(b) ? (b.ts||0) > (a.ts||0) : setUp(b))) out.settings = Object.assign(out.settings, b.settings);
+  const sa = a.starAt||{}, sb = b.starAt||{};
+  for (const id of Object.keys(b.star||{})) if (b.star[id] && !out.star[id] && (sb[id]||0) >= (sa[id]||0)) out.star[id] = true;
+  for (const [id, at] of Object.entries(sb)) if (at > (sa[id]||0)) { (out.starAt ||= {})[id] = at; if (!(b.star||{})[id]) delete out.star[id]; }
   out.ts = Math.max(a.ts||0, b.ts||0);
   return out;
 }
@@ -2932,26 +2967,47 @@ async function initSync(){
     if (!user || !db) { clearTimeout(timer); setSync('local','Saved on this device'); return; }
     const uid = await user.id();
     if (!uid) { clearTimeout(timer); setSync('local','Saved on this device'); return; }
-    SYNC.ref = db.doc('data/users/' + uid + '/progress');
-    const snap = await SYNC.ref.get();
-    clearTimeout(timer);
-    if (snap.exists) {
-      const d = snap.data(); let remote = null; try { remote = JSON.parse(d.p); } catch(e){}
-      if (remote) { S = mergeState(S, remote); try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){} render(); }
-    }
-    setSync('ok','Synced');
-    pushRemote();
+    SYNC.ref = db.doc('data/users/' + uid + '/progress'); clearTimeout(timer);
+    await pushRemote(); // reads the saved copy, combines the two and keeps trying if it cannot
   } catch(e) { clearTimeout(timer); setSync('local','Saved on this device'); }
+}
+// One round trip: read what is stored, combine, write back if this device adds anything. Throws if any part fails.
+async function syncOnce(){
+  const rev = SYNC.rev;
+  if (SYNC.fbRef) { const ref = SYNC.fbRef; let got = null;
+    await within(FB.fs.runTransaction(FB.db, async tx => { const snap = await tx.get(ref); got = snap.exists() ? await unpackState(snap.data().p) : null; const next = got ? mergeState(got, S) : S; if (S.settings.onboarded && (!got || adds(got, S))) tx.set(ref, { v:1, ts:next.ts, p: await packState(next) }); }), 30000);
+    if (got && SYNC.fbRef === ref) absorb(got);
+  } else if (SYNC.gh) await ghPush();
+  else { const snap = await within(SYNC.ref.get(), 30000), got = snap.exists ? await unpackState(snap.data().p) : null; if (got) absorb(got);
+    if (S.settings.onboarded && (!got || adds(got, S))) await within(SYNC.ref.set({ v:1, ts:S.ts, p: await packState(S) }), 30000); }
+  if (SYNC.rev === rev) SYNC.dirty = false;
+}
+function syncFailed(e){
+  const c = String((e && e.code) || '').replace(/^firestore\//, ''); clearTimeout(SYNC.retry);
+  if (SYNC.gh && e && e.status === 401) { SYNC.gh = false; setSync('warn','Sync key not accepted'); return; }
+  if (['revoked','not_granted','capability_disabled','capability_removed'].includes(c)) { SYNC.ref = null; setSync('local','Saved on this device'); return; }
+  const why = c === 'unreadable' ? 'The saved copy of your progress could not be read, so it has been left alone.' : ['invalid_argument','invalid-argument','quota_exceeded'].includes(c) ? 'Your progress could not be saved online.' : '';
+  setSync('warn', why ? 'Not synced, saved here' : navigator.onLine === false ? 'Offline, saved here' : 'Sync retrying');
+  if (why && SYNC.warned !== c) { SYNC.warned = c; toast(why + ' It is still on this device. Use Copy progress in Settings to keep a backup.', 9000); }
+  SYNC.retry = setTimeout(pushRemote, why ? 300000 : Math.min(300000, 5000 * 2 ** SYNC.tries++));
 }
 async function pushRemote(){
   if (!SYNC.ref && !SYNC.gh && !SYNC.fbRef) return;
   if (SYNC.busy) { SYNC.pending = true; return; }
-  SYNC.busy = true;
-  try { if (SYNC.fbRef) await FB.fs.setDoc(SYNC.fbRef, { v:1, ts:S.ts, p: JSON.stringify(S) }); else if (SYNC.gh) await ghPush(); else await SYNC.ref.set({ v:1, ts:S.ts, p: JSON.stringify(S) }); setSync('ok','Synced'); }
-  catch(e){ if (SYNC.fbRef) { setSync('warn','Sync retrying'); } else if (SYNC.gh) { if (e.status === 401) { SYNC.gh = false; setSync('warn','Sync key not accepted'); } else setSync('warn','Sync retrying'); } else if (e && (e.code==='invalid_argument'||e.code==='revoked'||e.code==='not_granted')) { SYNC.ref = null; setSync('local','Saved on this device'); } else setSync('warn','Sync retrying'); }
+  SYNC.busy = true; clearTimeout(SYNC.retry); let ok = false;
+  if (SYNC.fbRef && !SYNC.unsub) fbListen();
+  try { await syncOnce(); ok = true; SYNC.tries = 0; SYNC.warned = ''; if (SYNC.ref || SYNC.gh || SYNC.fbRef) setSync('ok','Synced'); }
+  catch(e){ if (SYNC.ref || SYNC.gh || SYNC.fbRef) syncFailed(e); }
   SYNC.busy = false;
-  if (SYNC.pending) { SYNC.pending = false; setTimeout(pushRemote, 1500); }
+  if (SYNC.pending) { SYNC.pending = false; if (ok) setTimeout(pushRemote, 1500); }
 }
+// Leaving the window: save straight away. Coming back, or back online: catch up with your other devices.
+document.addEventListener('visibilitychange', () => { if (document.hidden ? SYNC.dirty : (SYNC.dirty || SYNC.ref || SYNC.state === 'warn')) { clearTimeout(saveTimer); pushRemote(); } });
+window.addEventListener('online', () => { SYNC.tries = 0; pushRemote(); });
+// Another tab of the app on this device saved something, or signed out.
+window.addEventListener('storage', e => { if (e.key !== LS_KEY) return;
+  if (e.newValue === null) { S = blank(); STUDY = null; CUSTOM_SIG = null; render(); return; }
+  try { const o = JSON.parse(e.newValue), next = mergeState(S, o); if (JSON.stringify(next) !== JSON.stringify(S)) { S = next; CUSTOM_SIG = null; const a = document.activeElement; if (!STUDY && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); } } catch(_){} });
 let SAMPLE = null;
 async function initSample(){ try { if (window.claude && window.claude.use) { SAMPLE = await window.claude.use('sample'); if (SAMPLE) { render(); claudeImages().then(()=>{ if (!STUDY) render(); }); return; } } } catch(e){ SAMPLE = null; } SAMPLE = makeOfflineSample(); render(); }
 // ---------- Explain / marking outside Claude ----------
@@ -3167,7 +3223,7 @@ function darkMQ(){ return window.matchMedia ? matchMedia('(prefers-color-scheme:
 function applyTheme(){ const t = S.settings.theme || 'light', mq = darkMQ(); const dark = t === 'dark' || (t === 'auto' && mq && mq.matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; const cs = document.querySelector('meta[name=color-scheme]'); if (cs) cs.content = dark ? 'dark' : 'light';
   if (mq && mq.addEventListener && !applyTheme.on) { applyTheme.on = true; mq.addEventListener('change', () => { if (S.settings.theme === 'auto') applyTheme(); }); } }
 function applyTextSize(){ const t = S.settings.textSize || 'm'; document.documentElement.classList.toggle('ts-l', t==='l'); document.documentElement.classList.toggle('ts-xl', t==='xl'); }
-function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2200); }
+function toast(msg, ms = 2200){ const t = document.createElement('div'); t.className='toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(()=>t.remove(), ms); }
 function on(root, sel, ev, fn){ root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn)); }
 
 // ---------- views: home ----------
@@ -3360,7 +3416,7 @@ function vTopic(m){
   </div>`;
   const drawTerms = () => { const q = TERM_Q.toLowerCase(); const list = ids.map(id=>CARD[id]).filter(c=>!q || (c[2]+' '+c[3]).toLowerCase().includes(q));
     m.querySelector('#termList').innerHTML = list.length ? list.map(c=>{const mm=cardMastery(c[0]);return `<div class="term"><div class="q">${esc(c[2])}<div class="tiny muted" style="margin-top:4px;font-weight:500">${mm===0?'Not studied':mm>=1?'Mastered':mm>=.6?'Familiar':'Learning'}</div></div><div class="a">${esc(c[3])}</div>${cc && TOPIC_EDIT && !c.pack ? `<button class="btn sm ghost" data-del="${c[0]}" style="color:var(--bad)" aria-label="Delete card">${ic('x')}</button>` : `<button class="star" aria-label="Star this card" aria-pressed="${!!S.star[c[0]]}" data-star="${c[0]}">${ic('star','fill="'+(S.star[c[0]]?'currentColor':'none')+'"')}</button>`}</div>`}).join('') : '<div class="empty">No cards match.</div>';
-    on(m,'[data-star]','click',e=>{ const id=e.currentTarget.dataset.star; S.star[id] = !S.star[id]; if(!S.star[id]) delete S.star[id]; save(); drawTerms(); });
+    on(m,'[data-star]','click',e=>{ const id=e.currentTarget.dataset.star; toggleStar(id); drawTerms(); });
     on(m,'[data-del]','click',e=>{ const id = e.currentTarget.dataset.del; saveCards(t.id, (S.custom.sets[t.id].cards||[]).filter(x=>x[0]!==id)); CUR_TOPIC = setFromTopic(t.id); render(); }); };
   drawTerms();
   on(m,'#termSearch','input',e=>{ TERM_Q = e.target.value; drawTerms(); });
@@ -3632,7 +3688,7 @@ function modeFlash(set, taskKey){
     const flip = () => { st.flipped = !st.flipped; o.render(m); };
     on(m,'.flash-in','click',e=>{ if(e.target.closest('[data-explain],[data-star],[data-say]')) return; flip(); });
     on(m,'#flipBtn','click',flip);
-    on(m,'[data-star]','click',e=>{ e.stopPropagation(); S.star[c[0]] = !S.star[c[0]]; if(!S.star[c[0]]) delete S.star[c[0]]; save(); o.render(m); });
+    on(m,'[data-star]','click',e=>{ e.stopPropagation(); toggleStar(c[0]); o.render(m); });
     on(m,'[data-explain]','click',async e=>{ e.stopPropagation(); st.explain = 'Thinking…'; o.render(m);
       try { await SAMPLE(`You are an expert A-level ${SUBJ[t.s].name} tutor (${SUBJ[t.s].board} specification, exams in summer ${examYear()}). A student is revising this flashcard.\nTerm: ${c[2]}\nAnswer: ${c[3]}\n\nExplain it in plain English in under 120 words: what it means, a memorable example or analogy, and one exam tip (how it tends to be examined or a common mistake). No headings, no markdown.`, { modelTier:'quick', onText:({text})=>{ st.explain = text; const el = document.getElementById('explainOut'); if (el) el.textContent = text; } }); }
       catch(err){ st.explain = err && err.code==='not_granted' ? 'Explanations are switched off for this page.' : 'Could not get an explanation just now. Try again in a moment.'; }
@@ -3697,7 +3753,7 @@ function modeQuiz(set, taskKey){
     }
     m.innerHTML = studyShell(set.title, set.s||t.s, st.i/st.order.length*100, `<div class="qbox stack">${head}${body}</div>`, `${st.i+1}/${st.order.length}`, reviewPickHTML());
     quitHandler(m); bindReviewPick(m, set, taskKey, () => st.order.slice(st.i));
-    on(m,'[data-star]','click',()=>{ S.star[c[0]] = !S.star[c[0]]; if(!S.star[c[0]]) delete S.star[c[0]]; save(); o.render(m); });
+    on(m,'[data-star]','click',()=>{ toggleStar(c[0]); o.render(m); });
     on(m,'[data-o]','click',e=>{ q.picked = +e.currentTarget.dataset.o; if (q.opts[q.picked][0]!==c[0]) q.wrong = true; o.render(m); });
     on(m,'#typed','input',e=>{ q.typed = e.target.value; });
     on(m,'#typed','keydown',e=>{ if (e.key==='Enter' && (e.ctrlKey||e.metaKey)) { e.preventDefault(); m.querySelector('#checkBtn').click(); } });
@@ -4698,7 +4754,7 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
   on(m,'#copyBk','click',async ()=>{ const code = await progressCode(); try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch(e){ const b = m.querySelector('#impBox'); b.hidden = false; const ta = m.querySelector('#impTxt'); ta.value = code; ta.select(); toast('Select all and copy the code'); } });
   on(m,'#showImp','click',()=>{ m.querySelector('#impBox').hidden = false; m.querySelector('#impTxt').focus(); });
   on(m,'#mkLink','click',async ()=>{ const out = m.querySelector('#linkOut'); out.textContent = 'Making it…'; const code = await progressCode(); const a = document.createElement('a'); a.className = 'btn sm'; a.href = APP_URL + '#sync=' + encodeURIComponent(code); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open the phone app with this progress'; out.textContent = ''; out.appendChild(a); });
-  on(m,'#doImp','click',async ()=>{ try { const o = await readProgressCode(m.querySelector('#impTxt').value); if (!o || !o.cards) throw 0; const before = Object.keys(S.cards).length; S = mergeState(S, o); save(); toast(`Progress added: ${Object.keys(S.cards).length} cards studied${Object.keys(S.cards).length > before ? ', ' + (Object.keys(S.cards).length - before) + ' new here' : ''}`); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
+  on(m,'#doImp','click',async ()=>{ try { const o = await readProgressCode(m.querySelector('#impTxt').value); if (!o || !o.cards) throw 0; const before = Object.keys(S.cards).length; addProgress(o); save(); toast(`Progress added: ${Object.keys(S.cards).length} cards studied${Object.keys(S.cards).length > before ? ', ' + (Object.keys(S.cards).length - before) + ' new here' : ''}`); render(); } catch(e){ toast('That code is not valid. Copy it again in full.'); } });
   on(m,'#saveKey','click',()=>{ const v = m.querySelector('#apiKey').value.trim(); if (!/^sk-ant-/.test(v)) { toast('That does not look like an Anthropic API key'); return; } setKey(v); toast('Key saved on this device'); render(); });
   on(m,'#clearKey','click',()=>{ setKey(''); toast('Key removed'); render(); });
 bindPrioSettings(m); bindRemind(m);
@@ -4708,18 +4764,20 @@ bindPrioSettings(m); bindRemind(m);
   on(m,'#ghNow','click',async ()=>{ if (!SYNC.gh) await initGhSync(); else { setSync('warn','Syncing…'); try { await ghPush(); setSync('ok','Synced'); toast('Synced'); } catch(e){ setSync('warn','Sync retrying'); toast('Could not reach GitHub just now'); } } render(); });
   on(m,'#ghOff','click',()=>{ ghSet(null); SYNC.gh = false; setSync('local','Saved on this device'); toast('Sync turned off on this device'); render(); });
   on(m,'#reset','click',()=>{ m.querySelector('#resetBox').hidden = false; });
-  on(m,'#doReset','click',()=>{ const keep = S.settings; SYNC.overwrite = true; S = blank(); S.settings = keep; save(); toast('Progress reset'); render(); });
+  on(m,'#doReset','click',()=>{ const keep = S.settings; S = blank(); S.settings = keep; S.resetAt = Date.now(); save(); toast('Progress reset'); render(); });
 }
 
 // ---------- boot ----------
 document.addEventListener('keydown', e => { if (STUDY && STUDY.key) STUDY.key(e, document.getElementById('main')); if (e.key==='Escape' && STUDY) endStudy(); });
+// One dropped request on a weak signal should not leave a dead screen, so try a few times.
+async function loadContent(){ for (let i = 0; ; i++) { try { const res = await fetch('content.json'); if (!res.ok) throw new Error(res.status); return await res.json(); } catch(e){ if (i >= 3) throw e; await sleep(600 * 2 ** i); } } }
 async function boot(){
   loadLocal();
   const syncIn = takeSyncHash();
   const h = location.hash.slice(1); VIEW = NAV.some(n=>n[0]===h) ? h : 'home';
   renderNav();
   try {
-    const res = await fetch('content.json'); const data = await res.json();
+    const data = await loadContent();
     CARDS = data.cards; EXAMQ = data.exam; LIB = data.lib || [];
     CARDS.forEach(c => { CARD[c[0]] = c; (BYTOPIC[c[1]] ||= []).push(c[0]); });
     CUSTOM_SIG = null;
