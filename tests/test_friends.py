@@ -1,4 +1,4 @@
-"""Friends: hidden until switched on, nothing shared without opting in, and either person can end it."""
+"""Friends: nothing shared without opting in, and either person can end it."""
 from harness import student, until
 ON = "FRIENDS_ON = true; "
 def join(lab, who, mins, hash=''):
@@ -6,7 +6,7 @@ def join(lab, who, mins, hash=''):
     d.js(f"((S.time ||= {{}})[dayNum()] ||= {{}}).test = {{ psych: {mins * 60} }}; save(); go('progress'); render()"); d.wait("document.querySelector('#frOn')"); d.js("document.querySelector('#frOn').click()"); d.wait("document.querySelector('#frCode')"); return d
 rows = lambda d: d.js("[...document.querySelectorAll('.fr-t tbody tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
 
-def test_off_by_default(lab):
+def test_switch_hides_it(lab):
     d = lab.device(user='sam', state=student()); d.js("FRIENDS_ON = false; go('progress')"); d.wait("document.querySelector('#timePanel')"); assert not d.js("!!document.querySelector('#friendsPanel')")
 
 def test_nothing_shared_before_opting_in(lab):
@@ -30,7 +30,7 @@ def test_stop_sharing_deletes_everything(lab):
     a = join(lab, 'ann', 10); b = join(lab, 'bob', 20); b.js(f"await frAdd('{a.js('frCfg().code')}')"); b.js("await frLoad()"); b.wait("FRND.links.length === 1"); b.js("document.querySelector('#frOff').click()")
     until(lambda: not [k for k in lab.cloud.docs if 'bob' in k and not k.startswith('users/')], what='board and links gone'); assert not [1 for k, v in lab.cloud.docs.items() if k.startswith('codes/') and v[0]['uid'] == 'bob']
 
-def test_test_link_or_invite_shows_it_and_it_stays(lab):
-    a = lab.device(user='sam', state=student(), hash='#friends'); a.wait("document.querySelector('#friendsPanel')"); assert a.js("localStorage.getItem('aaalab.friendstry')") == '1' and not a.js("frPending()")
-    b = lab.device(user='bob', state=student(), hash='#friend=ABCDEFGH'); b.wait("document.querySelector('#friendsPanel')"); assert b.js("frPending()") == 'ABCDEFGH' and not a.errors and not b.errors
-    c = lab.device(user='cat', state=student()); c.js("go('progress')"); c.wait("document.querySelector('#timePanel')"); assert not c.js("!!document.querySelector('#friendsPanel')"), 'everyone else still sees nothing'
+def test_everyone_has_it_and_links_open_it(lab):
+    a = lab.device(user='sam', state=student()); a.js("go('progress')"); a.wait("document.querySelector('#friendsPanel #frOn')")
+    b = lab.device(user='bob', state=student(), hash='#friend=ABCDEFGH'); b.wait("document.querySelector('#friendsPanel')"); assert b.js("frPending()") == 'ABCDEFGH'
+    c = lab.device(user='cat', state=student(), hash='#friends'); c.wait("document.querySelector('#friendsPanel')"); assert not c.js("frPending()") and not a.errors and not b.errors and not c.errors
