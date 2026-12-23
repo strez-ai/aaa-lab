@@ -1,0 +1,19 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Built files match the source
+        run: |
+          python3 tools/build.py
+          git diff --exit-code --stat || (echo "::error::Run python3 tools/build.py and commit the result" && exit 1)
+      - name: Browser tests
+        run: python3 tests/run.py
