@@ -626,6 +626,12 @@ body.landing .main{padding-top:0}
 .wk-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 12px}
 .wk-k>div{background:var(--surface-2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .wk-k b{font-size:1.5rem}.wk-k span{font-size:.8rem;color:var(--muted);font-weight:600}
+.wk-k.tmr-k{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}.tmr-k b{font-size:1.25rem}
+.tmr-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.tmr-bars>div{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.tmr-bars>div>div{height:84px;width:100%;max-width:44px;display:flex;align-items:flex-end;border-bottom:1px solid var(--line)}.tmr-bars i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--accent)}
+.tmr-v,.tmr-d{font-size:.72rem;color:var(--muted);white-space:nowrap}.tmr-v{min-height:1.2em;font-weight:600}
+.tmr-s{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center}
+.fr-t{width:100%;border-collapse:collapse;font-size:.92rem}.fr-t th{font-size:.75rem;color:var(--muted);text-align:right;font-weight:600;padding:4px 6px}.fr-t td{padding:9px 6px;text-align:right;border-top:1px solid var(--line)}.fr-t td.mono{white-space:nowrap}.fr-t th:first-child,.fr-t td:first-child{text-align:left;overflow-wrap:anywhere}.fr-t tr.me td{background:var(--surface-2);font-weight:700}
 .wk-k .up{color:var(--good)}.wk-k .dn{color:var(--bad)}
 .wk-ms{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .wk-ms .pill svg{width:12px;height:12px;vertical-align:-1px}
@@ -651,6 +657,8 @@ body.landing .main{padding-top:0}
 /*TUTOR*/
 /*COACH*/
 /*GROWTH*/
+/*TIME*/
+/*FRIENDS*/
 </script>
 <script>
 "use strict";
@@ -1144,7 +1152,7 @@ const NAV = [['home','Home'],['sets','Sets'],['review','Review'],['exam','Exam Q
 let CARDS = [], CARD = {}, BYTOPIC = {}, EXAMQ = [], WORKED = [];
 // ---------- state ----------
 const LS_KEY = 'aaalab.v1';
-const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, paused:{}, genq:{}, drillsCh:{}, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
+const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, paused:{}, genq:{}, drillsCh:{}, time:{}, tlog:{}, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
 let S = blank();
 function loadLocal(){ let raw = null; try { raw = localStorage.getItem(LS_KEY); lastStored = raw; if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){ if (raw) try { localStorage.setItem(LS_KEY + '.damaged', raw); } catch(_){} } } // a copy that cannot be read is put aside, never overwritten
 const ALL_SUBJ = ['psych','maths','econ'];
@@ -1332,6 +1340,7 @@ function mergeState(a, b){ // merge b into a
   out.own ||= {}; for (const [k, v] of Object.entries(b.own||{})) { const cur = out.own[k]; if (!cur) { out.own[k] = v; continue; } const base = (v.upd||0) > (cur.upd||0) ? Object.assign({}, cur, v) : cur; const by = new Map([...(cur.tries||[]), ...(v.tries||[])].map(x=>[x.at, x])); base.tries = [...by.values()].sort((x,y)=>x.at-y.at); base.del = !!(cur.del || v.del); out.own[k] = base; }
   out.pp ||= {}; for (const [k, arr] of Object.entries(b.pp||{})) { const cur = out.pp[k] || []; const by = new Map(cur.map(x=>[x.at, x])); arr.forEach(x=>{ const y = by.get(x.at); if (!y) { cur.push(x); by.set(x.at, x); } else if (x.del) y.del = true; }); cur.sort((x,y)=>x.at-y.at); out.pp[k] = cur; }
   for (const [d, v] of Object.entries(b.days||{})) { const cur = out.days[d] || {}; for (const k of Object.keys(v)) cur[k] = Math.max(cur[k]||0, v[k]||0); out.days[d] = cur; }
+  mergeTime(out, b);
   for (const [t, v] of Object.entries(b.drills||{})) { const cur = out.drills[t]; if(!cur || (v.at||0) > (cur.at||0)) out.drills[t] = v; }
   out.conf ||= {}; for (const [t, v] of Object.entries(b.conf||{})) { const cur = out.conf[t]; if (!cur || (v[1]||0) > (cur[1]||0)) out.conf[t] = v; }
   for (const [t, v] of Object.entries(b.match||{})) { out.match[t] = out.match[t] ? Math.min(out.match[t], v) : v; }
@@ -1580,7 +1589,7 @@ let VIEW = 'home', STUDY = null;
 function go(v){ if (location.hash !== '#'+v) location.hash = v; else { VIEW = v; render(); } }
 const leaveOK = () => { if (!(STUDY && STUDY.guard && STUDY.guard())) return true; if (STUDY.park && STUDY.park()) { toast('Saved for later. Carry on from Exam questions.'); return true; } return confirm(STUDY.leaveMsg || 'Leave this mock paper? Your answers will be lost.'); };
 let PREV_HASH = location.hash;
-window.addEventListener('hashchange', () => { const si = takeSyncHash(); if (si) { applySyncCode(si).then(()=>{ VIEW = 'progress'; STUDY = null; render(); }); return; } if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) || h === 'start' || h === 'about' ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
+window.addEventListener('hashchange', () => { const ci = takeCalHash(); if (ci) calDialog(ci); takeFriendHash(); const si = takeSyncHash(); if (si) { applySyncCode(si).then(()=>{ VIEW = 'progress'; STUDY = null; render(); }); return; } if (STUDY && !leaveOK()) { history.replaceState(null,'',PREV_HASH||'#home'); return; } PREV_HASH = location.hash; const h = location.hash.slice(1) || 'home'; VIEW = NAV.some(n=>n[0]===h) || h === 'start' || h === 'about' ? h : 'home'; if (VIEW !== 'study') STUDY = null; render(); window.scrollTo(0,0); });
 document.addEventListener('paste', e => { if (STUDY && STUDY.onPaste) STUDY.onPaste(e); });
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a.nav-a'); if (!a) return; const h = a.getAttribute('href'); if (h === location.hash || (h === '#home' && !location.hash)) { e.preventDefault(); if (!leaveOK()) return; STUDY = null; VIEW = h.slice(1); render(); window.scrollTo(0,0); } });
 function navItems(){ return NAV.filter(n => n[0] !== 'drills' || mySubj().includes('maths')); }
@@ -1664,7 +1673,7 @@ function vHome(m){
         <section class="panel"><h3>Latest marks</h3>${recent.length ? `<ul class="marks">${recent.map(a => `<li class="s-${a.s}"><span class="pill ${a.frac>=.7?'good':a.frac>=.5?'warn':'bad'} mono">${a.score}/${a.max}</span><span class="small" style="flex:1;min-width:0">${esc(SUBJ[a.s] ? SUBJ[a.s].short : '')} · ${esc(a.t && TOPIC[a.t] ? TOPIC[a.t].name : 'Your question')}</span><span class="tiny muted">${esc(dayAgo(a.at))}</span></li>`).join('')}</ul>` : '<p class="small muted">No marked answers yet. Try an exam question: your marks shape the plan.</p>'}</section>
       </aside>
     </div>
-    ${weeklyHTML()}
+    ${friendNudgeHTML()}${weeklyHTML()}
     <section class="panel stand"><div class="panel-hd"><div><h2>Where you stand</h2><p class="small muted">Each tile is a topic, shaded by your recent marks, drills and cards. Tap one to open it.</p></div></div>
       <div class="stand-list">${subs.map(s => { const st = subjStats(s), c = levelCounts(s), g = (S.settings.grades||{})[s], live = liveTopics(s);
         const ranked = live.map(x => ({ x, L: masteryLevel(x.id) })).filter(o => o.L.v != null).sort((a,b) => b.L.v - a.L.v);
@@ -2046,7 +2055,7 @@ const ROUNDS = {};
 function roundTip(set){ const k = dayNum() + '|' + (set.topic || set.title); ROUNDS[k] = (ROUNDS[k] || 0) + 1;
   return ROUNDS[k] >= 3 ? `<br><span class="small">That's ${ROUNDS[k]} rounds of this today. Switch to another topic and come back tomorrow: spread-out practice sticks far better than one long session.</span>` : `<br><span class="small">These cards come back in your daily review. Coming back to them after a gap is what makes them stick.</span>`; }
 const HONEST = `<p class="tiny faint" style="text-align:center;margin:0">Rate honestly: only press Good if you could have written it in the exam. The schedule depends on it.</p>`;
-function studyShell(title, s, pct, inner, extra='', right=''){ return `<div class="stack ${s?'s-'+s:''}" style="gap:18px"><div class="study-top"><button class="btn ghost sm" id="quit" aria-label="Exit">${ic('x')}</button><div class="progress-line"><i style="width:${pct}%"></i></div><span class="small muted mono">${extra}</span></div><div class="row between"><div><div class="eyebrow">${esc(title)}</div></div>${right}</div>${inner}</div>`; }
+function studyShell(title, s, pct, inner, extra='', right=''){ CLOCK.sub = s || '_'; return `<div class="stack ${s?'s-'+s:''}" style="gap:18px"><div class="study-top"><button class="btn ghost sm" id="quit" aria-label="Exit">${ic('x')}</button><div class="progress-line"><i style="width:${pct}%"></i></div><span class="small muted mono">${extra}</span></div><div class="row between"><div><div class="eyebrow">${esc(title)}</div></div>${right}</div>${inner}</div>`; }
 function endStudy(){ if (!leaveOK()) return; STUDY = null; render(); }
 function startMode(mode, set, taskKey){
   if (!set.ids.length) { toast('This set has no cards yet'); return; }
@@ -2645,14 +2654,16 @@ function modePastTimer(info, sel){
   const st = { used: 0, from: Date.now(), paused: false, timer: null, done: false };
   const used = () => st.used + (st.paused ? 0 : (Date.now() - st.from) / 1000);
   const fmt = (sec) => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec/3600), mm = Math.floor(sec%3600/60), ss = sec%60; return (h ? h+':'+String(mm).padStart(2,'0') : mm) + ':' + String(ss).padStart(2,'0'); };
-  const finish = () => { clearInterval(st.timer); st.done = true; const mins = Math.round(used()/60); PP_SEL = sel; PP_DRAFT = Object.assign(PP_DRAFT || {}, { mins }); STUDY = null; VIEW = 'papers'; if (location.hash !== '#papers') history.replaceState(null, '', '#papers'); render(); setTimeout(()=>document.getElementById('ppPanel')?.scrollIntoView({block:'start'}), 50); toast(`Time recorded: ${fmtMins(mins)}. Now mark it.`); };
-  const o = { leaveMsg: 'Stop the timer and leave this paper?', guard: () => !st.done && used() > 30, render(m){
+  // The paper is done away from the screen, so its own timer is what counts (up to half as long again as the paper).
+  const count = () => { const n = Math.min(used(), total * 1.5) / 60; if (n >= 1) logTime(n, sel.s, dayNum(), 'pp'); };
+  const finish = () => { clearInterval(st.timer); st.done = true; count(); const mins = Math.round(used()/60); PP_SEL = sel; PP_DRAFT = Object.assign(PP_DRAFT || {}, { mins }); STUDY = null; VIEW = 'papers'; if (location.hash !== '#papers') history.replaceState(null, '', '#papers'); render(); setTimeout(()=>document.getElementById('ppPanel')?.scrollIntoView({block:'start'}), 50); toast(`Time recorded: ${fmtMins(mins)}. Now mark it.`); };
+  const o = { ownClock: true, leaveMsg: 'Stop the timer and leave this paper?', guard: () => !st.done && used() > 30, render(m){
     m.innerHTML = studyShell(ppTitle(info, sel), sel.s, 0, `<section class="card pad-lg stack" style="align-items:center;text-align:center;gap:14px">
         <div class="eyebrow">Time left</div><div class="mono pp-clock" id="ppLeft">${fmt(total - used())}</div>
         <div class="small muted" id="ppUsed">${fmt(used())} used of ${fmt(total)}${S.settings.extraTime ? ' (with 25% extra time)' : ''}</div>
         <div class="row" style="justify-content:center"><button class="btn" id="ppPause">${st.paused ? 'Resume' : 'Pause'}</button><button class="btn primary" id="ppDone">I've finished</button></div>
         <p class="tiny muted" style="max-width:46ch">Work on the printed paper or on lined paper. Keep this screen open. When time's up, finish the sentence you're on and stop, just like the real exam.</p></section>`, '');
-    on(m,'#quit','click',()=>{ if (!leaveOK()) return; clearInterval(st.timer); st.done = true; STUDY = null; render(); });
+    on(m,'#quit','click',()=>{ if (!leaveOK()) return; clearInterval(st.timer); st.done = true; count(); STUDY = null; render(); });
     on(m,'#ppPause','click',()=>{ if (st.paused) { st.from = Date.now(); st.paused = false; } else { st.used = used(); st.paused = true; } o.render(m); });
     on(m,'#ppDone','click',finish);
     clearInterval(st.timer); st.timer = setInterval(()=>{ const l = document.getElementById('ppLeft'); if (!l || STUDY !== o) { clearInterval(st.timer); return; } const left = total - used(); l.textContent = left >= 0 ? fmt(left) : '-' + fmt(-left); l.style.color = left < 0 ? 'var(--bad)' : left < 600 ? 'var(--warn)' : ''; const u = document.getElementById('ppUsed'); if (u) u.textContent = `${fmt(used())} used of ${fmt(total)}${S.settings.extraTime ? ' (with 25% extra time)' : ''}`; if (left <= 0 && !st.beeped) { st.beeped = true; toast("Time's up. Pens down."); try { navigator.vibrate && navigator.vibrate([300,150,300]); } catch(_){} } }, 1000);
@@ -3103,6 +3114,8 @@ function vProgress(m){
       ${subs.map(s => { const p = aoProfile(s); return p.aos.length ? `<p class="small s-${s}" style="margin:0"><b style="color:var(--sc)">${esc(SUBJ[s].name)} by skill</b> <span class="muted">(last ${plural(p.n, 'Claude-marked answer')}):</span> ${p.aos.map(x => `${esc(x.label)} <b class="mono">${x.pct}%</b>`).join(' · ')}${p.weak ? `. <b style="color:var(--bad)">Keeps losing marks on ${esc(p.weak.label)}.</b>` : ''}</p>` : ''; }).join('')}
       <details class="tiny muted"><summary>How these are worked out</summary><p style="margin:6px 0 0">Cards mastered and accuracy come from your flashcards. Exam marks are your best mark on each question you have tried. The evidence grade uses only marked answers from the last 5 months, weights recent and timed ones most, and uses rough boundaries, so treat it as a range. Change compares your latest marked answers (up to 5) with the ones before them.</p></details>
     </section>
+    ${timePanelHTML()}
+    ${friendsHTML()}
     <section class="panel"><div class="panel-hd"><div><h2>Exam marks over time</h2><p class="small muted">Average mark each week, from every answer you have marked. The dashed line is 70%, about an A in most subjects.${subs.some(s => boundsFor(s).code === '9EC0') ? ' Economics A needs nearer 79%.' : ''}</p></div><div class="trend-key">${subs.map(s => `<span class="s-${s}"><i></i>${esc(SUBJ[s].short)}</span>`).join('')}</div></div>
       ${trendChartHTML(subs, 10)}</section>
     <section class="panel"><div class="panel-hd"><div><h2>Topics that need work</h2><p class="small muted">Weakest first. The bar is your recent evidence on that topic: marks, drills and cards, newest counting most.</p></div>${levelKeyHTML()}</div>
@@ -3155,6 +3168,7 @@ ${FIREBASE_CONFIG && !(window.claude && window.claude.use) ? `<div class="stack"
     </section>
     <section class="card stack"><h3>About the content</h3><p class="small muted">Cards follow the current specifications: AQA A-level Psychology 7182 (updated for first A-level exams in 2027: Clinical Psychology and Mental Health replaces Psychopathology, and content AQA removed, such as Schaffer's stages, the role of the father, Wundt and biological rhythms, is no longer included; built-in cards for the options Relationships, Schizophrenia and Forensic Psychology, and you make cards for any other options with Claude), Pearson Edexcel A-level Mathematics 9MA0 (Issue 4, large data set: Met Office weather 1987 and 2015), and Pearson Edexcel A-level Economics A 9EC0 (Issue 2). Ready-made subjects were checked against each board's current specification in November 2026; where a board has a new specification (AQA Business 7138, first exams 2028), both versions are offered and the right one is picked from your exam year. Exam questions are original practice questions in the style of each board, not past-paper questions. Check anything surprising against your class notes and the official specification.</p></section>
   </div>`;
+  bindTime(m); bindFriends(m);
   on(m,'[data-learn]','click',e=>startMode('learn', setFromTopic(e.currentTarget.dataset.learn)));
   on(m,'[data-mysub]','change',e=>{ const a = new Set(mySubj()); e.target.checked ? a.add(e.target.dataset.mysub) : a.delete(e.target.dataset.mysub); if (!a.size) { e.target.checked = true; toast('Keep at least one course'); return; } S.settings.subjects = ALL_SUBJ.filter(x=>a.has(x)); save(); render(); });
   on(m,'#setName','change',e=>{ S.settings.name = e.target.value.trim(); save(); });
@@ -3194,7 +3208,7 @@ document.addEventListener('keydown', e => { if (STUDY && STUDY.key) STUDY.key(e,
 async function loadContent(){ for (let i = 0; ; i++) { try { const res = await fetch('content.json'); if (!res.ok) throw new Error(res.status); return await res.json(); } catch(e){ if (i >= 3) throw e; await sleep(600 * 2 ** i); } } }
 async function boot(){
   loadLocal();
-  const syncIn = takeSyncHash();
+  const syncIn = takeSyncHash(); takeFriendHash(); const calIn = takeCalHash();
   const h = location.hash.slice(1); VIEW = NAV.some(n=>n[0]===h) ? h : 'home';
   renderNav();
   try {
@@ -3205,7 +3219,7 @@ async function boot(){
   } catch(e) { document.getElementById('main').innerHTML = '<div class="empty">The revision content could not load. Check your connection and reload the page.</div>'; return; }
   if (syncIn) await applySyncCode(syncIn);
   render();
-  initSync(); initSample();
+  initSync(); initSample(); if (calIn) calDialog(calIn);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(r => r.update()).catch(()=>{}); // always check for a newer version, so updates reach the installed app
 }
 boot();
