@@ -141,9 +141,14 @@ function aoProfile(s){
 }
 
 // ----- grade estimate from evidence -----
-// Rough A-level boundaries as a share of the marks. Real ones change by board, paper and year, so this stays a range.
-const ROUGH_BOUNDS = [['A*', .80], ['A', .70], ['B', .60], ['C', .50], ['D', .40], ['E', .30], ['U', 0]];
-const gradeAt = (p) => (ROUGH_BOUNDS.find(([, b]) => p >= b) || ['U'])[0];
+// Lowest share of the marks for each grade in June 2026, whole subject: AQA 7182 (out of 288), Edexcel 9EC0 (335) and 9MA0 (300).
+// They move by a few marks every year, so the estimate stays a range. Other courses use the rough set.
+const GRADE_NAMES = ['A*', 'A', 'B', 'C', 'D', 'E'];
+const GRADE_BOUNDS = { '7182': [229/288, 205/288, 170/288, 135/288, 101/288, 67/288], '9EC0': [288/335, 265/335, 230/335, 195/335, 160/335, 126/335], '9MA0': [254/300, 210/300, 173/300, 136/300, 100/300, 64/300] };
+const ROUGH_BOUNDS = [.80, .70, .60, .50, .40, .30];
+const boundsFor = (s) => { const code = Object.keys(GRADE_BOUNDS).find(c => String((SUBJ[s] || {}).board || '').includes(c)); return { code, at: code ? GRADE_BOUNDS[code] : ROUGH_BOUNDS }; };
+const gradeAt = (p, s) => { const i = boundsFor(s).at.findIndex(b => p >= b - 1e-9); return i < 0 ? 'U' : GRADE_NAMES[i]; };
+const boundsNote = (s) => { const b = boundsFor(s); return b.code ? `Uses the June 2026 boundaries, when an A needed ${Math.round(b.at[1] * 100)}%; they move a little each year.` : 'Rough boundaries; real ones vary by paper and year.'; };
 function gradeEstimate(s){
   const log = answerLog(s).filter(a => Date.now() - a.at < 150 * CO_DAY);
   const topics = liveTopics(s).filter(t => (BYTOPIC[t.id] || []).length || EXAMQ.some(q => q.t === t.id));
@@ -155,13 +160,13 @@ function gradeEstimate(s){
   const p = sum / w, cov = topics.length ? covered.size / topics.length : 1;
   let margin = 0.3 / Math.sqrt(marks / 10) + (timedMarks < marks * 0.3 ? 0.03 : 0) + (cov < 0.4 ? 0.05 : 0) + (selfMarks > marks * 0.6 ? 0.02 : 0);
   margin = Math.min(0.2, margin);
-  const lo = gradeAt(Math.max(0, p - margin)), hi = gradeAt(Math.min(1, p + margin)), certainty = margin <= 0.07 ? 'fair' : margin <= 0.12 ? 'low' : 'very low';
+  const lo = gradeAt(Math.max(0, p - margin), s), hi = gradeAt(Math.min(1, p + margin), s), certainty = margin <= 0.07 ? 'fair' : margin <= 0.12 ? 'low' : 'very low';
   const firm = [];
   if (timedMarks < marks * 0.3) firm.push('a timed paper');
   if (cov < 0.6) firm.push(`answers on the ${topics.length - covered.size} topics with none yet`);
   if (selfMarks > marks * 0.6) firm.push('more answers marked with Claude or a teacher');
   if (marks < 120) firm.push('more marked answers overall');
-  return Object.assign(base, { enough:true, pct:p, grade:gradeAt(p), lo, hi, margin, certainty, firm });
+  return Object.assign(base, { enough:true, pct:p, grade:gradeAt(p, s), lo, hi, margin, certainty, firm });
 }
 function gradeEvHTML(s, small){
   const g = gradeEstimate(s);
@@ -169,7 +174,7 @@ function gradeEvHTML(s, small){
   const range = g.lo === g.hi ? g.grade : `${g.hi}–${g.lo}`.replace(/^(.+)–\1$/, '$1');
   if (small) return `<div class="tiny muted"><b>Evidence:</b> about ${esc(g.grade)} (${esc(range)}), ${plural(g.n, 'answer')}, ${g.certainty} certainty</div>`;
   return `<div class="small stack" style="gap:3px"><div><b>Evidence estimate: about ${esc(g.grade)}</b> <span class="muted">(likely ${esc(range)}, ${g.certainty} certainty)</span></div>
-    <div class="tiny muted">From ${plural(g.n, 'marked answer')} (${g.marks} marks, ${g.timedMarks} under timed conditions, ${g.selfMarks} self-marked) over the last 5 months, covering ${g.covered} of ${g.topics} topics. Rough boundaries; real ones vary by paper and year.${g.firm.length ? ' To firm it up: ' + esc(g.firm.join(', ')) + '.' : ''}</div></div>`;
+    <div class="tiny muted">From ${plural(g.n, 'marked answer')} (${g.marks} marks, ${g.timedMarks} under timed conditions, ${g.selfMarks} self-marked) over the last 5 months, covering ${g.covered} of ${g.topics} topics. ${boundsNote(s)}${g.firm.length ? ' To firm it up: ' + esc(g.firm.join(', ')) + '.' : ''}</div></div>`;
 }
 
 // ----- what to do today: extra plan items from the profile -----
