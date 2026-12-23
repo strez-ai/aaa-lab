@@ -1153,6 +1153,15 @@ let saveTimer = null;
 let storeWarned = false;
 function storeLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); storeWarned = false; return true; } catch(e){ if (!storeWarned && SYNC.state !== 'ok') { storeWarned = true; toast('This device is out of storage, so new progress may not be kept. Use Copy progress in Settings now.', 9000); } return false; } }
 function save(){ S.ts = Date.now(); SYNC.rev++; SYNC.dirty = true; storeLocal(); clearTimeout(saveTimer); saveTimer = setTimeout(pushRemote, 3500); }
+// Half-written answers: kept on this device every few seconds, and sent to the account within a minute or when the app is left.
+let draftTimer = 0;
+function saveDraft(key, rec){ (S.paused ||= {})[key] = rec; S.ts = Date.now(); SYNC.rev++; SYNC.dirty = true; storeLocal(); draftTimer ||= setTimeout(() => { draftTimer = 0; pushRemote(); }, 45000); }
+// Used by every screen with an answer box. text() is what is written, ink() whether something is drawn, rec() the entry that carries on later.
+function autoKeeper(key, text, ink, rec){ const sig = () => text() + (ink() ? '|ink' : ''); let last = sig();
+  return () => { const now = sig(); if (now === last) return; last = now; if (now.trim()) saveDraft(key, rec()); else if (S.paused[key] && !S.paused[key].done) saveDraft(key, { key, done:true, at:Date.now() }); }; }
+const keepDraft = () => { try { if (STUDY && STUDY.keep) STUDY.keep(); } catch(e){ console.warn('draft', e); } };
+setInterval(keepDraft, 4000); window.addEventListener('pagehide', keepDraft);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepDraft(); }); // runs before the sync listener below
 // Stars carry the time they were switched on or off, so two devices can be combined without losing any.
 function toggleStar(id){ if (S.star[id]) delete S.star[id]; else S.star[id] = true; (S.starAt ||= {})[id] = Date.now(); save(); }
 function today(){ const k = dayNum(); return (S.days[k] ||= {c:0, l:0, x:0, d:0, m:0}); }
@@ -1866,9 +1875,10 @@ function modePaper(s, paper, target, resume){
   const title = resume && resume.title || (SETS[paper] ? SETS[paper].name : `${SUBJ[s].short} mock paper${paper==='mock'?' · '+mockCfg().title+' topics':paper==='mymock'?' · My Mock Exam':paper==='filter'?' · '+mfLabel():paper!=='all'?' · '+paper:''}`);
   if (resume) toast('Carrying on from where you paused');
   // Pause: keep the answers and time used in S.paused, so the paper can be finished later (drawings stay on the pads).
-  const park = () => { S.paused[st.key] = { kind:'pp', key:st.key, s, paper, title, qids: qs.map(q => q.id), ans: st.ans, cur: st.cur, used: Math.round((Date.now() - st.start) / 1000), at: Date.now() }; save(); };
+  const draft = () => ({ kind:'pp', key:st.key, s, paper, title, qids: qs.map(q => q.id), ans: Object.assign({}, st.ans), cur: st.cur, used: Math.round((Date.now() - st.start) / 1000), at: Date.now() });
+  const park = () => { S.paused[st.key] = draft(); save(); }, auto = autoKeeper(st.key, () => qs.map(q => st.ans[q.id] || '').join('\n').trim(), () => qs.some(q => padHasInk('paper:'+q.id)), draft);
   const sug = (q) => { const T = st.ticks[q.id] || new Set(); const L = st.level[q.id]; if (q.levels && L!=null) { const r = q.levels[L]; return Math.round(r[0] + (r[1]-r[0]) * Math.min(1, T.size/q.points.length*1.2)); } return Math.min(q.marks, Math.round(T.size / q.points.length * q.marks)); };
-  const o = { guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), park: () => { if (st.phase !== 'write' || st.saved) return false; clearInterval(st.timer); park(); return true; }, render(m){
+  const o = { keep: () => { if (!st.saved) auto(); }, guard: () => !st.saved && (Object.values(st.ans).some(x => x && x.trim()) || qs.some(q => padHasInk('paper:'+q.id))), park: () => { if (st.phase !== 'write' || st.saved) return false; clearInterval(st.timer); park(); return true; }, render(m){
     if (!qs.length) { m.innerHTML = summaryCard('Mock paper', '0', 'No questions for that paper yet', s, false); on(m,'#done','click',endStudy); return; }
     if (st.phase==='write') {
       // Claude (the tutor, and Watch me) follows the question they are working on: the one they last typed, drew or tapped in.
@@ -2322,6 +2332,7 @@ function modeExamReview(qs, warm, taskKey){
   };
   const o = {
     guard(){ const a = document.querySelector('#ans'); return !!(st.inner && (st.inner.guard ? st.inner.guard() : a && a.value.trim().length > 20)); },
+    keep: () => { if (st.inner && st.inner.keep) st.inner.keep(); }, park: () => !!(st.inner && st.inner.park && st.inner.park()),
     leaveMsg: 'Leave this question? Your answer will be lost.',
     render(m){
       if (st.phase === 'warm') { if (!st.inner) st.inner = wrap(reviewSession({ title: title + ' · warm-up', s:null, ids: warm, review:true, noRequeue:true }, null), afterWarm); st.inner.render(m); return; }
@@ -2725,7 +2736,9 @@ const OWN_HANDOFF = 'First tell me briefly whether my question and its marks sui
 function modeOwn(id, s0, files0){
   const old = id && S.own && S.own[id];
   const st = { phase: old ? 'write' : 'setup', s: old ? old.s : s0, t: old ? (old.t || '') : '', marks: old ? old.marks : 8, q: old ? old.q : '', notes: old ? (old.notes || '') : '', ext: old ? (old.ext || '') : '', fig: old ? !!old.fig : false, tx: old ? !!old.tx : false, txv: old ? (old.txv || 0) : 0, txErr: '', txBusy: false, imgs: [], imgBusy: false, answer:'', ai:null, aiBusy:false, score:null, saved:false, start:Date.now(), timer:null, id: old ? old.id : null, hk: old ? old.id : rid('q') };
-  const pk = 'own:' + (old ? old.id : 'new'); padClear(pk);
+  const pk = 'own:' + st.hk, dkey = 'o:' + st.hk, D = (S.paused || {})[dkey];
+  if (D && !D.done) { st.answer = D.answer || ''; st.start = Date.now() - (D.used || 0) * 1000; toast('Carrying on from where you stopped'); } else padClear(pk);
+  const draft = () => ({ kind:'o', key:dkey, s:st.s, answer:st.answer, used: Math.round((Date.now() - st.start) / 1000), at:Date.now() }), auto = autoKeeper(dkey, () => st.answer, () => padHasInk(pk), draft);
   const ok = () => st.answer.trim().length >= 20 || padHasInk(pk);
   const qReady = () => st.q.trim().length >= 8 || st.imgs.length > 0;
   let mm = null; const rerender = () => { if (mm && STUDY === o && document.body.contains(mm)) o.render(mm); };
@@ -2797,7 +2810,7 @@ Write maths in plain text with Unicode where it helps (x², √, ≤, π, a/b). 
     if (st.txv < 2) transcribe(true);
   };
   if (files0 && files0.length) setTimeout(() => addFiles(files0), 0);
-  const o = { leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && (st.q.trim().length > 20 || st.imgs.length > 0))),
+  const o = { keep: () => { if (!st.saved && st.phase !== 'setup' && saved()) auto(); }, park: () => { if (st.saved || st.phase === 'setup' || !saved()) return false; clearInterval(st.timer); S.paused[dkey] = draft(); save(); return true; }, leaveMsg: 'Leave this question? Your answer will be lost.', guard: () => !st.saved && (st.answer.trim().length > 20 || padHasInk(pk) || (st.phase === 'setup' && (st.q.trim().length > 20 || st.imgs.length > 0))),
     onPaste(e){ if (st.phase !== 'setup') return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); addFiles(fs); },
     render(m){ mm = m;
     const mins = Math.max(2, Math.round(st.marks * 1.2));
@@ -2855,11 +2868,11 @@ Write maths in plain text with Unicode where it helps (x², √, ≤, π, a/b). 
     on(m,'#oTx','click',()=>transcribe(false));
     m.querySelectorAll('details.qimg-orig').forEach(d => d.addEventListener('toggle', () => hlPaint(d)));
     on(m,'#oDel','click',e=>{ const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (document.body.contains(b)) { delete b.dataset.sure; b.textContent = st.phase === 'setup' ? 'Delete question' : 'Delete'; } }, 4000); return; }
-      const rec = S.own[st.id]; if (rec) { rec.del = true; rec.upd = Date.now(); save(); } qimgPut(st.id, []); ['o:' + st.hk, ...st.imgs.map((u,i) => 'oi:' + st.hk + ':' + i)].forEach(k => hlSet(k, null));
+      const rec = S.own[st.id]; if (rec) { rec.del = true; rec.upd = Date.now(); save(); } unpause(dkey); qimgPut(st.id, []); ['o:' + st.hk, ...st.imgs.map((u,i) => 'oi:' + st.hk + ':' + i)].forEach(k => hlSet(k, null));
       st.saved = true; toast('Question deleted'); endStudy(); });
-    on(m,'#oGo','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); if (saved()) saveOwn(false); st.phase = 'write'; st.start = Date.now(); o.render(m); window.scrollTo(0,0); });
+    on(m,'#oGo','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); saveOwn(false); st.phase = 'write'; if (!st.answer) st.start = Date.now(); o.render(m); window.scrollTo(0,0); });
     on(m,'#oEdit','click',()=>{ st.phase = 'setup'; o.render(m); });
-    on(m,'#ans','input',e=>{ st.answer = e.target.value; const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); if (TUTOR.here) TUTOR.here.text = TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, 4000) + '"""'); tutorWatchPoke(); });
+    on(m,'#ans','input',e=>{ st.answer = e.target.value; const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); if (TUTOR.here) TUTOR.here.text = TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, MARK_CHARS) + '"""'); tutorWatchPoke(); });
     bindPadBox(m, pk, () => { const b = m.querySelector('#oDone'); if (b) b.disabled = !ok(); tutorWatchPoke(); });
     on(m,'#hintBtn','click',()=>tutorOpen({ ask:"I'm stuck on this question. Give me one hint to get me started, without giving me the answer.", withPad: padHasInk(pk) ? pk : false }));
     on(m,'#talkBtn','click',()=>tutorOpen({ ask:'Go through your marking with me. What should I change first, and how would I write it?' }));
@@ -2871,7 +2884,7 @@ Write maths in plain text with Unicode where it helps (x², √, ≤, π, a/b). 
       catch(err){ st.ai = { error: err && err.code==='not_granted' ? 'Claude marking is switched off for this page.' : err && err.code==='no_images' ? 'Claude cannot see pictures here, so it cannot read your screenshot. Type the question in (Edit question) and mark again.' : 'Marking failed just now. Try again in a moment.' }; }
       st.aiBusy = false; o.render(m); });
     on(m,'#oSave','click',()=>{ if (st.saved) { endStudy(); return; }
-      saveOwn(true); st.saved = true; toast(st.score == null ? 'Question saved' : `Saved ${st.score}/${st.marks}`); o.render(m); });
+      saveOwn(true); unpause(dkey); st.saved = true; toast(st.score == null ? 'Question saved' : `Saved ${st.score}/${st.marks}`); o.render(m); });
     on(m,'#oLater','click',()=>{ st.marks = Math.max(1, Math.min(40, Math.round(+m.querySelector('#oM').value || 8))); saveOwn(false); st.saved = true;
       toast(old ? 'Changes saved' : qimgSyncs() ? 'Saved. Open it from Exam Qs on any device to answer it.' : 'Saved. Open it from Exam Qs to answer it.'); endStudy(); });
   }};
@@ -2890,8 +2903,9 @@ function modeExam(q, taskKey){
   const t = TOPIC[q.t], pk = 'exam:' + q.id; if (!P) padClear(pk); if (q.draw) padGet(pk).open = true;
   if (P) toast('Carrying on from where you paused');
   // Pause: keep the answer and time used in S.paused (the drawing stays on its pad), to finish later.
-  const park = () => { S.paused[pkey] = { kind:'x', key:pkey, qid:q.id, s:q.s, answer:st.answer, used: Math.round((Date.now() - st.start) / 1000), at:Date.now(), taskKey }; save(); };
-  const o = { guard: () => st.phase === 'write' && !st.saved && (st.answer.trim().length > 0 || padHasInk(pk)), park: () => { if (st.phase !== 'write' || st.saved) return false; clearInterval(st.timer); park(); return true; }, render(m){
+  const draft = () => ({ kind:'x', key:pkey, qid:q.id, s:q.s, answer:st.answer, used: Math.round((Date.now() - st.start) / 1000), at:Date.now(), taskKey });
+  const park = () => { S.paused[pkey] = draft(); save(); }, auto = autoKeeper(pkey, () => st.answer, () => padHasInk(pk), draft);
+  const o = { keep: () => { if (!st.saved) auto(); }, guard: () => st.phase === 'write' && !st.saved && (st.answer.trim().length > 0 || padHasInk(pk)), park: () => { if (st.phase !== 'write' || st.saved) return false; clearInterval(st.timer); park(); return true; }, render(m){
     const mins = minsFor(q);
     tutorHere({ key:'x:'+q.id, kind:'question', s:q.s, padKey:pk, ans:() => st.answer, title:`${q.marks}-mark question · ${t.name}`, text:`An exam question (${SUBJ[q.s].board} ${SUBJ[q.s].name}, ${q.paper}, ${t.name}, ${q.marks} marks${q.ao?', '+q.ao:''}).${q.book ? '\nTextbook: ' + qChapTxt(q) + '. Keep hints, explanations and any practice questions you set inside this chapter.' : ''}\nQuestion: ${q.q}${q.draw ? '\nThis question needs a diagram: ' + q.draw + '. Their drawing pad shows it.' : ''}\nMark scheme points (for you; do not just read these out, guide them towards them):\n${q.points.map(p=>'- '+p).join('\n')}${q.levels?'\nLevels:\n'+q.levels.map((L,i)=>`Level ${q.levels.length-i} (${L[0]}-${L[1]}): ${L[2]}`).join('\n'):''}\nExaminer tip: ${q.tip}\nWhat they have written so far:\n"""${st.answer.slice(0, MARK_CHARS) || '(nothing yet)'}"""${padHasInk(pk) ? '\n(They have also drawn on their drawing pad.)' : ''}${st.ai && st.ai.summary ? '\nClaude marked it ' + st.ai.mark + '/' + q.marks + ': ' + st.ai.summary + ' To improve: ' + (st.ai.improvements||[]).join(' ') : ''}` });
     let inner = `<div class="qbox stack"><section class="card pad-lg stack s-${q.s}"><div class="row between"><span class="pill subj">${SUBJ[q.s].short} ${esc(q.paper)} · ${esc(q.book ? qChapTxt(q) : t.name)}</span><span class="mono small"><b>${q.marks}</b> marks${q.ao?` · <span class="muted">${esc(q.ao)}</span>`:''}</span></div>
@@ -2920,7 +2934,7 @@ function modeExam(q, taskKey){
     quitHandler(m);
     const clock = m.querySelector('#clock'); clearInterval(st.timer);
     if (clock) st.timer = setInterval(()=>{ if (!document.body.contains(clock)) { clearInterval(st.timer); return; } const s = Math.floor((Date.now()-st.start)/1000); clock.textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} / ${mins}:00`; if (s > mins*60) clock.style.color = 'var(--bad)'; }, 1000);
-    on(m,'#ans','input',e=>{ st.answer = e.target.value; tutorHere(Object.assign({}, TUTOR.here, { text: TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, 4000) + '"""') })); tutorWatchPoke(); });
+    on(m,'#ans','input',e=>{ st.answer = e.target.value; tutorHere(Object.assign({}, TUTOR.here, { text: TUTOR.here.text.replace(/What they have written so far:[\s\S]*$/, 'What they have written so far:\n"""' + st.answer.slice(0, MARK_CHARS) + '"""') })); tutorWatchPoke(); });
     bindPadBox(m, pk, () => tutorWatchPoke());
     on(m,'#hintBtn','click',()=>{ tutorOpen({ ask:"I'm stuck on this question. Give me one hint to get me started, without giving me the answer.", withPad: padHasInk(pk) ? pk : false }); });
     on(m,'#talkBtn','click',()=>tutorOpen({ ask:'Go through your marking with me. What should I change first, and how would I write it?' }));

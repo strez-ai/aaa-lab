@@ -3,3 +3,4 @@
 .env
 undefined/
 __pycache__/
+claude-version/
