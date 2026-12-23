@@ -36,7 +36,6 @@ body.hl-on .qimg-ink{pointer-events:auto;touch-action:none;cursor:crosshair}
 .tutor-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-ink);font:700 .92rem var(--f-body);box-shadow:0 6px 20px rgba(20,24,60,.25);cursor:pointer}
 .tutor-fab svg{width:18px;height:18px}
 @media (min-width:821px){.tutor-fab{bottom:24px}}
-@media (max-width:560px){.tutor-fab{padding:13px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}.tutor-fab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tutor-fab svg{width:22px;height:22px}}
 body.setup .tutor-fab{display:none}
 .tutor{position:fixed;z-index:85;right:0;top:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,24,40,.12);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 
@@ -126,6 +125,9 @@ body.setup .tutor-fab{display:none}
 .tmsg.a{color:var(--fg)}
 .tutor-ctx{color:var(--muted);font-size:.84rem}
 .tutor-fab{background:var(--accent);color:var(--accent-ink);box-shadow:0 10px 28px -8px rgba(0,0,0,.45)}
+/* phones and tablets: the button sits in the top bar, where it can never cover another button */
+@media (max-width:820px){.top .tutor-fab{position:static;box-shadow:none;padding:8px 13px;font-size:.85rem;min-height:40px;flex:none}.top .tutor-fab svg{width:17px;height:17px}}
+.tutor-fab i{font-style:normal;white-space:pre}@media (max-width:480px){.top .tutor-fab i{display:none}}
 `; const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); })();
 
 // ----- drawing pad -----
@@ -462,7 +464,8 @@ document.addEventListener('click', e => { if (e.target.closest && e.target.close
 function tutorCtxRefresh(){ const el = document.querySelector('#tutor .tutor-ctx > span'); if (el) el.innerHTML = tutorCtxLine(); }
 const TUTOR_PAD = 'tutor';
 function tutorHere(ctx){ TUTOR.here = ctx; }
-function tutorFab(){ let b = document.getElementById('tutorFab'); if (!b) { b = document.createElement('button'); b.id = 'tutorFab'; b.className = 'tutor-fab noprint'; b.type = 'button'; b.innerHTML = `${ic('spark')}<span>Ask Claude</span>`; b.title = 'Ask Claude'; b.addEventListener('click', () => tutorOpen()); document.body.appendChild(b); } b.hidden = TUTOR.open || !SAMPLE || !CARDS.length; }
+const TOPBAR = matchMedia('(max-width:820px)');
+function tutorFab(){ let b = document.getElementById('tutorFab'); if (!b) { b = document.createElement('button'); b.id = 'tutorFab'; b.className = 'tutor-fab noprint'; b.type = 'button'; b.innerHTML = `${ic('spark')}<span>Ask<i> Claude</i></span>`; b.title = 'Ask Claude'; b.setAttribute('aria-label', 'Ask Claude'); b.addEventListener('click', () => tutorOpen()); TOPBAR.addEventListener('change', tutorFab); } const spot = TOPBAR.matches ? document.querySelector('.top-in') : document.body; if (b.parentNode !== spot) spot.appendChild(b); b.hidden = TUTOR.open || !SAMPLE || !CARDS.length; }
 function tutorOpen(opts = {}){
   const ctx = opts.ctx !== undefined ? opts.ctx : TUTOR.here;
   if (!TUTOR.msgs.length || (ctx && (!TUTOR.ctx || TUTOR.ctx.key !== ctx.key)) || opts.fresh) { TUTOR.ctx = ctx; TUTOR.msgs = []; TUTOR.draw = false; padClear(TUTOR_PAD); }

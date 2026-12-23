@@ -28,3 +28,16 @@ def test_every_topic_opens(lab):
     d = lab.device(state=student())
     bad = d.js("myTopics().filter(t => { try { openTopic(t.id); return document.getElementById('main').innerText.length < 60; } catch(e) { return true; } }).map(t => t.id)")
     assert not bad and not d.errors, f'{bad} {d.errors}'
+
+def test_phone_buttons_never_sit_on_top_of_each_other(lab):
+    for w, h in ((390, 844), (360, 640)):
+        d = lab.device(claude=True, state=student(cards={'x': CARD}), size=(w, h)); d.wait("document.getElementById('tutorFab') && !document.getElementById('tutorFab').hidden")
+        assert d.js("document.querySelector('.top-in').contains(document.getElementById('tutorFab'))"), 'Ask Claude should be in the top bar'
+        assert d.js("[...document.querySelectorAll('.top-in > *, .tabbar .nav-a')].every(e => { const r = e.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1; })"), f'something runs off the edge at {w}px'
+        assert d.js("[...document.querySelectorAll('.tabbar .nav-a span')].every(e => e.getBoundingClientRect().width <= e.parentNode.getBoundingClientRect().width)"), 'a tab label is too wide'
+        d.js("go('drills')"); d.wait("VIEW === 'drills'"); assert d.js("document.querySelector('.tabbar [href=\"#drills\"]').getAttribute('aria-current')") == 'page'
+        d.js("document.getElementById('tutorFab').click()"); d.wait("document.getElementById('tutor')"); d.close()
+
+def test_no_drills_tab_without_maths(lab):
+    d = lab.device(state=student(settings={'subjects': ['psych', 'econ']}), size=(390, 844))
+    assert d.js("mySubj().includes('maths') || !document.querySelector('.tabbar [href=\"#drills\"]')")
