@@ -2333,7 +2333,8 @@ function bindTime(m){
 // the minutes timed in the app, cards and questions done. Never marks, answers, subjects, email or time added by hand.
 // codes/<CODE> says whose friend code it is. links/<me>_<them> joins two people: made by whoever uses the other's code, removable by either.
 // firestore.rules lets a board be read only by its owner and people linked to them.
-let FRIENDS_ON = false; // turn on once firestore.rules is live in Firebase
+const FR_TRY = 'aaalab.friendstry'; // set by opening #friends or a friend's invite link
+let FRIENDS_ON = false; try { FRIENDS_ON = localStorage.getItem(FR_TRY) === '1'; } catch(e){} // still being tried out: set to true for everyone once two real accounts have been checked
 const FR_PEND = 'aaalab.friend', FR_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', FR_MAX = 50;
 const FRND = { uid:null, links:[], boards:{}, at:0, busy:false, err:'', wk:0, sent:'' };
 const frPending = () => { try { return localStorage.getItem(FR_PEND) || ''; } catch(e){ return ''; } };
@@ -2342,7 +2343,7 @@ const frMe = () => (ACCOUNT.user && ACCOUNT.user.uid) || null;
 const frCfg = () => { const f = S.settings.friends; return f && f.uid === frMe() ? f : null; }; // settings carried over from another account do not count
 const cleanCode = (c) => String(c || '').toUpperCase().replace(/^.*#FRIEND=/, '').replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const frDoc = (...p) => FB.fs.doc(FB.db, ...p);
-function takeFriendHash(){ const x = location.hash.match(/^#friend=([A-Za-z0-9]{8})$/); if (!x) return; frSetPending(cleanCode(x[1])); try { history.replaceState(null, '', location.pathname + location.search + '#progress'); } catch(e){} }
+function takeFriendHash(){ const x = location.hash.match(/^#friend(?:s|=([A-Za-z0-9]{8}))$/); if (!x) return; FRIENDS_ON = true; try { localStorage.setItem(FR_TRY, '1'); } catch(e){} if (x[1]) frSetPending(cleanCode(x[1])); try { history.replaceState(null, '', location.pathname + location.search + '#progress'); } catch(e){} }
 function frBoard(){ const dn = dayNum(), d = {}; for (let i = dn - 13; i <= dn; i++) { const v = S.days[i] || {}, row = [Math.round(sumT(dayTime(i, true)) / 60), v.c || 0, (v.x || 0) + (v.d || 0)]; if (row.some(Boolean)) d[i] = row; } return JSON.stringify(d); }
 async function frPublish(){ const f = frCfg(); if (!FRIENDS_ON || !f || !FB) return; const d = frBoard(), sig = f.name + d; if (sig === FRND.sent) return; await FB.fs.setDoc(frDoc('board', f.uid), { v:1, name:f.name, d, at:Date.now() }); FRND.sent = sig; }
 async function frLoad(){
