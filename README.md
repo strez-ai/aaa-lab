@@ -15,3 +15,13 @@ No API keys live in this repo. An optional key is saved only in the browser on y
 ## Tests
 
 `python tests/run.py` runs the browser tests with Python 3 and Chrome or Edge, nothing else to install. Add part of a test's name to run only those. Run them before merging any change.
+
+## Updating the Claude version
+
+The copy of the app inside Claude is a separate artifact, so merging here does not update it. After merging:
+
+1. Read the live artifact first (`list_files`). If its page has changes that are not in this repo, bring them here before going on.
+2. Save the live file list as `sha256 path` lines and run `python tools/claude_version.py live.txt`. It builds the app, writes `claude-version/` and prints the files that changed.
+3. Publish only those files to the same artifact, with `base_version` set to the live version. Do not change what the artifact declares (assets, db, sample with images, user).
+4. Publishing reloads the app if it is open. Answers save themselves every few seconds, but finish or pause first.
+5. Check that the live version is the new one and that the saved progress still reads.
