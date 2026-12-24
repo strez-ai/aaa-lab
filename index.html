@@ -3552,7 +3552,7 @@ function vTopic(m){
     ${cc ? `<div class="row"><button class="btn sm ${ids.length?'':'primary'}" id="mk">${ic('spark')} ${ids.length?'Make more cards':'Make cards with Claude'}</button><button class="btn sm" id="pst">Paste cards</button><button class="btn sm ghost" id="prq">${ic('exam')} Practice question</button>${ids.length?`<button class="btn sm ghost" id="edc">${TOPIC_EDIT?'Done editing':'Edit cards'}</button>`:''}</div>` : ''}
     ${cc && PASTE_FOR === t.id ? pasteBoxHTML(t.id) : ''}
     ${!ids.length ? `<div class="empty">No cards yet. Press <b>Make cards with Claude</b>: Claude writes them for your exact course, then you paste them here.</div>` : `<div class="modes">
-      ${[['flash','Flashcards','Flip, then rate how well you knew it'],['learn','Learn','Read it once, then write it from memory until it sticks'],['write','Write','Type the answer from memory'],['match','Match','Race to pair terms and answers'],['test','Test','A mixed practice test, scored']].map(([k,n,d])=>`<button class="mode" data-mode="${k}">${ic(k)}<b>${n}</b><span>${d}</span></button>`).join('')}
+      ${[['flash','Flashcards','Flip, then rate how well you knew it'],['learn','Learn','Read it, then write it with fewer clues each time'],['write','Write','Type the answer from memory'],['match','Match','Race to pair terms and answers'],['test','Test','A mixed practice test, scored']].map(([k,n,d])=>`<button class="mode" data-mode="${k}">${ic(k)}<b>${n}</b><span>${d}</span></button>`).join('')}
       <button class="mode" data-notes="1">${ic('notes')}<b>Notes</b><span>One-page summary with exam tips, printable</span></button>
       ${hasDrill?`<button class="mode" data-drill="1">${ic('drills')}<b>Drill</b><span>Endless generated maths questions</span></button>`:''}
       ${exN?`<button class="mode" data-exam="1">${ic('exam')}<b>Exam Qs</b><span>${plural(exN,'question')} with mark schemes</span></button>`:''}
@@ -3937,6 +3937,17 @@ function keywords(a){ const words = a.replace(/\([^)]*\d{4}[^)]*\)/g,' ').toLowe
 function checkTyped(input, answer){ const keys = keywords(answer); const inp = input.toLowerCase(); const stem = (w) => w.slice(0, Math.max(4, Math.min(6, w.length-2))); const hits = keys.filter(k => inp.includes(stem(k))); return { keys, hits, ratio: keys.length ? hits.length / keys.length : 0 }; }
 function kwHTML(r){ return r.keys.map(k=>`<span class="kw ${r.hits.includes(k)?'hit':'miss'}">${esc(k)}</span>`).join(''); }
 
+// Learn clues: the start of the answer, then only the first letters of its key words. Null when the answer is too short for that clue to help.
+function clueStart(c){
+  const a = c[3], words = [...a.matchAll(/\S+/g)]; if (words.length < 10) return null;
+  const w = words[Math.min(12, Math.max(4, Math.round(words.length * .3))) - 1], at = w.index + w[0].length;
+  return keywords(a.slice(at)).length >= 2 ? { shown: a.slice(0, at), rest: a.slice(at) } : null;
+}
+function clueLetters(c){ const asked = keywords(c[2]), ks = keywords(c[3]).filter(k => !asked.includes(k)).slice(0, 8); return ks.length >= 2 ? ks.map(k => k[0] + '…') : null; }
+const clueFor = (c, stage) => stage === 1 ? clueStart(c) : stage === 2 ? clueLetters(c) : null;
+function clueHTML(c, stage){ const v = clueFor(c, stage); if (!v) return '';
+  return `<div class="feedback" data-clue="${stage}"><div class="eyebrow" style="margin-bottom:6px">${stage === 1 ? 'The answer starts' : 'Key words start with'}</div><div>${stage === 1 ? esc(v.shown) + ' …' : v.map(x => `<span class="kw miss">${esc(x)}</span>`).join('')}</div></div>`; }
+
 // Learn
 function modeLearn(set, taskKey){
   // Learn works through the whole set in rounds of 8, skipping cards already learnt, and resumes where it stopped.
@@ -3945,18 +3956,24 @@ function modeLearn(set, taskKey){
   if (!prog().left.length) resetLearn(pk);
   const src = prog().left;
   const pool = priorityCards(src, Math.min(src.length, 8));
-  // Learn is recall only: a card never answered before is read once in full (stage 0), then every card is written from memory (stage 1)
-  // and keeps coming back until it is known (stage 2). A card moved back returns two cards later, so it is not just echoed.
-  const items = pool.map(id=>({ id, stage: cs(id) ? 1 : 0, wrongs:0 }));
-  const st = { q:[...items], cur:null, typed:'', check:null, total: items.length + items.filter(i=>!i.stage).length, doneSteps:0 };
-  const nextQ = () => { st.cur = st.q.shift() || null; st.typed = ''; st.check = null; st.dunno = false; };
-  const later = () => { st.q.splice(Math.min(st.q.length, 2), 0, st.cur); nextQ(); };
+  // Learn is recall only, and the help fades. Stages: 0 read it in full, 1 write it from its opening words, 2 from the first letters
+  // of its key words, 3 with no help, 4 learnt. Cards answered before start at 3. "Not yet" goes back a stage.
+  // Only stage 3 answers are recorded: an answer written with a clue says little about what is remembered.
+  const items = pool.map(id => { const from = cs(id) ? 3 : 0; return { id, from, stage: from, top: from, wrongs:0 }; });
+  const step = (it, d) => { let n = it.stage + d; while (n > 0 && n < 3 && !clueFor(CARD[it.id], n)) n += d; return n < 1 ? (d < 0 ? it.stage : 1) : n; };
+  const st = { q:[...items], cur:null, typed:'', check:null, clue:0 };
+  const pct = () => items.reduce((a, i) => a + i.top - i.from, 0) / items.reduce((a, i) => a + 4 - i.from, 0) * 100;
+  const nextQ = () => { st.cur = st.q.shift() || null; st.typed = ''; st.check = null; st.dunno = false; st.clue = 0; };
+  const later = (gap = 2) => { st.q.splice(Math.min(st.q.length, gap), 0, st.cur); nextQ(); };
+  const moveTo = (n) => { st.cur.stage = n; st.cur.top = Math.max(st.cur.top, n); };
+  // Nearly everything right from the opening words alone: the first-letters step would only slow them down.
+  const skips = () => st.cur.stage === 1 && !!st.check && st.check.ratio >= .8;
   nextQ();
   const o = { render(m){
     if (!st.cur) {
       const lp = prog();
       if (lp && lp.left.length) {
-        m.innerHTML = summaryCard('Round complete', `${lp.k}/${lp.n}`, `cards in ${esc(set.title)} learnt so far · ${items.filter(i=>i.wrongs===0).length} of this round with no mistakes<br><span class="small">${plural(lp.left.length,'card')} to go. Your progress is saved, so you can stop now and pick up from here ${taskKey ? "from Today's plan" : 'next time you press Learn'}.</span>`, set.s, false);
+        m.innerHTML = summaryCard('Round complete', `${lp.k}/${lp.n}`, `cards in ${esc(set.title)} learnt so far · ${items.filter(i=>i.wrongs===0).length} of this round right first time with no help<br><span class="small">${plural(lp.left.length,'card')} to go. Your progress is saved, so you can stop now and pick up from here ${taskKey ? "from Today's plan" : 'next time you press Learn'}.</span>`, set.s, false);
         m.querySelector('#done').textContent = 'Stop for now';
         m.querySelector('#done').insertAdjacentHTML('afterend', `<button class="btn primary" id="again">Next ${Math.min(8, lp.left.length)} cards</button>`);
       } else {
@@ -3970,23 +3987,31 @@ function modeLearn(set, taskKey){
     if (st.cur.stage === 0) { // reading is not an answer, so nothing is recorded for the card
       inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · new, read it</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
         <div class="feedback" id="fullAnswer"><div class="eyebrow" style="margin-bottom:6px">Full answer</div><div>${esc(c[3])}</div></div>
-        <p class="small muted">Read it, look away and say it back. You will write it from memory ${st.q.length ? 'shortly' : 'next'}.</p><button class="btn primary" id="readOk" style="align-self:flex-end">Continue</button></div>`;
+        <p class="small muted">Read it, look away and say it back. ${step(st.cur, 1) < 3 ? `You will write it ${st.q.length ? 'shortly' : 'next'}, with a clue to start you off.` : `You will write it from memory ${st.q.length ? 'shortly' : 'next'}.`}</p><button class="btn primary" id="readOk" style="align-self:flex-end">Continue</button></div>`;
     } else {
-      inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · recall</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
-        ${st.check==null?`<textarea id="typed" placeholder="Write the key points from memory. Short notes are fine.">${esc(st.typed)}</textarea><div class="row between"><button class="btn ghost sm" id="dunno">I don't know</button><button class="btn primary" id="checkBtn">Check</button></div>`:
+      const sg = st.cur.stage, less = [2, 1].filter(n => n < (st.clue || sg) && clueFor(c, n))[0], given = st.clue || (sg < 3 ? sg : 0), back = step(st.cur, -1);
+      const nextUp = sg === 3 ? '' : st.clue ? 'Next time you only get first letters again.' : skips() || step(st.cur, 1) === 3 ? 'Next time there is no clue.' : 'Next time you only get first letters.';
+      inner = `<div class="qbox stack"><span class="pill subj s-${t.s}" style="align-self:flex-start">${esc(t.name)} · ${given === 1 ? 'finish the answer' : given === 2 ? 'first letters' : 'from memory'}</span><div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><div class="prompt">${esc(c[2])}</div>${sayBtn(c[2])}</div>
+        ${given && st.check==null ? clueHTML(c, given) : ''}
+        ${st.check==null?`<textarea id="typed" placeholder="${given === 1 ? 'Write the rest of the answer. Short notes are fine.' : 'Write the key points from memory. Short notes are fine.'}">${esc(st.typed)}</textarea><div class="row between"><div class="row" style="gap:6px"><button class="btn ghost sm" id="dunno">I don't know</button>${less ? `<button class="btn ghost sm" id="clueBtn">${given ? 'Bigger clue' : 'Give me a clue'}</button>` : ''}</div><button class="btn primary" id="checkBtn">Check</button></div>`:
         `<div class="compare">${st.typed.trim()?`<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Your answer</div><div class="mine">${esc(st.typed.trim())}</div></div>`:''}<div class="feedback"><div class="eyebrow" style="margin-bottom:6px">Model answer</div><div>${esc(c[3])}</div></div></div>${st.typed?`<div><div class="small muted" style="margin-bottom:4px">Key terms you used (${st.check.hits.length}/${st.check.keys.length}):</div>${kwHTML(st.check)}</div>`:''}
         ${deepenPrompt(c)}
-        <p class="small muted">${st.dunno ? 'No problem. It comes back again shortly so you can try it from memory.' : st.check.ratio>=.5?'Looks like you got the main ideas. Be honest: did you know it?':st.check.ratio<.25?`You used ${st.check.hits.length} of ${st.check.keys.length} key terms. If this would lose marks in the exam, choose Not yet.`:'You may have missed some key ideas. Be honest: did you know it?'}</p>
-        <div class="row" style="justify-content:flex-end">${st.dunno ? `<button class="btn primary" data-self="0">Show me again</button>` : `<button class="btn" data-self="0">Not yet</button><button class="btn primary" data-self="1">I knew it</button>`}</div>`}</div>`;
+        <p class="small muted">${st.dunno ? (back < 3 ? 'No problem. It comes back shortly with a clue.' : 'No problem. It comes back again shortly so you can try it from memory.') : sg < 3 ? `Did you get the ${sg === 1 ? 'rest of it' : 'main points'}? ${nextUp}` : st.clue ? 'You used a clue, so this one comes back once more with no help.' : st.check.ratio>=.5?'Looks like you got the main ideas. Be honest: did you know it?':st.check.ratio<.25?`You used ${st.check.hits.length} of ${st.check.keys.length} key terms. If this would lose marks in the exam, choose Not yet.`:'You may have missed some key ideas. Be honest: did you know it?'}</p>
+        <div class="row" style="justify-content:flex-end">${st.dunno ? `<button class="btn primary" data-self="0">Show me again</button>` : `<button class="btn" data-self="0">Not yet</button><button class="btn primary" data-self="1">${sg < 3 || st.clue ? 'I got it' : 'I knew it'}</button>`}</div>`}</div>`;
     }
     const tp = prog();
-    m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, st.doneSteps/st.total*100, inner, `${items.filter(i=>i.stage===2).length}/${items.length}`, tp ? `<span class="tiny muted">${isTopic ? 'Topic' : 'Set'}: ${tp.k}/${tp.n} learnt</span>` : '');
+    m.innerHTML = studyShell(set.title + ' · Learn', set.s||t.s, pct(), inner, `${items.filter(i=>i.stage===4).length}/${items.length}`, tp ? `<span class="tiny muted">${isTopic ? 'Topic' : 'Set'}: ${tp.k}/${tp.n} learnt</span>` : '');
     quitHandler(m); bindDeepen(m, c);
-    on(m,'#readOk','click',()=>{ st.cur.stage=1; st.doneSteps++; later(); o.render(m); window.scrollTo(0, 0); });
+    on(m,'#readOk','click',()=>{ moveTo(step(st.cur, 1)); later(); o.render(m); window.scrollTo(0, 0); });
     on(m,'#typed','input',e=>{ st.typed = e.target.value; });
-    on(m,'#checkBtn','click',()=>{ st.check = checkTyped(st.typed, c[3]); o.render(m); });
+    on(m,'#clueBtn','click',()=>{ st.clue = [2, 1].filter(n => n < (st.clue || st.cur.stage) && clueFor(c, n))[0]; o.render(m); });
+    on(m,'#checkBtn','click',()=>{ const given = st.clue || st.cur.stage; st.check = checkTyped(st.typed, given === 1 ? clueStart(c).rest : c[3]); o.render(m); });
     on(m,'#dunno','click',()=>{ st.typed=''; st.dunno = true; st.check = checkTyped('', c[3]); o.render(m); });
-    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; if (ok) { st.cur.stage=2; st.doneSteps++; recordResult(c[0], st.cur.wrongs===0); noteLearnt(pk, c[0]); if (c[1] !== pk && TOPIC[c[1]]) noteLearnt(c[1], c[0]); nextQ(); } else { st.cur.wrongs++; recordResult(c[0], false); later(); } o.render(m); window.scrollTo(0, 0); });
+    on(m,'[data-self]','click',e=>{ const ok = e.currentTarget.dataset.self==='1'; const it = st.cur, last = it.stage === 3;
+      if (ok && last && !st.clue) { moveTo(4); recordResult(c[0], it.wrongs===0); noteLearnt(pk, c[0]); if (c[1] !== pk && TOPIC[c[1]]) noteLearnt(c[1], c[0]); nextQ(); }
+      else if (ok) { if (last) it.wrongs++; else moveTo(st.clue ? it.stage : skips() ? 3 : step(it, 1)); later(it.stage === 3 ? 4 : 2); }
+      else { if (last) { it.wrongs++; recordResult(c[0], false); } moveTo(step(it, -1)); later(); }
+      o.render(m); window.scrollTo(0, 0); });
     m.querySelector('#typed')?.focus();
   }, key(e,m){ if (e.key==='Enter' && !e.target.closest('textarea,button')) m.querySelector('#readOk')?.click(); } };
   return o;
