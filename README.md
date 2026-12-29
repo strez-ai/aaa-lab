@@ -27,3 +27,7 @@ The copy of the app inside Claude is a separate artifact, so merging here does n
 3. Publish only those files to the same artifact, with `base_version` set to the live version. Do not change what the artifact declares (assets, db, sample with images, user).
 4. Publishing reloads the app if it is open. Answers save themselves every few seconds, but finish or pause first.
 5. Check that the live version is the new one and that the saved progress still reads.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). It covers the code, cards and questions written for this project. Exam board names and the sources credited in question extracts belong to their owners, and AAA Lab is not affiliated with or endorsed by any exam board.
