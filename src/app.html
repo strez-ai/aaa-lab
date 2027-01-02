@@ -686,6 +686,18 @@ summary{cursor:pointer}
 .setg-b{padding:4px 20px 20px}
 .qg{border:1px solid var(--line);border-radius:14px;background:var(--surface);border-left:4px solid var(--sc,var(--line))}
 .qg>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;min-height:60px}.qg-n{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+/* Checking Claude's marks against a teacher's (src/check.js) */
+.chk-two{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap}.chk-two>div{display:flex;flex-direction:column}.chk-two b{font-size:2.3rem;line-height:1.05}.chk-two small{font-size:.95rem;color:var(--muted);font-weight:600}.chk-two .pill{margin-bottom:7px}
+.chk-v{margin:0}.chk-v.good{color:var(--good)}.chk-v.bad{color:var(--bad)}.chk-v.warn{color:var(--warn)}
+.chk-ks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.chk-k{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px}.chk-k>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+@media (max-width:640px){.chk-ks{grid-template-columns:minmax(0,1fr)}}
+.chk-list{display:flex;flex-direction:column}.chk{border-top:1px solid var(--line)}.chk>.stack{padding:2px 0 16px}
+.chk>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:4px 14px;align-items:center;padding:12px 0}.chk>summary::-webkit-details-marker{display:none}.chk>summary:hover .chk-t b{text-decoration:underline;text-underline-offset:3px}
+.chk-t{display:flex;flex-direction:column;min-width:0}.chk-t .tiny{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chk>summary .pill{justify-self:end}
+.chk-n{display:flex;gap:14px}.chk-n>span{display:flex;flex-direction:column;align-items:flex-end}.chk-n i{font-style:normal;font-size:.72rem;color:var(--muted)}.chk-n b{font-size:1.08rem}
+.chk-l{grid-column:1/-1;position:relative;height:14px;margin:4px 7px 0}.chk-l::before{content:"";position:absolute;left:-7px;right:-7px;top:6px;height:2px;border-radius:2px;background:var(--line)}
+.chk-l i{position:absolute;top:1px;margin-left:-6px}.chk-l i,.chk-key i{display:inline-block;width:12px;height:12px;border-radius:50%}i.t{background:var(--fg)}.chk-l i.t{width:10px;height:10px;top:2px;margin-left:-5px}.chk-l i.c,.chk-key i.c{border:3px solid var(--hot);background:var(--surface);width:16px;height:16px}.chk-l i.c{top:-1px;margin-left:-8px}
+.chk-key{display:flex;gap:16px}.chk-key span{display:inline-flex;align-items:center;gap:7px}
 .qg>.stack{padding:2px 12px 12px}.qb .qg{border-left-width:1px;background:var(--surface-2)}
 .fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;font-weight:650;font-size:.9rem}.fold[open]>summary{margin-bottom:8px}
 :is(.setg,.qg,.fold)>summary::-webkit-details-marker{display:none}
@@ -733,6 +745,7 @@ input:focus-visible:not([type=checkbox]):not([type=radio]),textarea:focus-visibl
 /*GROWTH*/
 /*TIME*/
 /*FRIENDS*/
+/*CHECK*/
 </script>
 <script>
 "use strict";
@@ -1224,7 +1237,7 @@ const ic = (n, attrs='') => `<svg viewBox="0 0 24 24" fill="none" stroke="curren
 // Five places to go. Practice and Progress are split into short pages, shown as tabs at the top of each (SUBNAV).
 const NAV = [['home','Home'],['sets','Subjects'],['review','Review'],['exam','Practice'],['progress','Progress']];
 const SUBNAV = { exam:[['exam','Exam questions'],['papers','Past papers'],['drills','Maths drills']], progress:[['progress','Overview'],['time','Time & friends'],['plan','Plan & mocks']] };
-const PAGES = new Set([...NAV.map(n => n[0]), ...Object.values(SUBNAV).flat().map(n => n[0]), 'settings', 'start', 'about']);
+const PAGES = new Set([...NAV.map(n => n[0]), ...Object.values(SUBNAV).flat().map(n => n[0]), 'settings', 'check', 'start', 'about']);
 const navGroup = (v) => v === 'topic' ? 'sets' : Object.keys(SUBNAV).find(k => SUBNAV[k].some(n => n[0] === v)) || v;
 // Which folded sections are open, so a redraw does not close what the student opened.
 const OPEN = {}, op = (k, d) => `data-k="${k}"${(k in OPEN ? OPEN[k] : d) ? ' open' : ''}`;
@@ -1235,7 +1248,7 @@ const SMALL = matchMedia('(max-width:640px)');
 let CARDS = [], CARD = {}, BYTOPIC = {}, EXAMQ = [], WORKED = [];
 // ---------- state ----------
 const LS_KEY = 'aaalab.v1';
-const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, paused:{}, genq:{}, drillsCh:{}, time:{}, tlog:{}, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
+const blank = () => ({ v:1, ts:0, cards:{}, conf:{}, star:{}, exam:{}, own:{}, pp:{}, drills:{}, match:{}, days:{}, done:{}, learnProg:{}, custom:{ courses:{}, sets:{} }, paused:{}, genq:{}, drillsCh:{}, time:{}, tlog:{}, mcheck:{}, settings:{ name:'', subjects:['psych','maths','econ'], onboarded:false, goal:60, mock: MOCK_DEFAULT(), grades:{psych:['B','A'],maths:['B','A'],econ:['B','A']}, front:'term', reviewMode:'flash', examYear:0, psychOpts:null } });
 let S = blank();
 function loadLocal(){ let raw = null; try { raw = localStorage.getItem(LS_KEY); lastStored = raw; if(raw){ const o = JSON.parse(raw); S = Object.assign(blank(), o); S.settings = Object.assign(blank().settings, o.settings||{}); if (!o.settings || o.settings.onboarded === undefined) { S.settings.onboarded = true; if (!S.settings.name) S.settings.name = 'Pedro'; } } } catch(e){ if (raw) try { localStorage.setItem(LS_KEY + '.damaged', raw); } catch(_){} } } // a copy that cannot be read is put aside, never overwritten
 const ALL_SUBJ = ['psych','maths','econ'];
@@ -1452,6 +1465,7 @@ function mergeState(a, b){ // merge b into a
   out.paused ||= {}; for (const [k, v] of Object.entries(b.paused||{})) { const cur = out.paused[k]; if (!cur || (v.at||0) > (cur.at||0)) out.paused[k] = v; }
   out.genq ||= {}; for (const [k, v] of Object.entries(b.genq||{})) if (!out.genq[k]) out.genq[k] = v;
   out.drillsCh ||= {}; for (const [k, v] of Object.entries(b.drillsCh||{})) { const cur = out.drillsCh[k]; if (!cur || (v.at||0) > (cur.at||0)) out.drillsCh[k] = v; }
+  if (b.mcheck) { out.mcheck ||= {}; for (const [k, v] of Object.entries(b.mcheck)) { const cur = out.mcheck[k]; if (!cur || (v.upd||0) > (cur.upd||0)) out.mcheck[k] = v; } }
   if (b.planEdit && (!out.planEdit || (b.planEdit.at||0) > (out.planEdit.at||0))) out.planEdit = b.planEdit;
   out.custom = out.custom || { courses:{}, sets:{} }; out.custom.courses ||= {}; out.custom.sets ||= {};
   for (const kind of ['courses','sets']) for (const [k, v] of Object.entries((b.custom||{})[kind]||{})) { const cur = out.custom[kind][k]; if (!cur || (v.at||0) > (cur.at||0)) out.custom[kind][k] = v; }
@@ -1727,10 +1741,10 @@ function render(){
   if (STUDY) STUDY.render(m);
   else if (!S.settings.onboarded) (WELCOME.go || IS_CLAUDE() ? vWelcome : vLanding)(m);
   else if (VIEW === 'about') vLanding(m);
-  else ({ start:vStart, home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress, time:vTime, plan:vPlan, settings:vSettings }[VIEW] || vHome)(m);
+  else ({ start:vStart, home:vHome, sets:vSets, topic:vTopic, review:vReview, exam:vExam, papers:vPapers, drills:vDrills, progress:vProgress, time:vTime, plan:vPlan, settings:vSettings, check:vCheck }[VIEW] || vHome)(m);
   if (!STUDY && S.settings.onboarded && SUBNAV[navGroup(VIEW)]) m.insertAdjacentHTML('afterbegin', subNavHTML());
   const now = STUDY ? 'study' : VIEW; if (now !== SHOWN) { SHOWN = now; m.classList.remove('enter'); void m.offsetWidth; m.classList.add('enter');
-    const t = [...NAV, ...Object.values(SUBNAV).flat().slice(1), ['settings', 'Settings']].filter(n => n[0] === VIEW).pop(); document.title = t && VIEW !== 'home' && S.settings.onboarded ? t[1] + ' · AAA Lab' : 'AAA Lab'; }
+    const t = [...NAV, ...Object.values(SUBNAV).flat().slice(1), ['settings', 'Settings'], ['check', "Check Claude's marking"]].filter(n => n[0] === VIEW).pop(); document.title = t && VIEW !== 'home' && S.settings.onboarded ? t[1] + ' · AAA Lab' : 'AAA Lab'; }
   tutorFab();
 }
 const CAN_SAY = 'speechSynthesis' in window;
@@ -2891,7 +2905,7 @@ function bindOwnCard(m, s){
   on(m,'#ownShot','change',e=>{ const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; STUDY = modeOwn(null, s, fs); window.scrollTo(0,0); render(); });
   on(m,'[data-own]','click',e=>{ STUDY = modeOwn(e.currentTarget.dataset.own, s); window.scrollTo(0,0); render(); });
 }
-function ownPrompt(o, answer){
+function ownPrompt(o, answer, other){
   const t = o.t && TOPIC[o.t];
   return withMarkGuide(`You are a senior examiner for ${subjLabel(o.s)}, marking for the summer ${examYear()} exams. The student wrote the question below themselves, then answered it. Mark strictly but fairly, as a real examiner would.
 
@@ -2906,7 +2920,7 @@ STUDENT ANSWER:
 
 Reply with JSON only, in this shape:
 {${o.imgs && o.imgs.length ? '"question_text": "<the question as written in the screenshot, word for word, without any long source text>", ' : ''}"mark": <integer 0-${o.marks}>, "level": "<e.g. Level 3 (9-12) or 'Point-marked'>", "question_check": "<one or two sentences on whether the question and its marks are right for the spec>", "mark_scheme": ["<mark point or level descriptor>", ...], "summary": "<one or two sentences on the overall quality>", "strengths": ["<specific thing that earned credit>", ...], "improvements": ["<specific, actionable change that would gain marks, naming the content to add>", ...]}
-Give 3-8 mark scheme points, 2-4 strengths and 2-4 improvements. Address the student as "you". There is no official mark scheme for this question, so confidence should be medium at most. No markdown.`, o.s, null, o.marks);
+Give 3-8 mark scheme points, 2-4 strengths and 2-4 improvements. Address the student as "you". There is no official mark scheme for this question, so confidence should be medium at most. No markdown.`, o.s, null, o.marks, other);
 }
 const OWN_HANDOFF = 'First tell me briefly whether my question and its marks suit the specification. Then give the mark scheme you would use, my mark out of the total, the level, what earned credit, and exactly what I should add or change to get more marks. Address me as "you". Treat this as a real exam board would.';
 function modeOwn(id, s0, files0){
@@ -3142,7 +3156,7 @@ function modeExam(q, taskKey){
   function suggestScore(){ if (q.levels && st.level!=null) { const L = q.levels[st.level]; const frac = st.ticks.size / q.points.length; return Math.round(L[0] + (L[1]-L[0]) * Math.min(1, frac*1.2)); } return Math.min(q.marks, Math.round(st.ticks.size / q.points.length * q.marks)); }
   return o;
 }
-function aiHTML(a, s, max){ if (a.handoff) return `<p class="small">Opened Claude with your answer ready to send (also copied, so paste it if the box is empty). When Claude gives you a mark, type it into <b>Your mark</b> and save it. To mark inside the app instead, add an API key in Settings.</p>`; if (a.error) return `<p class="small" style="color:var(--bad)">${esc(a.error)}</p>`; const list = (arr) => (Array.isArray(arr)?arr:[]).map(x=>`<li>${esc(String(x))}</li>`).join('');
+function aiHTML(a, s, max, bare){ if (a.handoff) return `<p class="small">Opened Claude with your answer ready to send (also copied, so paste it if the box is empty). When Claude gives you a mark, type it into <b>Your mark</b> and save it. To mark inside the app instead, add an API key in Settings.</p>`; if (a.error) return `<p class="small" style="color:var(--bad)">${esc(a.error)}</p>`; const list = (arr) => (Array.isArray(arr)?arr:[]).map(x=>`<li>${esc(String(x))}</li>`).join('');
   const raw = String(a.mark ?? '?'), m = max && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? `${raw.trim()}/${max}` : raw, mm = m.match(/^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+)/), fr = mm ? +mm[1] / +mm[2] : null, band = fr == null ? '' : fr >= .7 ? 'good' : fr >= .5 ? 'warn' : 'bad';
   return `<div class="mk"><div class="mk-hd"><span class="result-big mono" ${band ? `style="color:var(--${band})"` : ''}>${esc(m)}</span><div class="stack" style="gap:2px;min-width:0">${a.level ? `<span class="lvl">${esc(String(a.level))}</span>` : ''}${fr != null ? `<span class="small muted">${Math.round(fr * 100)}% · ${fr >= .7 ? 'strong' : fr >= .5 ? 'getting there' : 'needs more'}</span>` : ''}</div></div>
     ${a.question_check?`<div class="feedback small"><b>Your question.</b> ${esc(String(a.question_check))}</div>`:''}
@@ -3150,8 +3164,8 @@ function aiHTML(a, s, max){ if (a.handoff) return `<p class="small">Opened Claud
     ${(a.strengths&&a.strengths.length)||(a.improvements&&a.improvements.length)?`<div class="mk-cols">${a.strengths&&a.strengths.length?`<div class="mk-col g"><h4>What earned credit</h4><ul class="small">${list(a.strengths)}</ul></div>`:''}${a.improvements&&a.improvements.length?`<div class="mk-col w"><h4>To get more marks</h4><ul class="small">${list(a.improvements)}</ul></div>`:''}</div>`:''}
     ${a.checks&&a.checks.length?`<details><summary class="small"><b>How each mark point was judged</b></summary><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.checks)}</ul></details>`:''}
     ${a.mark_scheme&&a.mark_scheme.length?`<details><summary class="small"><b>Mark scheme Claude used</b></summary><ul class="small" style="margin:6px 0 0;padding-left:18px">${list(a.mark_scheme)}</ul></details>`:''}
-    ${markTrustHTML(a, s)}</div>`; }
-function examPrompt(q, answer){
+    ${bare ? '' : markTrustHTML(a, s)}</div>`; }
+function examPrompt(q, answer, other){
   return withMarkGuide(`You are a senior A-level examiner for ${SUBJ[q.s].board} ${SUBJ[q.s].name}, marking a student's answer for the summer ${examYear()} exams. Mark strictly but fairly, as a real examiner would.
 
 QUESTION (${q.marks} marks${q.ao?', '+q.ao:''}):
@@ -3167,7 +3181,7 @@ STUDENT ANSWER:
 
 Reply with JSON only, in this shape:
 {"checks": ["<each mark point or level descriptor in turn: met, partly met or not met, quoting the few words of the answer that decide it>", ...], "mark": <integer 0-${q.marks}, decided from the checks>, "level": "<e.g. Level 3 (9-12) or 'Point-marked'>", "summary": "<one or two sentences on the overall quality>", "strengths": ["<specific thing that earned credit>", ...], "improvements": ["<specific, actionable change that would gain marks, naming the content to add>", ...]}
-Give 2-4 strengths and 2-4 improvements. Fill in the checks before you decide the mark. Address the student as "you". No markdown.`, q.s, aoSplit(q), q.marks);
+Give 2-4 strengths and 2-4 improvements. Fill in the checks before you decide the mark. Address the student as "you". No markdown.`, q.s, aoSplit(q), q.marks, other);
 }
 
 // ---------- maths drills ----------
@@ -3338,6 +3352,7 @@ function vSettings(m){
         <div class="row"><button class="btn sm ${window.claude && window.claude.use ? '' : 'primary'}" id="copyBk">Copy progress</button><button class="btn sm ${window.claude && window.claude.use ? 'primary' : ''}" id="showImp">Paste progress</button><button class="btn sm ghost" id="reset" style="color:var(--bad)">Reset progress</button></div>
         <div id="impBox" hidden class="stack" style="gap:8px"><textarea id="impTxt" placeholder="Paste the progress code here"></textarea><button class="btn sm primary" id="doImp" style="align-self:flex-start">Add this progress</button></div>
         <div id="resetBox" hidden class="feedback no row between"><span class="small">This deletes all card progress and exam marks on every device. It cannot be undone.</span><button class="btn sm" id="doReset">Yes, reset everything</button></div></div>`)}
+    ${chkSettingsHTML()}
     ${setg('plans', 'Your plan: Free', 'Everything is free. See what Plus would add', `<div id="plansBox">${plansHTML('settings')}</div>`)}
     ${setg('about', 'About AAA Lab', 'Where the content comes from, and what is counted', `
       <p class="small muted">Cards follow the current specifications: AQA A-level Psychology 7182 (updated for first A-level exams in 2027: Clinical Psychology and Mental Health replaces Psychopathology, and content AQA removed, such as Schaffer's stages, the role of the father, Wundt and biological rhythms, is no longer included; built-in cards for the options Relationships, Schizophrenia and Forensic Psychology, and you make cards for any other options with Claude), Pearson Edexcel A-level Mathematics 9MA0 (Issue 4, large data set: Met Office weather 1987 and 2015), and Pearson Edexcel A-level Economics A 9EC0 (Issue 2). Ready-made subjects were checked against each board's current specification in November 2026; where a board has a new specification (AQA Business 7138, first exams 2028), both versions are offered and the right one is picked from your exam year. Exam questions are original practice questions in the style of each board, not past-paper questions. Check anything surprising against your class notes and the official specification.</p><div class="hr"></div>${evHTML()}`)}
