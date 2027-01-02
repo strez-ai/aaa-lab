@@ -16,6 +16,9 @@ export const getAuth = () => ({}); export const getRedirectResult = async () => 
 export const onAuthStateChanged = (a, f) => { cb = f; setTimeout(() => f(user()), 0); };
 export const signOut = async () => { localStorage.removeItem('__user'); cb(null); };
 export class GoogleAuthProvider { setCustomParameters(){} }
+const again = async () => { if (window.__refuse) throw Object.assign(new Error('no'), { code: window.__refuse }); };
+export const reauthenticateWithPopup = again, reauthenticateWithCredential = again; export class EmailAuthProvider { static credential(e, p){ return { e, p }; } }
+export const deleteUser = async () => { localStorage.removeItem('__user'); localStorage.setItem('__deleted', '1'); cb(null); };
 window.__signIn = u => { localStorage.setItem('__user', u); cb(user()); };
 '''
 STORE_JS = '''

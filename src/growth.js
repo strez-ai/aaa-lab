@@ -54,7 +54,7 @@ function vLanding(m){
         <p class="lead">AAA Lab turns your exam board's specification into flashcards that space themselves, exam-style questions with mark schemes, and a daily plan built from your own marks. Claude can mark your written answers by skill and tell you what to add for more marks.</p>
         <div class="row" style="gap:10px;margin-top:20px">${cta('hero')}<a class="btn ghost lg" href="#how">See how it works</a></div>
         <p class="tiny muted" style="margin-top:12px">${back ? 'You are already set up. This is the page new students see.' : 'Free. No card details. Setup takes about two minutes, then a three-minute check of where you stand.'}</p></div>
-      <figure class="lh-shot"><div class="lh-frame"><img src="${LAND_SHOTS.home}" alt="The AAA Lab home screen: a 'Do this next' step, today's plan with a reason for each task, daily review and an exam countdown" width="1280" height="860"><img class="lh-phone" src="${LAND_SHOTS.phone}" alt="The same home screen on a phone" width="390" height="844" loading="lazy"></div><figcaption class="tiny muted">The real app, with a made-up student's sample progress.</figcaption></figure>
+      <figure class="lh-shot"><div class="lh-frame"><img src="${LAND_SHOTS.home}" alt="The AAA Lab home screen: a 'Do this next' step, today's plan with a reason for each task, daily review and an exam countdown" width="1280" height="860"><img class="lh-phone" src="${LAND_SHOTS.phone}" alt="The same home screen on a phone" width="390" height="844"></div><figcaption class="tiny muted">The real app, with a made-up student's sample progress.</figcaption></figure>
     </header>
 
     <section class="land-sec" aria-labelledby="who"><h2 id="who">Who it is for</h2>
@@ -78,7 +78,7 @@ function vLanding(m){
         <p>Write an answer to an exam-style question, typed or drawn. Claude marks it the way the mark scheme does: the level, the mark, what earned credit and exactly what to add. It splits the mark by skill, so you can see if you lose marks on knowledge, application or evaluation, and the plan gives you more of what you are weakest at.</p>
         <ul class="land-list"><li><b>Hint</b> gives you one nudge at a time when you are stuck, without the answer.</li><li><b>Examiner</b> questions your answer the way a marker would.</li><li><b>Live</b> talks through a question with you step by step.</li></ul>
         <p class="small muted">Claude can be wrong. Every mark shows how sure it is and you can change it before you save. On this website, Claude features open Claude with your answer ready, using your own Claude account, or run inside the app if you add your own Anthropic API key in Settings. Everything else works without either.</p></div>
-      <figure class="land-fig"><img src="${LAND_SHOTS.marking}" alt="A marking card: 11 out of 16, Level 3, what earned credit, what to add, and marks by skill" width="760" height="820" loading="lazy"><figcaption class="tiny muted">The marking card, shown with an example answer's result.</figcaption></figure></section>
+      <figure class="land-fig"><img src="${LAND_SHOTS.marking}" alt="A marking card: 11 out of 16, Level 3, what earned credit, what to add, and marks by skill" width="768" height="835" loading="lazy"><figcaption class="tiny muted">The marking card, shown with an example answer's result.</figcaption></figure></section>
 
     <section class="land-sec" aria-labelledby="diff"><h2 id="diff">What is different</h2>
       <div class="land-grid g2">
@@ -181,7 +181,7 @@ function subjIntroHTML(s){
   const ts = liveTopics(s), c = courseOf(s), exams = EXAMS.filter(e => e.s === s && daysTo(e.d) >= 0), loading = c && c.pack && !PACKS[c.pack] && PACK_LOADING[c.pack] !== 'failed';
   const nq = EXAMQ.filter(q => q.s === s).length, nc = ts.reduce((a, t) => a + (BYTOPIC[t.id] || []).length, 0);
   return `<section class="card stack s-${s} st-sub"><div class="row between" style="align-items:baseline"><h3>${esc(SUBJ[s].name)}</h3><span class="tiny muted">${esc(SUBJ[s].board)}</span></div>
-    <p class="small muted">${loading ? 'Loading topics…' : ts.length ? `${plural(ts.length, 'topic')} · ${plural(nc, 'card')}${nq ? ` · ${plural(nq, 'exam question')}` : ''}` : 'No topics yet. Add them in Sets after this, and Claude can write the cards.'}${exams.length ? ` · first exam ${fmtDate(exams[0].d, { day:'numeric', month:'short' })}` : ''}</p>
+    <p class="small muted">${loading ? 'Loading topics…' : ts.length ? `${plural(ts.length, 'topic')} · ${plural(nc, 'card')}${nq ? ` · ${plural(nq, 'exam question')}` : ''}` : 'No topics yet. Add them in Subjects after this, and Claude can write the cards.'}${exams.length ? ` · first exam ${fmtDate(exams[0].d, { day:'numeric', month:'short' })}` : ''}</p>
     ${ts.length ? `<details><summary class="small"><b>See the specification topics</b></summary><ol class="spec-list small">${ts.map(t => `<li>${t.spec ? `<span class="mono tiny muted">${esc(t.spec)}</span> ` : ''}${esc(t.name)}</li>`).join('')}</ol></details>` : ''}</section>`;
 }
 function diagResults(){ return Object.entries(DIAG.res).map(([tid, g]) => ({ t: TOPIC[tid], g })).filter(x => x.t); }
@@ -306,11 +306,11 @@ function milestones(){ const log = answerLog(), secure = myTopics().filter(t => 
     [mySubj().some(s => { const ts = liveTopics(s).filter(t => (BYTOPIC[t.id] || []).length); return ts.length && ts.every(t => masteryLevel(t.id).k !== 'n'); }), 'Every topic of a subject started', 'Start every topic in one subject'],
   ]; }
 function weeklyHTML(){
-  const snap = wkSnap(), dn = dayNum(), mon = weekNo() * 7 - 3, cur = weekStats(mon, dn), prev = weekStats(mon - 7, mon - 1);
+  const snap = wkSnap(), dn = dayNum(), mon = weekNo() * 7 - 3, cur = weekStats(mon, dn), prev = weekStats(mon - 7, dn - 7);
   const up = myTopics().map(t => ({ t, a: snap.lv[t.id], b: masteryLevel(t.id).k })).filter(x => x.a && x.a !== 'n' && LV_RANK[x.b] > LV_RANK[x.a]);
   const ms = milestones(), got = ms.filter(x => x[0]), next = ms.find(x => !x[0]);
   const cmp = (a, b) => b == null || a === b ? '' : `<span class="tiny ${a > b ? 'up' : 'dn'}">${a > b ? '▲' : '▼'} ${Math.abs(a - b)}</span>`;
-  return `<section class="panel week"><div class="panel-hd"><div><h2>This week</h2><p class="small muted">Since Monday${prev.days ? ', with last week for comparison' : ''}. Days count when you studied at all.${sumT(rangeTime(mon, dn)) >= 60 ? ` You have revised for <b>${hm(sumT(rangeTime(mon, dn)))}</b>.` : ''}</p></div></div>
+  return `<section class="panel week"><div class="panel-hd"><div><h2>This week</h2><p class="small muted">Since Monday${prev.days ? ' compared with this point last week' : ''}. Days count when you studied at all.${sumT(rangeTime(mon, dn)) >= 60 ? ` You have revised for <b>${hm(sumT(rangeTime(mon, dn)))}</b>.` : ''}</p></div></div>
     <div class="wk-k"><div><b class="mono">${cur.days}</b><span>days studied ${cmp(cur.days, prev.days)}</span></div><div><b class="mono">${cur.c}</b><span>cards ${cmp(cur.c, prev.c)}</span></div><div><b class="mono">${cur.x}</b><span>exam answers ${cmp(cur.x, prev.x)}</span></div><div><b class="mono">${cur.avg == null ? '–' : cur.avg + '%'}</b><span>average mark${cur.avg != null && prev.avg != null ? ' ' + cmp(cur.avg, prev.avg) : ''}</span></div></div>
     ${up.length ? `<p class="small"><b>Moved up a level:</b> ${up.slice(0, 5).map(x => `<a href="#sets" data-topic="${x.t.id}">${esc(x.t.name)}</a> <span class="muted">(${LEVEL_WORD[x.a].toLowerCase()} → ${LEVEL_WORD[x.b].toLowerCase()})</span>`).join(', ')}${up.length > 5 ? ` and ${up.length - 5} more` : ''}</p>` : `<p class="small muted">${snap.first ? 'Topic levels are compared from today, so next week you will see which moved up.' : 'No topic has moved up a level yet this week. Exam questions on a topic move it fastest.'}</p>`}
     <div class="wk-ms">${got.map(x => `<span class="pill good">${ic('check')} ${esc(x[1])}</span>`).join('')}${next ? `<span class="pill neutral">Next: ${esc(next[2])}</span>` : ''}</div></section>`;

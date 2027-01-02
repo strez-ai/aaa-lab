@@ -1,12 +1,13 @@
-// Takes the product screenshots used on the landing page (img/shot-*.png, then converted to img/shot-*.webp, which the page uses).
-// Serve the repo first (e.g. `npx http-server -p 8099 .`), then: node tools/screenshots.js http://localhost:8099/
-// Every shot is the real app with a made-up student ("Sam") and sample progress, so no real person's data appears.
-const path = require('path');
-let chromium; try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
-const BASE = process.argv[2] || 'http://localhost:8099/';
-const OUT = path.join(__dirname, '..', 'img');
+"""Takes the product pictures used on the landing page: python tools/screenshots.py
 
-// Runs inside the page: a student part-way through Year 13 with a few weeks of history.
+Every picture is the real app with a made-up student ("Sam") and sample progress, so no real person's data appears.
+It uses the browser driver from tests/harness.py, so it needs only Python and Chrome or Edge, plus the internet for the fonts."""
+import base64, os, pathlib, sys, time
+root = pathlib.Path(__file__).resolve().parent.parent; sys.path.insert(0, str(root / 'tests'))
+from harness import Browser, Lab, Server
+
+# Runs inside the page: a student part-way through Year 13 with a few weeks of history.
+SEED = r'''
 function seed() {
   let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
   const now = Date.now(), day = 864e5, dn = dayNum();
@@ -26,8 +27,10 @@ function seed() {
   S.days[dn] = { c: 14, l: 0, x: 1, d: 0, m: 0 };
   save(); VIEW = 'home'; STUDY = null; render();
 }
+seed();'''
 
-// The marking card is the app's own aiHTML() component, shown with an example result for a 16-mark Psychology question.
+# The marking card is the app's own aiHTML() component, shown with an example result for a 16-mark Psychology question.
+MARKING = r'''
 function marking() {
   const q = EXAMQ.find(x => x.id === 'xp2');
   const a = { mark: 11, level: 'Level 3 (9-12)', summary: 'Accurate description of proximity, location and uniform from Milgram\'s variations, with some evaluation. To reach Level 4, your evaluation needs to be developed and linked back to situational explanations.',
@@ -39,20 +42,21 @@ function marking() {
     <section class="card pad-lg stack s-psych"><div class="row between"><span class="pill subj">Psych ${esc(q.paper)} · ${esc(TOPIC[q.t].name)}</span><span class="mono small"><b>${q.marks}</b> marks · <span class="muted">${esc(q.ao)}</span></span></div><p style="margin:0;font-weight:600">${esc(q.q)}</p></section>
     <section class="card stack"><div class="row between"><h3>${ic('spark','style="width:18px;height:18px;vertical-align:-3px"')} Claude as examiner</h3></div>${aiHTML(a, 'psych', q.marks)}</section></div>`;
 }
+marking();'''
 
-(async () => {
-  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
-  const shot = async (name, w, h, steps, clip) => {
-    const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
-    const p = await ctx.newPage(); await p.goto(BASE + '#home'); await p.waitForFunction(() => typeof CARDS !== 'undefined' && CARDS.length > 0);
-    await p.evaluate(seed); await p.waitForTimeout(400);
-    for (const s of steps) { await p.evaluate(s); await p.waitForTimeout(500); }
-    await p.screenshot({ path: path.join(OUT, name), clip: clip || { x: 0, y: 0, width: w, height: h } });
-    await ctx.close(); console.log('saved', name);
-  };
-  await shot('shot-home.png', 1280, 860, []);
-  await shot('shot-phone.png', 390, 844, []);
-  await shot('shot-marking.png', 1280, 1100, [marking], { x: 272, y: 56, width: 760, height: 820 });
-  await shot('shot-progress.png', 1280, 900, ['go("progress")']);
-  await b.close();
-})();
+SHOTS = [('shot-home', 1280, 860, None, None), ('shot-phone', 390, 844, None, None), ('shot-marking', 1280, 1100, MARKING, '#main > div'), ('shot-progress', 1280, 900, "go('progress')", None)]
+
+def main():
+    br = Browser(); server = Server()
+    for name, w, h, step, clip in SHOTS:
+        lab = Lab(br, server); d = lab.device(size=(w, h), open=False)
+        d.call('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=2, mobile=w < 700)
+        d.call('Emulation.setScrollbarsHidden', hidden=True); d.call('Fetch.enable', patterns=[{'urlPattern': 'https://www.gstatic.com/*'}]); d.open(); d.js(SEED); d.js('await document.fonts.ready'); time.sleep(.8)
+        if step: d.js(step); time.sleep(.6)
+        box = {'x': 0, 'y': 0, 'width': w, 'height': h}
+        if clip: box = d.js(f"(r => ({{ x: r.x - 24, y: r.y - 24, width: r.width + 48, height: r.height + 48 }}))(document.querySelector('{clip}').getBoundingClientRect())")
+        out = root / 'img' / (name + '.webp'); out.write_bytes(base64.b64decode(d.call('Page.captureScreenshot', format='webp', quality=82, captureBeyondViewport=bool(clip), clip=dict(box, scale=1))['data'])); print(out.name, out.stat().st_size, box['width'], box['height'], flush=True)
+        lab.close()
+    br.close()
+
+if __name__ == '__main__': main(); os._exit(0)

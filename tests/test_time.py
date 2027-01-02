@@ -24,7 +24,7 @@ def test_two_devices_add_up_once(lab):
     until(lambda: len((lab.saved('sam') or {}).get('time', {}).popitem()[1]) == 2, what='time in the account')
 
 def test_time_added_by_hand(lab):
-    d = lab.device(state=student(), size=(390, 844)); d.js("go('progress')"); d.wait("document.querySelector('#timePanel')"); d.js("document.querySelector('#tAdd').click()")
+    d = lab.device(state=student(), size=(390, 844)); d.js("go('time')"); d.wait("document.querySelector('#timePanel')"); d.js("document.querySelector('#tAdd').click()")
     d.js("document.querySelector('#tMin').value = 45; document.querySelector('#tSub').value = 'econ'; document.querySelector('#tSave').click()")
     assert d.js("dayTime(dayNum()).econ") == 2700 and '45 min' in d.js("document.querySelector('#timePanel').innerText") and d.js(FITS); assert d.js("sumT(dayTime(dayNum(), true))") == 0
     old = d.js("JSON.stringify(S)"); d.js("document.querySelector('[data-tdel]').click()"); assert d.js(TODAY) == 0
@@ -36,7 +36,7 @@ def test_past_paper_counts_from_its_own_timer(lab):
     d.js("var real = Date.now; Date.now = () => real() + 30 * 60000; document.querySelector('#ppDone').click(); Date.now = real"); assert d.js("dayTime(dayNum()).maths") == 1800
 
 def test_calendar_links_in_claude(lab):
-    d = lab.device(claude=True, state=student(settings={'remind': {'days': ['TU', 'SU'], 'time': '18:05'}})); d.js("go('progress')"); d.wait("document.querySelector('[data-rlink]')")
+    d = lab.device(claude=True, state=student(settings={'remind': {'days': ['TU', 'SU'], 'time': '18:05'}})); d.js("go('settings')"); d.wait("document.querySelector('[data-rlink]')")
     assert not d.js("!!document.querySelector('#rIcs')"); g, web = d.js("[...document.querySelectorAll('[data-rlink]')].map(a => a.href)")
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(g).query); assert g.startswith('https://calendar.google.com/') and q['recur'] == ['RRULE:FREQ=WEEKLY;BYDAY=TU,SU'] and q['dates'] == ['20270112T180500/20270112T183000'], q
     assert web.endswith('/aaa-lab/#cal=TU.SU-1805'); w = lab.device(state=student(), hash=web[web.index('#'):]); w.wait("document.querySelector('#calDlg[open]')")
@@ -44,6 +44,6 @@ def test_calendar_links_in_claude(lab):
     x = lab.device(hash='#cal=XX-9999'); assert not x.js("!!document.querySelector('#calDlg')") and not x.errors
 
 def test_panel_fits_a_phone_and_keeps_its_own_colours(lab):
-    d = lab.device(state=student(), size=(390, 844)); d.js("logTime(125, 'maths', dayNum()); logTime(55, 'psych', dayNum() - 1); go('progress')"); d.wait("document.querySelector('.tmr-bars')")
+    d = lab.device(state=student(), size=(390, 844)); d.js("logTime(125, 'maths', dayNum()); logTime(55, 'psych', dayNum() - 1); go('time')"); d.wait("document.querySelector('.tmr-bars')")
     assert d.js("new Set([...document.querySelectorAll('.tmr-k > div')].map(x => x.offsetTop)).size") == 1, 'three totals on one row'
     assert d.js("[...document.querySelectorAll('.tmr-d, .tmr-s')].every(x => getComputedStyle(x).backgroundColor === 'rgba(0, 0, 0, 0)')") and d.js(FITS)

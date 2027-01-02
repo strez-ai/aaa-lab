@@ -3,17 +3,17 @@ from harness import student, until
 ON = "FRIENDS_ON = true; "
 def join(lab, who, mins, hash=''):
     d = lab.device(user=who, state=student(settings={'name': who.title()}), size=(390, 844), hash=hash); d.js(ON); d.wait("ACCOUNT.user")
-    d.js(f"((S.time ||= {{}})[dayNum()] ||= {{}}).test = {{ psych: {mins * 60} }}; save(); go('progress'); render()"); d.wait("document.querySelector('#frOn')"); d.js("document.querySelector('#frOn').click()"); d.wait("document.querySelector('#frCode')"); return d
+    d.js(f"((S.time ||= {{}})[dayNum()] ||= {{}}).test = {{ psych: {mins * 60} }}; save(); go('time'); render()"); d.wait("document.querySelector('#frOn')"); d.js("document.querySelector('#frOn').click()"); d.wait("document.querySelector('#frCode')"); return d
 rows = lambda d: d.js("[...document.querySelectorAll('.fr-t tbody tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())")
 
 def test_switch_hides_it(lab):
-    d = lab.device(user='sam', state=student()); d.js("FRIENDS_ON = false; go('progress')"); d.wait("document.querySelector('#timePanel')"); assert not d.js("!!document.querySelector('#friendsPanel')")
+    d = lab.device(user='sam', state=student()); d.js("FRIENDS_ON = false; go('time')"); d.wait("document.querySelector('#timePanel')"); assert not d.js("!!document.querySelector('#friendsPanel')")
 
 def test_nothing_shared_before_opting_in(lab):
-    d = lab.device(user='sam', state=student()); d.js(ON + "go('progress')"); d.wait("document.querySelector('#frOn')"); d.js("await frPublish()"); assert not [k for k in lab.cloud.docs if not k.startswith('users/')]
+    d = lab.device(user='sam', state=student()); d.js(ON + "go('time')"); d.wait("document.querySelector('#frOn')"); d.js("await frPublish()"); assert not [k for k in lab.cloud.docs if not k.startswith('users/')]
 
 def test_add_compare_and_remove(lab):
-    a = join(lab, 'ann', 90); a.js("logTime(300, 'maths', dayNum()); go('progress')"); code = a.js("document.querySelector('#frCode').textContent"); b = join(lab, 'bob', 30, hash='#friend=' + code)
+    a = join(lab, 'ann', 90); a.js("logTime(300, 'maths', dayNum()); go('time')"); code = a.js("document.querySelector('#frCode').textContent"); b = join(lab, 'bob', 30, hash='#friend=' + code)
     assert b.js("document.querySelector('#frIn').value") == code; b.js("document.querySelector('#frAdd').click()"); until(lambda: len(rows(b)) == 2, what='two people in the table')
     r = rows(b); assert r[0].startswith('1. Ann 1h 30m') and r[1].startswith('2. Bob (you) 30 min'), r; assert b.js("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
     a.js("FRND.at = 0; render()"); until(lambda: len(rows(a)) == 2 and 'Bob' in rows(a)[1], what='Ann sees Bob too')
@@ -31,6 +31,6 @@ def test_stop_sharing_deletes_everything(lab):
     until(lambda: not [k for k in lab.cloud.docs if 'bob' in k and not k.startswith('users/')], what='board and links gone'); assert not [1 for k, v in lab.cloud.docs.items() if k.startswith('codes/') and v[0]['uid'] == 'bob']
 
 def test_everyone_has_it_and_links_open_it(lab):
-    a = lab.device(user='sam', state=student()); a.js("go('progress')"); a.wait("document.querySelector('#friendsPanel #frOn')")
+    a = lab.device(user='sam', state=student()); a.js("go('time')"); a.wait("document.querySelector('#friendsPanel #frOn')")
     b = lab.device(user='bob', state=student(), hash='#friend=ABCDEFGH'); b.wait("document.querySelector('#friendsPanel')"); assert b.js("frPending()") == 'ABCDEFGH'
     c = lab.device(user='cat', state=student(), hash='#friends'); c.wait("document.querySelector('#friendsPanel')"); assert not c.js("frPending()") and not a.errors and not b.errors and not c.errors
