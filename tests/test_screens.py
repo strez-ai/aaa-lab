@@ -67,6 +67,6 @@ def test_top_bar_fits_small_phones_in_every_save_state(lab):
                 d.js("S.settings.textSize = %r; applyTextSize()" % size)
                 for state, txt, short in (('ok', 'Synced', 'Synced'), ('warn', 'Saving…', 'Syncing'), ('warn', 'Not synced, saved here', 'Not synced'), ('warn', 'Offline, saved here', 'Offline'), ('local', 'Offline, saved here', 'Offline')):
                     r = d.js("(() => { setSync(%r, %r); const e = [...document.querySelectorAll('.top-in > *')].map(x => x.getBoundingClientRect()).filter(x => x.width); const b = document.querySelector('.top .brand'); return [document.getElementById('syncShort').textContent, Math.max(...e.map(x => x.right)) - innerWidth, Math.max(...e.slice(1).map((x, i) => e[i].right - x.left)), b.scrollWidth - b.clientWidth]; })()" % (state, txt))
-                    if r[0] != short or r[1] > 0 or r[2] > 1 or (r[3] > 1 and not wide): bad.append((w, size, wide, txt, r))
+                    if r[0] != short or r[1] > 0 or r[2] > 1 or r[3] > 1: bad.append((w, size, wide, txt, r))
         d.close()
     assert not bad, bad
