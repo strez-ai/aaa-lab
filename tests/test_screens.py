@@ -56,3 +56,17 @@ def test_tab_labels_fit_with_wide_fonts_and_large_text(lab):
         d.js("{ const s = document.createElement('style'); s.textContent = '.tabbar *{font-family:Verdana,\"DejaVu Sans\",sans-serif!important;letter-spacing:.4px}'; document.head.append(s); render(); }")
         r = d.js("[...document.querySelectorAll('.tabbar .nav-a')].map(a => [a.textContent, a.querySelector('span').getBoundingClientRect().width - a.clientWidth, parseFloat(getComputedStyle(a).fontSize)])")
         assert len(r) == 5 and all(x[1] <= 0 and x[2] >= 6.5 for x in r), (size, r); d.close()
+
+def test_top_bar_fits_small_phones_in_every_save_state(lab):
+    bad = []
+    for w in (390, 360):
+        d = lab.device(claude=True, state=student(), size=(w, 740)); d.wait("document.getElementById('tutorFab') && !document.getElementById('tutorFab').hidden")
+        for wide in (False, True):
+            if wide: d.js("{ const s = document.createElement('style'); s.textContent = '.top *{font-family:Verdana,\"DejaVu Sans\",sans-serif!important}'; document.head.append(s); }")
+            for size in ('m', 'l', 'xl'):
+                d.js("S.settings.textSize = %r; applyTextSize()" % size)
+                for state, txt, short in (('ok', 'Synced', 'Synced'), ('warn', 'Saving…', 'Syncing'), ('warn', 'Not synced, saved here', 'Not synced'), ('warn', 'Offline, saved here', 'Offline'), ('local', 'Offline, saved here', 'Offline')):
+                    r = d.js("(() => { setSync(%r, %r); const e = [...document.querySelectorAll('.top-in > *')].map(x => x.getBoundingClientRect()).filter(x => x.width); const b = document.querySelector('.top .brand'); return [document.getElementById('syncShort').textContent, Math.max(...e.map(x => x.right)) - innerWidth, Math.max(...e.slice(1).map((x, i) => e[i].right - x.left)), b.scrollWidth - b.clientWidth]; })()" % (state, txt))
+                    if r[0] != short or r[1] > 0 or r[2] > 1 or (r[3] > 1 and not wide): bad.append((w, size, wide, txt, r))
+        d.close()
+    assert not bad, bad
