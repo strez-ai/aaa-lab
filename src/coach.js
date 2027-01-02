@@ -256,6 +256,8 @@ function topicMapHTML(s, max){
 }
 function levelCounts(s){ const c = { s:0, d:0, w:0, n:0 }; liveTopics(s).filter(t => (BYTOPIC[t.id] || []).length || EXAMQ.some(q => q.t === t.id)).forEach(t => c[masteryLevel(t.id).k]++); return c; }
 function levelKeyHTML(c){ return `<div class="tm-key tiny muted">${['s','d','w','n'].map(k => `<span><i class="tm-${k}"></i>${LEVEL_WORD[k]}${c ? ' ' + c[k] : ''}</span>`).join('')}</div>`; }
+// One bar showing how a subject's topics split between the levels.
+function levelBarHTML(c){ const n = c.s + c.d + c.w + c.n; return n ? `<div class="lvbar" aria-hidden="true">${['s','d','w','n'].map(k => c[k] ? `<i class="lb-${k}" style="flex:${c[k]}"></i>` : '').join('')}</div>` : ''; }
 // A small ring for one number (0..1).
 function ringHTML(p, label, size, col){ const v = Math.max(0, Math.min(1, p || 0)); return `<div class="mring" style="--p:${Math.round(v * 100)};--z:${size || 44}px${col ? ';--rc:var(--' + col + ')' : ''}"><span class="mono">${label != null ? label : Math.round(v * 100)}</span></div>`; }
 

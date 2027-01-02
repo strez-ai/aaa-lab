@@ -9,7 +9,7 @@ A-level revision app (Psychology, Maths, Economics), hosted on GitHub Pages and 
 - `src/growth.js` is the new-student path: the landing page (shown to first-time visitors of the web app, and at `#about`), the three-step setup (subjects, exams, priorities), the first session (`#start`: subjects, spec topics, a quick check and a first recommendation), the weekly summary on Home, calendar reminders (an `.ics` file the student adds to their own calendar), the Free / Plus comparison (Plus is "coming soon": no price, nothing to buy) and on-device usage counts (never sent anywhere).
 - `src/time.js` times revision while the student studies (`S.time`, per day, device and subject) and holds time added by hand (`S.tlog`).
 - `src/friends.js` lets students compare time, cards and questions on the website. Nothing is shared until a student turns it on; `FRIENDS_ON` hides it everywhere. `firestore.rules` is a copy of the rules in Firebase: a change to it does nothing until it is pasted and published there.
-- `img/shot-*.png` are the landing page screenshots: the real app with a made-up student. Rebuild them with `node tools/screenshots.js http://localhost:8099/` while the repo is served.
+- `img/shot-*.webp` are the landing page screenshots: the real app with a made-up student. Rebuild them with `python tools/screenshots.py`.
 - `sw.js` makes it work offline; bump `CACHE` in it if an update doesn't show up.
 
 No API keys live in this repo. An optional key is saved only in the browser on your own device.

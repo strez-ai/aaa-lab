@@ -465,7 +465,7 @@ function tutorCtxRefresh(){ const el = document.querySelector('#tutor .tutor-ctx
 const TUTOR_PAD = 'tutor';
 function tutorHere(ctx){ TUTOR.here = ctx; }
 const TOPBAR = matchMedia('(max-width:820px)');
-function tutorFab(){ let b = document.getElementById('tutorFab'); if (!b) { b = document.createElement('button'); b.id = 'tutorFab'; b.className = 'tutor-fab noprint'; b.type = 'button'; b.innerHTML = `${ic('spark')}<span>Ask<i> Claude</i></span>`; b.title = 'Ask Claude'; b.setAttribute('aria-label', 'Ask Claude'); b.addEventListener('click', () => tutorOpen()); TOPBAR.addEventListener('change', tutorFab); } const spot = TOPBAR.matches ? document.querySelector('.top-in') : document.body; if (b.parentNode !== spot) spot.appendChild(b); b.hidden = TUTOR.open || !SAMPLE || !CARDS.length; }
+function tutorFab(){ let b = TUTOR.fab; if (!b) { b = TUTOR.fab = document.createElement('button'); b.id = 'tutorFab'; b.className = 'tutor-fab noprint'; b.type = 'button'; b.innerHTML = `${ic('spark')}<span>Ask<i> Claude</i></span>`; b.title = 'Ask Claude'; b.setAttribute('aria-label', 'Ask Claude'); b.addEventListener('click', () => tutorOpen()); TOPBAR.addEventListener('change', tutorFab); } const spot = TOPBAR.matches ? document.querySelector('.top-in') : document.getElementById('rail'); if (b.parentNode !== spot) spot.insertBefore(b, spot.querySelector('.rail-foot')); b.hidden = TUTOR.open || !SAMPLE || !CARDS.length; }
 function tutorOpen(opts = {}){
   const ctx = opts.ctx !== undefined ? opts.ctx : TUTOR.here;
   if (!TUTOR.msgs.length || (ctx && (!TUTOR.ctx || TUTOR.ctx.key !== ctx.key)) || opts.fresh) { TUTOR.ctx = ctx; TUTOR.msgs = []; TUTOR.draw = false; padClear(TUTOR_PAD); }

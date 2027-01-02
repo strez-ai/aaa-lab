@@ -59,11 +59,11 @@ def test_stars_from_both_devices_are_kept(lab):
 
 def test_reset_reaches_other_devices_and_does_not_come_back(lab):
     a = lab.device(user='pedro', state=student(cards={'x': CARD(10)})); b = lab.device(user='pedro', state=student(cards={'x': CARD(10)})); a.wait("SYNC.state === 'ok'"); b.wait("SYNC.state === 'ok'")
-    a.js("go('progress')"); a.js("document.querySelector('#doReset').click()"); a.js('pushRemote()')
+    a.js("go('settings')"); a.js("document.querySelector('#doReset').click()"); a.js('pushRemote()')
     b.wait('!S.cards.x'); time.sleep(1); assert not cloud_cards(lab), 'the old progress came back after a reset'; assert a.js('!S.cards.x')
 
 def test_a_backup_can_be_restored_after_a_reset(lab):
-    d = lab.device(state=student(cards={'x': CARD(10)})); d.js("go('progress')"); d.js('window.__code = await progressCode()'); d.js("document.querySelector('#doReset').click()"); assert d.js('!S.cards.x')
+    d = lab.device(state=student(cards={'x': CARD(10)})); d.js("go('settings')"); d.js('window.__code = await progressCode()'); d.js("document.querySelector('#doReset').click()"); assert d.js('!S.cards.x')
     d.js("document.querySelector('#impTxt').value = window.__code; document.querySelector('#doImp').click()"); d.wait('S.cards.x')
 
 def test_two_tabs_do_not_overwrite_each_other(lab):
